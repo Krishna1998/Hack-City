@@ -382,17 +382,6 @@ interface PolicePursuitUnit {
   rig: VehicleRig;
 }
 
-interface AmbientTraffic extends TrafficVehicle {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  angle: number;
-  isPolice: boolean;
-  brakeTimer: number;
-  rig: VehicleRig;
-}
-
 interface AmbientCitizen {
   id: string;
   name: string;
@@ -840,8 +829,6 @@ export function HackCityWorld({
   const lastSirenAtRef = useRef<number>(0);
   const lastNitroSfxAtRef = useRef<number>(0);
   const sirenToneFlipRef = useRef<boolean>(true);
-  const zoyaFollowingRef = useRef<boolean>(zoyaFollowing);
-  zoyaFollowingRef.current = zoyaFollowing;
   const activeCompanionRef = useRef<NpcId | null>(
     activeCompanionId ?? (zoyaFollowing ? 'zoya' : null)
   );
@@ -2759,7 +2746,6 @@ export function HackCityWorld({
           if (absCarSpeed > 15) {
             for (const cit of citizenList) {
               if (obsNow <= cit.hitCooldownUntil) continue;
-              const citDist = Math.hypot(cit.x - car.x, cit.y - car.y);
               if (hitActors.has(cit.id)) {
                 cit.hitCooldownUntil = obsNow + 2200;
                 const sideX = cit.x - car.x;
@@ -3160,13 +3146,29 @@ export function HackCityWorld({
         } else if (companionInCarRef.current === id) {
           companionInCarRef.current = null;
           rig.group.visible = true;
-          const exitX = p.x + Math.cos(p.angle + Math.PI / 2) * 38;
-          const exitY = p.y + Math.sin(p.angle + Math.PI / 2) * 38;
-          const safe=nearestClear({x:exitX,y:exitY},walkerBlocked('npc:'+id,NPC_RADIUS,isCheckpoint),120);
-          if (!safe) { companionInCarRef.current=id; rig.group.visible=false; continue; }
-          agent.x=safe.x;agent.y=safe.y;
-          agent.barkText =
-            id === 'zoya'
+          const exitAnchor = isLockedUp
+            ? LOCKUP_RELEASE_POS
+            : {
+                x: p.x + Math.cos(p.angle + Math.PI / 2) * 38,
+                y: p.y + Math.sin(p.angle + Math.PI / 2) * 38,
+              };
+          const safe = nearestClear(
+            exitAnchor,
+            walkerBlocked('npc:' + id, NPC_RADIUS, isCheckpoint),
+            120
+          );
+          if (!safe) {
+            companionInCarRef.current = id;
+            rig.group.visible = false;
+            continue;
+          }
+          agent.x = safe.x;
+          agent.y = safe.y;
+          agent.barkText = isLockedUp
+            ? id === 'zoya'
+              ? 'VCPD grabbed you?! I’ll wait right outside the precinct, babe!'
+              : 'VCPD locked you up—I’ll wait outside the precinct!'
+            : id === 'zoya'
               ? 'Okay we survived your driving—10/10 thriller movie, babe!'
               : 'Alright, I’m out. Lead the way!';
           agent.barkUntil = nowMs + 4500;
