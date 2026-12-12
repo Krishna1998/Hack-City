@@ -467,7 +467,7 @@ export const NPC_PLACEMENTS: Record<NpcId, NpcWorldPlacement> = {
     y: 1202,
     facing: -Math.PI / 2,
     spawnPlayerX: 895,
-    spawnPlayerY: 1140,
+    spawnPlayerY: 1244,
     zoneLabel: 'Marina Lounge Promenade',
     accentHex: '#FB7185',
   },

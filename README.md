@@ -29,6 +29,19 @@ Traditional game NPCs rely on rigid, pre-written dialogue trees. They forget wha
 
 ---
 
+## 3D Graphics & Performance
+
+- Original low-poly Sculta-Pipe sculpts for car bodywork, tapered cabins, clothing, boots and architecture, baked into reusable Three.js geometry. No extra runtime modeling dependency.
+- Tileable asphalt, pavement, timber and water materials, instanced lane markings/crosswalks, wet-weather shading and neon light falloff.
+- Distinct 3D building architecture, recessed windows, roof crowns, industrial roller doors and tailored storefronts; sculpted vehicle and character details.
+- Detailed feather-leaf palms, flowering roadside shrubs, tree wells and slatted benches. Landscape instances are spatially batched, with deterministic road- and spawn-safe placement.
+- Adaptive render resolution, player-centred shadow coverage on GPU devices, throttled shadow and radar updates, and disposal of scene resources.
+
+- Smooth movement-aware chase and aerial cameras on foot and in vehicles, including reverse tracking, manual orbit and building occlusion protection.
+- Shared collision world with solid scenery hitboxes, rotated car chassis, substep movement, safe car entry/exit, traffic yielding and collision-aware pedestrian pathfinding.
+
+See [offline mesh authoring](tools/sculta/README.md) to regenerate these original assets. Run `node --import tsx tools/tests/landscaping.mjs` to check landscape placement and geometry. Run `node --import tsx tools/tests/collision.mjs` for scenery, vehicle, traffic, and pedestrian collision regressions. Run `node --import tsx tools/tests/camera.mjs` to check auto-follow, manual orbit, movement stability, driving and occlusion.
+
 ## 🛠️ Tech Stack
 
 | Layer | Technologies |

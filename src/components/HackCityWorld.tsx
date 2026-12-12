@@ -34,6 +34,16 @@ import {
   Zap,
 } from 'lucide-react';
 import { computeDayNightTheme } from '../game/dayNightTheme';
+import { createRoadNetwork, createSurfaceTexture, tileTop } from '../game/citySurfaces';
+import { createCityBuilding, cityBuildingHeight } from '../game/architecture';
+import { behindYaw, cameraClearance, cameraElevation, createFollowCamera, orbitCamera, recenterFollowCamera,
+  updateCameraClearance, updateFollowCamera, walkInput, wrapAngle } from '../game/followCamera';
+import { createPalmTree3D, createStreetLandscaping } from '../game/landscaping';
+import {
+  PLAYER_RADIUS, NPC_RADIUS, advanceTraffic, circle, clearSegment, createAmbientTraffic, createCollisionWorld,
+  findVehicleExit, moveVehicle, moveWalker, nearestClear, overlaps, planWalk, vehicleShape,
+  type Body, type Point, type TrafficVehicle, type VehiclePose,
+} from '../game/collision';
 import {
   ALLEY_HIDE_SECONDS,
   COMPANION_SKILLS,
@@ -62,23 +72,20 @@ import {
   WATER_RECT,
   WORLD_HEIGHT,
   WORLD_WIDTH,
-  isPositionBlocked,
   type ParkedVehicle,
 } from '../game/cityLayout';
 import {
-  createBuilding3D,
   createCharacterModel,
   createContactShadowTexture,
   createGetawayBoat3D,
+  createLightFalloff,
   createImpactBurst3D,
-  createPalmTree3D,
   createPoliceChopper3D,
   createPoliceLockupCell3D,
   createQuestBeacon3D,
   createStreetLamp3D,
   createVehicleModel,
   createWaypointArrow3D,
-  createWindowTexture,
   type CharacterRig,
   type ImpactBurstRig,
   type VehicleRig,
@@ -111,7 +118,8 @@ import type {
 } from '../types/simulation';
 
 const SCALE = 10; // 10 layout pixels = 1 Three.js meter (360m x 240m Big City)
-const PIER9_INTERCEPT_POS = { x: 415, y: 2160 };
+const PIER9_INTERCEPT_POS = { x: 275, y: 2160 };
+const cityPhysics = createCollisionWorld(SCALE);
 
 const ALLEY_HIDEOUTS: Array<{ id: string; x: number; y: number; label: string }> = [
   { id: 'west-docks', x: 465, y: 600, label: 'Harbor Storage Alley' },
@@ -272,6 +280,11 @@ function getAmbientBark(
 // Pre-allocated scratch vectors (zero GC in render loop)
 const _camTarget = new THREE.Vector3();
 const _camDesired = new THREE.Vector3();
+const _camAnchor = new THREE.Vector3();
+const CAMERA_OBSTACLES = BUILDINGS.map(b => ({
+  min: { x: b.x / SCALE - .12, y: 0, z: b.y / SCALE - .12 },
+  max: { x: (b.x + b.w) / SCALE + .12, y: cityBuildingHeight(b), z: (b.y + b.h) / SCALE + .12 },
+}));
 const _projVec = new THREE.Vector3();
 const _rayMouse = new THREE.Vector2();
 const _rayHit = new THREE.Vector3();
@@ -369,7 +382,7 @@ interface PolicePursuitUnit {
   rig: VehicleRig;
 }
 
-interface AmbientTraffic {
+interface AmbientTraffic extends TrafficVehicle {
   x: number;
   y: number;
   vx: number;
@@ -1119,7 +1132,7 @@ export function HackCityWorld({
 
   const cameraCtrlRef = useRef({
     mode: 'chase' as 'chase' | 'aerial',
-    yawOffset: 0,
+    follow: createFollowCamera(playerRef.current.angle),
     distance: 14.5,
     dragging: false,
     lastMouseX: 0,
@@ -1129,6 +1142,86 @@ export function HackCityWorld({
   const vehiclesRef = useRef<ParkedVehicle[]>(
     INITIAL_VEHICLES.map((v) => ({ ...v }))
   );
+
+  const trafficRef = useRef<TrafficVehicle[]>(createAmbientTraffic());
+  const citizensRef = useRef<AmbientCitizen[]>([]);
+  const pursuitRef = useRef<PolicePursuitUnit[]>([]);
+  // Every moving actor queries the most recent positions of every other actor.
+  const dynamicBodies = (ignore:string):Body[] => {
+    const bodies:Body[]=[];
+    for (const v of vehiclesRef.current) {
+      const id='vehicle:'+v.id;
+      if(id!==ignore)bodies.push({id,shape:vehicleShape(v)});
+    }
+    for(const v of trafficRef.current)if(v.id!==ignore)bodies.push({id:v.id,shape:vehicleShape(v,true)});
+    for (const c of citizensRef.current) if (c.id !== ignore) bodies.push({id:c.id,shape:circle(c.x,c.y,NPC_RADIUS)});
+    for (const cop of pursuitRef.current) if(cop.active && cop.id !== ignore) bodies.push({id:cop.id,shape:vehicleShape(cop,true)});
+    for(const id of NPC_ORDER) {
+      const key='npc:'+id,agent=npcAgentsRef.current[id];
+      if(key!==ignore && companionInCarRef.current !== id)bodies.push({id:key,shape:circle(agent.x,agent.y,NPC_RADIUS)});
+    }
+    const p=playerRef.current;
+    if(ignore!=='player'&&!p.inVehicleId)bodies.push({id:'player',shape:circle(p.x,p.y,PLAYER_RADIUS)});
+    return bodies;
+  };
+  const checkpointActive=()=>worldRef.current.cityEvent==='Police Checkpoint Lockdown';
+  const walkerBlocked=(id:string,radius:number,checkpoint=checkpointActive())=>{
+    const dynamic=dynamicBodies(id);
+    return (pos:Point)=>cityPhysics.blocked(circle(pos.x,pos.y,radius),{checkpoint,allowPier:true,dynamic});
+  };
+  const carBlocked=(id:string,ambient=false,checkpoint=checkpointActive())=>{
+    const dynamic=dynamicBodies(id);
+    return (pos:VehiclePose)=>cityPhysics.blocked(vehicleShape(pos,ambient),{checkpoint,ambient,dynamic});
+  };
+  const doorCorridorBlocked=(carId:string,checkpoint=checkpointActive())=>{
+    const dynamic=dynamicBodies('player').filter(body=>body.id!=='vehicle:'+carId);
+    return (pos:Point)=>cityPhysics.blocked(circle(pos.x,pos.y,PLAYER_RADIUS),{checkpoint,allowPier:true,dynamic});
+  };
+  const reachableCar=(p:Point,checkpoint=checkpointActive())=>{
+    let best:ParkedVehicle|null=null,bestDist=72;
+    for(const car of vehiclesRef.current) {
+      const dist=Math.hypot(car.x-p.x,car.y-p.y);
+      // Do not let the enter-car interaction teleport through a bench or wall.
+      if(dist<bestDist&&clearSegment(p,car,doorCorridorBlocked(car.id,checkpoint))){
+        best=car;bestDist=dist;
+      }
+    }
+    return best;
+  };
+  // Cached navigation paths are calculated only when a goal changes or a route is obstructed.
+  const routesRef=useRef(new Map<string,{goal:Point;points:Point[]|null;retryAt:number}>());
+  const routePoint=(id:string,from:Point,goal:Point,blocked:(p:Point)=>boolean,now:number)=>{
+    let route=routesRef.current.get(id);
+    if(!route||Math.hypot(route.goal.x-goal.x,route.goal.y-goal.y)>12||(!route.points&&now>=route.retryAt)) {
+      route={goal:{...goal},points:planWalk(from,goal,blocked),retryAt:now+900};
+      routesRef.current.set(id,route);
+    }
+    if(!route.points)return {point:null,done:false};
+    while(route.points.length&&Math.hypot(route.points[0].x-from.x,route.points[0].y-from.y)<4)route.points.shift();
+    return {point:route.points[0]??null,done:route.points.length===0};
+  };
+  const replanIfBlocked=(id:string,now:number)=>{
+    const route=routesRef.current.get(id);
+    if(route&&now>=route.retryAt){route.points=null;route.retryAt=now;}
+  };
+  const exitDrivenCar=()=>{
+    const p=playerRef.current;
+    if(!p.inVehicleId)return true;
+    const car=vehiclesRef.current.find(v=>v.id===p.inVehicleId);
+    if(!car){p.inVehicleId=null;onVehicleChangeRef.current?.(null);return true;}
+    car.speed=0;
+    const exit=findVehicleExit(car,walkerBlocked('player',PLAYER_RADIUS),doorCorridorBlocked(car.id));
+    // Stay safely seated when all doors are obstructed.
+    if(!exit)return false;
+    p.x=exit.x;p.y=exit.y;p.inVehicleId=null;
+    onVehicleChangeRef.current?.(null);
+    waypointRef.current=null;routesRef.current.delete('player');
+    return true;
+  };
+  const startWalkTo=(point:Point)=>{
+    if(!exitDrivenCar())return false;
+    waypointRef.current=point;routesRef.current.delete('player');return true;
+  };
 
   const [hud, setHud] = useState<HudState>({
     nearbyNpcId: activeNpcId,
@@ -1172,35 +1265,18 @@ export function HackCityWorld({
     if (playerStateRef.current.lockupUntil > Date.now()) return;
     const spot = NPC_PLACEMENTS[teleportTarget.npcId];
     const agent = npcAgentsRef.current[teleportTarget.npcId];
-    const isCheckpoint =
-      worldRef.current.cityEvent === 'Police Checkpoint Lockdown';
-
-    // Pick a clear offset right next to the NPC's live location
-    const offsets = [
-      { dx: 0, dy: 68 },
-      { dx: 68, dy: 0 },
-      { dx: -68, dy: 0 },
-      { dx: 0, dy: -68 },
-      { dx: 52, dy: 52 },
-    ];
-    let landX = spot.spawnPlayerX;
-    let landY = spot.spawnPlayerY;
-    for (const off of offsets) {
-      const cx = agent.x + off.dx;
-      const cy = agent.y + off.dy;
-      if (!isPositionBlocked(cx, cy, 14, isCheckpoint, false)) {
-        landX = cx;
-        landY = cy;
-        break;
-      }
-    }
-
-    playerRef.current.inVehicleId = null;
+    const p=playerRef.current;
+    const safe=nearestClear({x:agent.x,y:agent.y+42},walkerBlocked('player',PLAYER_RADIUS),130) ?? nearestClear({x:spot.spawnPlayerX,y:spot.spawnPlayerY},walkerBlocked('player',PLAYER_RADIUS),130);
+    if(!safe)return;
+    const oldCar=vehiclesRef.current.find(v=>v.id===p.inVehicleId);
+    if(oldCar)oldCar.speed=0;
+    p.inVehicleId=null;
     onVehicleChangeRef.current?.(null);
-    playerRef.current.x = landX;
-    playerRef.current.y = landY;
-    playerRef.current.angle = Math.atan2(agent.y - landY, agent.x - landX);
-    waypointRef.current = null;
+    p.x=safe.x;p.y=safe.y;
+    p.angle=Math.atan2(agent.y-safe.y,agent.x-safe.x);
+    recenterFollowCamera(cameraCtrlRef.current.follow,p.angle);
+    waypointRef.current=null;
+    routesRef.current.delete('player');
   }, [teleportTarget]);
 
   // On-demand "Watch Live Meeting": bring two NPCs face-to-face on Vice Strip & position player nearby to watch
@@ -1213,10 +1289,12 @@ export function HackCityWorld({
 
     const spotX = 1210;
     const spotY = 746;
-    a.x = spotX - 36;
-    a.y = spotY;
-    b.x = spotX + 36;
-    b.y = spotY;
+    const safeA=nearestClear({x:spotX-36,y:spotY},walkerBlocked('npc:'+summonMeeting.npcAId,NPC_RADIUS),100);
+    if(!safeA)return;
+    a.x=safeA.x;a.y=safeA.y;
+    const safeB=nearestClear({x:spotX+36,y:spotY},walkerBlocked('npc:'+summonMeeting.npcBId,NPC_RADIUS),100);
+    if(!safeB)return;
+    b.x=safeB.x;b.y=safeB.y;
     a.mode = 'roaming';
     b.mode = 'roaming';
     a.pathQueue = [{ x: spotX - 18, y: spotY }];
@@ -1232,9 +1310,10 @@ export function HackCityWorld({
 
     playerRef.current.inVehicleId = null;
     onVehicleChangeRef.current?.(null);
-    playerRef.current.x = spotX;
-    playerRef.current.y = spotY + 95;
+    const safePlayer=nearestClear({x:spotX,y:spotY+95},walkerBlocked('player',PLAYER_RADIUS),100);
+    if(safePlayer){playerRef.current.x=safePlayer.x;playerRef.current.y=safePlayer.y;}
     playerRef.current.angle = -Math.PI / 2;
+    recenterFollowCamera(cameraCtrlRef.current.follow,playerRef.current.angle);
     waypointRef.current = null;
   }, [summonMeeting]);
 
@@ -1284,56 +1363,12 @@ export function HackCityWorld({
   const toggleVehicleAction = () => {
     if (playerStateRef.current.lockupUntil > Date.now()) return;
     const p = playerRef.current;
-    const isCheckpoint =
-      worldRef.current.cityEvent === 'Police Checkpoint Lockdown';
-
     if (p.inVehicleId) {
-      const car = vehiclesRef.current.find((v) => v.id === p.inVehicleId);
-      if (car) {
-        car.speed = 0;
-        const exitAngles = [
-          car.angle - Math.PI / 2,
-          car.angle + Math.PI / 2,
-          car.angle + Math.PI,
-          car.angle,
-        ];
-        for (const a of exitAngles) {
-          const ex = car.x + Math.cos(a) * 44;
-          const ey = car.y + Math.sin(a) * 44;
-          const hitsOtherParked = vehiclesRef.current.some((other) => {
-            if (other.id === car.id) return false;
-            const dx = ex - other.x;
-            const dy = ey - other.y;
-            const c = Math.cos(other.angle);
-            const s = Math.sin(other.angle);
-            const lf = dx * c + dy * s;
-            const ls = -dx * s + dy * c;
-            const cf = Math.max(-24, Math.min(24, lf));
-            const cs = Math.max(-11.5, Math.min(11.5, ls));
-            return (lf - cf) * (lf - cf) + (ls - cs) * (ls - cs) < 100;
-          });
-          if (!isPositionBlocked(ex, ey, 14, isCheckpoint, true) && !hitsOtherParked) {
-            p.x = ex;
-            p.y = ey;
-            break;
-          }
-        }
-      }
-      p.inVehicleId = null;
-      onVehicleChangeRef.current?.(null);
-      waypointRef.current = null;
+      exitDrivenCar();
       return;
     }
 
-    let best: ParkedVehicle | null = null;
-    let bestDist = 72;
-    for (const v of vehiclesRef.current) {
-      const d = Math.hypot(v.x - p.x, v.y - p.y);
-      if (d < bestDist) {
-        bestDist = d;
-        best = v;
-      }
-    }
+    const best=reachableCar(p);
     if (best) {
       p.inVehicleId = best.id;
       p.x = best.x;
@@ -1341,6 +1376,7 @@ export function HackCityWorld({
       p.angle = best.angle;
       onVehicleChangeRef.current?.(best.name);
       waypointRef.current = null;
+      routesRef.current.delete('player');
     }
   };
 
@@ -1495,11 +1531,15 @@ export function HackCityWorld({
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.15;
     renderer.setClearColor(0x000000, 0);
-    renderer.setPixelRatio(
-      isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2)
-    );
+    const mobile = matchMedia('(pointer: coarse)').matches;
+    const maxPixelRatio = isSoftwareGl ? .85 : Math.min(window.devicePixelRatio || 1, mobile ? 1.25 : 1.75);
+    const minPixelRatio = Math.min(maxPixelRatio, isSoftwareGl ? .55 : .70);
+    let pixelRatio = maxPixelRatio;
+    renderer.setPixelRatio(pixelRatio);
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
 
     const canvas = renderer.domElement;
     canvas.style.width = '100%';
@@ -1527,14 +1567,18 @@ export function HackCityWorld({
 
     // Mandatory studio environment map for metallic cars & neon glass
     const pmrem = new THREE.PMREMGenerator(renderer);
-    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    const environmentRoom = new RoomEnvironment();
+    const envTarget = pmrem.fromScene(environmentRoom, .04);
+    const envTex = envTarget.texture;
     scene.environment = envTex;
+    environmentRoom.dispose();
     pmrem.dispose();
 
-    const camera = new THREE.PerspectiveCamera(56, 1, 0.3, 720);
+    const camera = new THREE.PerspectiveCamera(56, 1, 0.12, 720);
     const initX = playerRef.current.x / SCALE;
     const initZ = playerRef.current.y / SCALE;
-    camera.position.set(initX + 12, 9.5, initZ + 12);
+    const initYaw = behindYaw(playerRef.current.angle);
+    camera.position.set(initX + Math.sin(initYaw) * 14.5, 7.6, initZ + Math.cos(initYaw) * 14.5);
     camera.lookAt(initX, 1.5, initZ);
 
     // Balanced 3-Point Warm/Cool Vice City Night Lighting
@@ -1546,18 +1590,18 @@ export function HackCityWorld({
     moonKey.target.position.set(initX, 0, initZ);
     moonKey.castShadow = !isSoftwareGl;
     if (!isSoftwareGl) {
-      moonKey.shadow.mapSize.set(1024, 1024);
+      moonKey.shadow.mapSize.set(mobile ? 1024 : 1536, mobile ? 1024 : 1536);
       moonKey.shadow.camera.near = 20;
-      moonKey.shadow.camera.far = 280;
-      moonKey.shadow.camera.left = -95;
-      moonKey.shadow.camera.right = 95;
-      moonKey.shadow.camera.top = 95;
-      moonKey.shadow.camera.bottom = -95;
+      moonKey.shadow.camera.far = 260;
+      moonKey.shadow.camera.left = -48;
+      moonKey.shadow.camera.right = 48;
+      moonKey.shadow.camera.top = 48;
+      moonKey.shadow.camera.bottom = -48;
       moonKey.shadow.bias = -0.0005;
       moonKey.shadow.normalBias = 0.04;
     }
-    scene.add(moonKey);
-    scene.add(moonKey.target);
+    scene.add(moonKey, moonKey.target);
+    const keyOffset = moonKey.position.clone();
 
     const neonRimLight = new THREE.DirectionalLight(0xf43f8e, 0.55);
     neonRimLight.position.set(-80, 45, 160);
@@ -1576,15 +1620,23 @@ export function HackCityWorld({
     garageGlow.position.set(45.5, 5.5, 108.5);
     scene.add(garageGlow);
 
-    const maxAniso = renderer.capabilities.getMaxAnisotropy();
+    const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     const shadowTex = createContactShadowTexture();
+    const asphaltTex = createSurfaceTexture('asphalt',maxAniso);
+    const pavingTex = createSurfaceTexture('paving',maxAniso);
+    const woodTex = createSurfaceTexture('wood',maxAniso);
+    const waterTex = createSurfaceTexture('water',maxAniso);
+    waterTex.repeat.set(140,140);
 
     // ==================== GROUND, ROADS & EXPANSIVE OCEAN ====================
     // Infinite-feeling coastal ocean extending far into horizon fog (no floating box!)
     const oceanMat = new THREE.MeshStandardMaterial({
       color: 0x061326,
-      roughness: 0.16,
-      metalness: 0.65,
+      map: waterTex,
+      bumpMap: waterTex,
+      bumpScale: .064,
+      roughness: 0.28,
+      metalness: 0.44,
     });
     const oceanMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(2800, 2800),
@@ -1596,10 +1648,13 @@ export function HackCityWorld({
 
     // City landmass sidewalk slab
     const sidewalkMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(WORLD_WIDTH / SCALE, 0.6, WATER_RECT.y / SCALE),
+      tileTop(new THREE.BoxGeometry(WORLD_WIDTH / SCALE, .6, WATER_RECT.y / SCALE), WORLD_WIDTH/SCALE,WATER_RECT.y/SCALE,4),
       new THREE.MeshStandardMaterial({
-        color: 0x171428,
-        roughness: 0.85,
+        color: 0x65687a,
+        map:pavingTex,
+        bumpMap:pavingTex,
+        bumpScale:.033,
+        roughness: 0.86,
         metalness: 0.08,
       })
     );
@@ -1611,89 +1666,34 @@ export function HackCityWorld({
     sidewalkMesh.receiveShadow = true;
     scene.add(sidewalkMesh);
 
-    // Harbor Pier 9 & East Bay Boardwalk Wooden Decks extending into the ocean
-    const pierDeckMat = new THREE.MeshStandardMaterial({
-      color: 0x2a233d,
-      roughness: 0.88,
-      metalness: 0.05,
-    });
-    for (const pr of [PIER_RECT, EAST_PIER_RECT]) {
-      const pierMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(pr.w / SCALE, 0.5, pr.h / SCALE),
-        pierDeckMat
-      );
-      pierMesh.position.set(
-        (pr.x + pr.w / 2) / SCALE,
-        -0.24,
-        (pr.y + pr.h / 2) / SCALE
-      );
-      pierMesh.receiveShadow = true;
-      scene.add(pierMesh);
+    // Harbor Pier 9 Wooden Deck extending into the ocean
+    for (const pier of [PIER_RECT, EAST_PIER_RECT]) {
+    const pierMesh = new THREE.Mesh(
+      tileTop(new THREE.BoxGeometry(pier.w / SCALE, .5, pier.h / SCALE),pier.w/SCALE,pier.h/SCALE,4),
+      new THREE.MeshStandardMaterial({
+        color: 0x978077,
+        map:woodTex,
+        bumpMap:woodTex,
+        bumpScale:.034,
+        roughness: 0.88,
+        metalness: 0.05,
+      })
+    );
+    pierMesh.position.set(
+      (pier.x + pier.w / 2) / SCALE,
+      -0.24,
+      (pier.y + pier.h / 2) / SCALE
+    );
+    pierMesh.receiveShadow = true;
+    scene.add(pierMesh);
     }
 
-    // Asphalt Road Strips (elevated +0.025 above sidewalk to prevent Z-fighting)
-    const roadMat = new THREE.MeshStandardMaterial({
-      color: 0x0c0f1d,
-      roughness: 0.25,
-      metalness: 0.35,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    });
-    for (const r of ROAD_RECTS) {
-      const roadMesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(r.w / SCALE, r.h / SCALE),
-        roadMat
-      );
-      roadMesh.rotation.x = -Math.PI / 2;
-      roadMesh.position.set(
-        (r.x + r.w / 2) / SCALE,
-        0.025,
-        (r.y + r.h / 2) / SCALE
-      );
-      roadMesh.receiveShadow = true;
-      scene.add(roadMesh);
-    }
-
-    // Glowing Amber Road Center Dash Lines across all 9 boulevards & avenues
-    const dashMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
-    const hDashGeo = new THREE.PlaneGeometry(2.2, 0.22);
-    hDashGeo.rotateX(-Math.PI / 2);
-    const vDashGeo = new THREE.PlaneGeometry(0.22, 2.2);
-    vDashGeo.rotateX(-Math.PI / 2);
-    for (const r of ROAD_RECTS) {
-      if (r.w > r.h) {
-        const roadZ = (r.y + r.h / 2) / SCALE;
-        for (let x = 4; x < WORLD_WIDTH / SCALE - 4; x += 6) {
-          const dash = new THREE.Mesh(hDashGeo, dashMat);
-          dash.position.set(x, 0.04, roadZ);
-          scene.add(dash);
-        }
-      } else {
-        const roadX = (r.x + r.w / 2) / SCALE;
-        for (let z = 4; z < WATER_RECT.y / SCALE - 4; z += 6) {
-          const dash = new THREE.Mesh(vDashGeo, dashMat);
-          dash.position.set(roadX, 0.04, z);
-          scene.add(dash);
-        }
-      }
-    }
+    const { group: roadNetwork, material: roadMat } = createRoadNetwork(SCALE,asphaltTex);
+    scene.add(roadNetwork);
 
     // ==================== 3D BUILDINGS, PALMS & LAMPS ====================
-    const winTexCyan = createWindowTexture('#22D3EE', maxAniso);
-    const winTexPink = createWindowTexture('#F43F8E', maxAniso);
-    const winTexAmber = createWindowTexture('#F59E0B', maxAniso);
-
-    for (const b of BUILDINGS) {
-      const tex =
-        b.neonColor === '#F59E0B'
-          ? winTexAmber
-          : b.neonColor === '#22D3EE' || b.neonColor === '#38BDF8'
-            ? winTexCyan
-            : winTexPink;
-      const bGroup = createBuilding3D(b, SCALE, tex, maxAniso);
-      scene.add(bGroup);
-    }
+    for (const b of BUILDINGS) scene.add(createCityBuilding(b,SCALE,maxAniso));
+    scene.add(createStreetLandscaping(SCALE));
 
     // Distant Perimeter Skyline Silhouette Towers framing the Big City horizon
     const silhouetteMat = new THREE.MeshStandardMaterial({
@@ -1718,22 +1718,33 @@ export function HackCityWorld({
     }
 
     // 3D Swaying Palm Trees
-    const palmGroups: Array<{ group: THREE.Group; phase: number }> = [];
-    for (const pt of PALM_TREES) {
-      const palm = createPalmTree3D();
+    const palmGroups: Array<{ group: THREE.Group; crown: THREE.Group; phase: number }> = [];
+    for (const [index,pt] of PALM_TREES.entries()) {
+      const {group:palm,crown} = createPalmTree3D(index);
       palm.position.set(pt.x / SCALE, 0, pt.y / SCALE);
       palm.rotation.y = pt.phase * 2.1;
       const s = 0.88 + (pt.radius - 21) * 0.08;
       palm.scale.setScalar(s);
       scene.add(palm);
-      palmGroups.push({ group: palm, phase: pt.phase });
+      palmGroups.push({ group: palm, crown, phase: pt.phase });
     }
 
-    // 3D Street Lamps
+    // Street lamps with soft baked neon light pools (no extra dynamic point lights).
+    const lampGlowGeometry = new THREE.PlaneGeometry(9,9).rotateX(-Math.PI/2);
+    const lampGlowMaterials = new Map<string,THREE.MeshBasicMaterial>();
     for (const sl of STREET_LIGHTS) {
       const lamp = createStreetLamp3D(sl.color);
-      lamp.position.set(sl.x / SCALE, 0, sl.y / SCALE);
+      lamp.position.set(sl.x / SCALE,0,sl.y / SCALE);
       scene.add(lamp);
+      let glowMat=lampGlowMaterials.get(sl.color);
+      if(!glowMat) {
+        glowMat=new THREE.MeshBasicMaterial({color:sl.color,map:createLightFalloff(shadowTex),
+          transparent:true,opacity:.28,depthWrite:false,blending:THREE.AdditiveBlending});
+        lampGlowMaterials.set(sl.color,glowMat);
+      }
+      const pool=new THREE.Mesh(lampGlowGeometry,glowMat);
+      pool.position.set(sl.x/SCALE+1.3,.052,sl.y/SCALE);
+      scene.add(pool);
     }
 
     // 3D Police Checkpoint Barricades (toggled dynamically by cityEvent)
@@ -1823,42 +1834,24 @@ export function HackCityWorld({
       drivableRigs.set(v.id, rig);
     }
 
-    const trafficDefs = [
-      // 4 East-West Boulevards
-      { x: 240, y: 285, vx: 120, vy: 0, angle: 0, color: '#38BDF8', isPolice: false },
-      { x: 2650, y: 365, vx: -130, vy: 0, angle: Math.PI, color: '#F472B6', isPolice: false },
-      { x: 450, y: 830, vx: 138, vy: 0, angle: 0, color: '#F59E0B', isPolice: false },
-      { x: 2920, y: 915, vx: -118, vy: 0, angle: Math.PI, color: '#818CF8', isPolice: false },
-      { x: 820, y: 1345, vx: 132, vy: 0, angle: 0, color: '#22D3EE', isPolice: false },
-      { x: 3180, y: 1425, vx: -126, vy: 0, angle: Math.PI, color: '#FB7185', isPolice: false },
-      { x: 1100, y: 1875, vx: 125, vy: 0, angle: 0, color: '#10B981', isPolice: false },
-      { x: 2800, y: 1945, vx: -120, vy: 0, angle: Math.PI, color: '#A855F7', isPolice: false },
-      // 5 North-South Avenues (including patrolling VCPD cruisers!)
-      { x: 1165, y: 140, vx: 0, vy: 128, angle: Math.PI / 2, color: '#0F172A', isPolice: true },
-      { x: 625, y: 1650, vx: 0, vy: -122, angle: -Math.PI / 2, color: '#0F172A', isPolice: true },
-      { x: 2470, y: 420, vx: 0, vy: 135, angle: Math.PI / 2, color: '#0F172A', isPolice: true },
-      { x: 3155, y: 1480, vx: 0, vy: -130, angle: -Math.PI / 2, color: '#F59E0B', isPolice: false },
-    ];
-    const trafficList: AmbientTraffic[] = trafficDefs.map((d) => {
-      const rig = createVehicleModel({
-        bodyHex: d.color,
-        accentHex: d.isPolice ? '#38BDF8' : '#E2E8F0',
-        isPolice: d.isPolice,
-        shadowTex,
+    const trafficList=trafficRef.current.map((car)=>{
+      const rig=createVehicleModel({
+        bodyHex:car.color,accentHex:car.isPolice?'#38BDF8':'#E2E8F0',isPolice:car.isPolice,shadowTex,
       });
-      rig.group.position.set(d.x / SCALE, 0, d.y / SCALE);
-      rig.group.rotation.y = Math.atan2(Math.cos(d.angle), Math.sin(d.angle));
+      rig.group.position.set(car.x/SCALE,0,car.y/SCALE);
+      rig.group.rotation.y=Math.atan2(Math.cos(car.angle),Math.sin(car.angle));
       scene.add(rig.group);
-      return { ...d, brakeTimer: 0, rig };
+      return Object.assign(car, {rig, brakeTimer: 0});
     });
 
     // 14 Ambient Sidewalk & Crosswalk Citizens walking across the Big City
+    citizensRef.current = [];
     const citizenList: AmbientCitizen[] = CITIZEN_DEFS.map((def, idx) => {
       const rig = createCharacterModel('citizen', shadowTex, def.palette);
-      const startPt = def.route[0];
+      const startPt = nearestClear(def.route[0],walkerBlocked(def.id,NPC_RADIUS),130) ?? def.route[0];
       rig.group.position.set(startPt.x / SCALE, 0, startPt.y / SCALE);
       scene.add(rig.group);
-      return {
+      const citizen = {
         id: def.id,
         name: def.name,
         x: startPt.x,
@@ -1879,6 +1872,8 @@ export function HackCityWorld({
         barkUntil: 0,
         rig,
       };
+      citizensRef.current.push(citizen);
+      return citizen;
     });
 
     // 3D VCPD Precinct Lockup Holding Cell (East Waterfront Precinct Lot)
@@ -1907,6 +1902,9 @@ export function HackCityWorld({
         rig,
       };
     });
+
+    citizensRef.current = citizenList;
+    pursuitRef.current = pursuitList;
 
     // 5 Subtle 3D Alley Hideout Stealth Rings (only visible when player has Police Heat)
     const alleyRingMeshes: THREE.Mesh[] = ALLEY_HIDEOUTS.map((alley) => {
@@ -1963,10 +1961,12 @@ export function HackCityWorld({
           bestNode = node;
         }
       }
-      unit.active = true;
-      unit.x = bestNode.x + (unitIdx % 2 === 1 ? 26 : -26);
-      unit.y = bestNode.y + (unitIdx >= 2 ? 22 : 0);
-      unit.angle = Math.atan2(py - unit.y, px - unit.x);
+      const preferred={x:bestNode.x+(unitIdx%2===1?26:-26),y:bestNode.y+(unitIdx>=2?22:0)};
+      const angle=Math.atan2(py-preferred.y,px-preferred.x);
+      const blocked=carBlocked(unit.id,false);
+      const safe=nearestClear(preferred,p=>blocked({...p,angle}),130);
+      if(!safe)return;
+      unit.active=true;unit.x=safe.x;unit.y=safe.y;unit.angle=angle;
       unit.speed = 115;
       unit.stuckTimer = 0;
       unit.rig.group.visible = true;
@@ -2006,7 +2006,7 @@ export function HackCityWorld({
     // 3D Harbor Pier 9 Getaway Speedboat & Sting Beacon
     const getawayBoat = createGetawayBoat3D();
     getawayBoat.group.position.set(
-      PIER9_INTERCEPT_POS.x / SCALE,
+      (PIER_RECT.x+PIER_RECT.w+55) / SCALE,
       -0.35,
       (PIER9_INTERCEPT_POS.y + 42) / SCALE
     );
@@ -2067,7 +2067,7 @@ export function HackCityWorld({
       rainPositions[i * 6 + 5] = rz;
     }
     const rainGeo = new THREE.BufferGeometry();
-    rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPositions, 3));
+    rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPositions, 3).setUsage(THREE.DynamicDrawUsage));
     const rainLines = new THREE.LineSegments(
       rainGeo,
       new THREE.LineBasicMaterial({
@@ -2099,12 +2099,13 @@ export function HackCityWorld({
       if (!cameraCtrlRef.current.dragging) return;
       const dx = e.clientX - cameraCtrlRef.current.lastMouseX;
       cameraCtrlRef.current.lastMouseX = e.clientX;
-      cameraCtrlRef.current.yawOffset -= dx * 0.007;
+      orbitCamera(cameraCtrlRef.current.follow, -dx * 0.007, performance.now());
     };
 
     const onPointerUp = (e: PointerEvent) => {
       if (cameraCtrlRef.current.dragging) {
         cameraCtrlRef.current.dragging = false;
+        orbitCamera(cameraCtrlRef.current.follow, 0, performance.now());
         return;
       }
       if (e.button !== 0) return;
@@ -2136,14 +2137,21 @@ export function HackCityWorld({
               onTalkRef.current(id);
               return;
             }
-            waypointRef.current = { x: agent.x + 28, y: agent.y + 28 };
+            startWalkTo({ x: agent.x + 28, y: agent.y + 28 });
             return;
           }
         }
 
         if (!playerRef.current.inVehicleId) {
-          waypointRef.current = { x: wx, y: wy };
+          startWalkTo({ x: wx, y: wy });
         }
+      }
+    };
+
+    const cancelOrbit = () => {
+      if (cameraCtrlRef.current.dragging) {
+        cameraCtrlRef.current.dragging = false;
+        orbitCamera(cameraCtrlRef.current.follow, 0, performance.now());
       }
     };
 
@@ -2161,6 +2169,8 @@ export function HackCityWorld({
     canvas.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', cancelOrbit);
+    window.addEventListener('blur', cancelOrbit);
     canvas.addEventListener('wheel', onWheel, { passive: false });
     canvas.addEventListener('contextmenu', onContextMenu);
 
@@ -2181,8 +2191,24 @@ export function HackCityWorld({
     const clock = new THREE.Clock();
     let frameId = 0;
     let disposed = false;
-    let hudTimer = 0;
+    let hudTimer = .065;
     let lastNearbyNpcId: NpcId | null = null;
+    let frameCount=0, sampleFrames=0, sampleStart=performance.now(), lastQualityChange=sampleStart;
+    let elapsed=0;
+    let lastFrameAt=performance.now();
+    const updateQuality = (now:number) => {
+      sampleFrames++;
+      const duration=now-sampleStart;
+      if(duration<2000) return;
+      const fps=sampleFrames*1000/duration;
+      sampleFrames=0; sampleStart=now;
+      if(now-lastQualityChange<2500) return;
+      const next=fps<43 ? Math.max(minPixelRatio,pixelRatio-.15)
+        : fps>57 ? Math.min(maxPixelRatio,pixelRatio+.10) : pixelRatio;
+      if(Math.abs(next-pixelRatio)>.025) {
+        pixelRatio=next; renderer.setPixelRatio(pixelRatio); lastQualityChange=now;
+      }
+    };
 
     function afterDraw(cb: () => void) {
       const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -2198,187 +2224,76 @@ export function HackCityWorld({
           frameId = window.setTimeout(poll, 5);
         } else {
           if (sync) gl.deleteSync(sync);
-          frameId = window.setTimeout(cb, 80);
+          frameId = requestAnimationFrame(cb);
         }
       };
       frameId = window.setTimeout(poll, 5);
     }
 
-    // ==================== SOLID VEHICLE OBB COLLISION HELPERS ====================
-    const CAR_HALF_LEN = 24;
-    const CAR_HALF_WID = 11.5;
-
-    const circleHitsCarOBB = (
-      px: number,
-      py: number,
-      radius: number,
-      cx: number,
-      cy: number,
-      cAngle: number,
-      halfLen = CAR_HALF_LEN,
-      halfWid = CAR_HALF_WID
-    ): boolean => {
-      const dx = px - cx;
-      const dy = py - cy;
-      if (dx * dx + dy * dy > (halfLen + radius + 4) * (halfLen + radius + 4)) {
-        return false;
+    let previousCheckpoint=false;
+    function resolveNewCheckpoint() {
+      const barriers=cityPhysics.colliders.filter(body=>body.checkpointOnly);
+      const touches=(shape:Body['shape'])=>barriers.some(body=>overlaps(shape,body.shape));
+      for(const car of vehiclesRef.current) {
+        if(!touches(vehicleShape(car)))continue;
+        const blocked=carBlocked('vehicle:'+car.id,false,true);
+        const safe=nearestClear(car,p=>blocked({...p,angle:car.angle}),180);
+        if(!safe)continue;
+        car.x=safe.x;car.y=safe.y;car.speed=0;
+        const rig=drivableRigs.get(car.id);
+        if(rig)rig.group.position.set(car.x/SCALE,0,car.y/SCALE);
       }
-      const c = Math.cos(cAngle);
-      const s = Math.sin(cAngle);
-      const localFwd = dx * c + dy * s;
-      const localSide = -dx * s + dy * c;
-      const clampedFwd = Math.max(-halfLen, Math.min(halfLen, localFwd));
-      const clampedSide = Math.max(-halfWid, Math.min(halfWid, localSide));
-      const df = localFwd - clampedFwd;
-      const ds = localSide - clampedSide;
-      return df * df + ds * ds < radius * radius;
-    };
-
-    const carsOverlapOBB = (
-      ax: number,
-      ay: number,
-      aAngle: number,
-      bx: number,
-      by: number,
-      bAngle: number,
-      pad = 1
-    ): boolean => {
-      const dx = bx - ax;
-      const dy = by - ay;
-      const maxReach = (CAR_HALF_LEN + pad) * 2 + 4;
-      if (dx * dx + dy * dy > maxReach * maxReach) return false;
-
-      const aHL = CAR_HALF_LEN + pad;
-      const aHW = CAR_HALF_WID + pad;
-      const bHL = CAR_HALF_LEN + pad;
-      const bHW = CAR_HALF_WID + pad;
-
-      const ac = Math.cos(aAngle);
-      const as = Math.sin(aAngle);
-      const bc = Math.cos(bAngle);
-      const bs = Math.sin(bAngle);
-
-      const axes: Array<[number, number]> = [
-        [ac, as],
-        [-as, ac],
-        [bc, bs],
-        [-bs, bc],
-      ];
-
-      for (let i = 0; i < 4; i++) {
-        const ux = axes[i][0];
-        const uy = axes[i][1];
-        const centerDist = Math.abs(dx * ux + dy * uy);
-        const projA =
-          aHL * Math.abs(ac * ux + as * uy) +
-          aHW * Math.abs(-as * ux + ac * uy);
-        const projB =
-          bHL * Math.abs(bc * ux + bs * uy) +
-          bHW * Math.abs(-bs * ux + bc * uy);
-        if (centerDist >= projA + projB) return false;
+      for(const car of trafficRef.current) {
+        if(!touches(vehicleShape(car,true)))continue;
+        const blocked=carBlocked(car.id,true,true);
+        // Retreat to a clear point on the same lane, like a car waiting behind the barricade.
+        let safe:Point|null=null;
+        for(let distance=4;distance<=180&&!safe;distance+=4) {
+          for(const direction of [-1,1]) {
+            const p={x:car.x+Math.cos(car.angle)*distance*direction,y:car.y+Math.sin(car.angle)*distance*direction};
+            if(!blocked({...p,angle:car.angle})){safe=p;break;}
+          }
+        }
+        if(safe){car.x=safe.x;car.y=safe.y;}
       }
-      return true;
-    };
-
-    const isCircleBlockedByAnyCar = (
-      nx: number,
-      ny: number,
-      radius: number,
-      currX: number,
-      currY: number
-    ): boolean => {
-      for (const v of vehiclesRef.current) {
-        if (circleHitsCarOBB(nx, ny, radius, v.x, v.y, v.angle)) {
-          const alreadyInside = circleHitsCarOBB(currX, currY, radius, v.x, v.y, v.angle);
-          if (!alreadyInside) return true;
-          const currD2 = (currX - v.x) ** 2 + (currY - v.y) ** 2;
-          const nextD2 = (nx - v.x) ** 2 + (ny - v.y) ** 2;
-          if (nextD2 <= currD2) return true;
+      for(const id of NPC_ORDER) {
+        const agent=npcAgentsRef.current[id];
+        if(touches(circle(agent.x,agent.y,NPC_RADIUS))) {
+          const safe=nearestClear(agent,walkerBlocked('npc:'+id,NPC_RADIUS,true),130);
+          if(safe){agent.x=safe.x;agent.y=safe.y;}
         }
       }
-      for (const tc of trafficList) {
-        const tAngle = Math.atan2(tc.vy, tc.vx);
-        if (circleHitsCarOBB(nx, ny, radius, tc.x, tc.y, tAngle)) {
-          const alreadyInside = circleHitsCarOBB(currX, currY, radius, tc.x, tc.y, tAngle);
-          if (!alreadyInside) return true;
-          const currD2 = (currX - tc.x) ** 2 + (currY - tc.y) ** 2;
-          const nextD2 = (nx - tc.x) ** 2 + (ny - tc.y) ** 2;
-          if (nextD2 <= currD2) return true;
-        }
+      const p=playerRef.current;
+      if(p.inVehicleId) {
+        const car=vehiclesRef.current.find(v=>v.id===p.inVehicleId);
+        if(car){p.x=car.x;p.y=car.y;}
+      } else if(touches(circle(p.x,p.y,PLAYER_RADIUS))) {
+        const safe=nearestClear(p,walkerBlocked('player',PLAYER_RADIUS,true),130);
+        if(safe){p.x=safe.x;p.y=safe.y;}
       }
-      for (const cop of pursuitList) {
-        if (!cop.active) continue;
-        if (circleHitsCarOBB(nx, ny, radius, cop.x, cop.y, cop.angle)) {
-          const alreadyInside = circleHitsCarOBB(currX, currY, radius, cop.x, cop.y, cop.angle);
-          if (!alreadyInside) return true;
-          const currD2 = (currX - cop.x) ** 2 + (currY - cop.y) ** 2;
-          const nextD2 = (nx - cop.x) ** 2 + (ny - cop.y) ** 2;
-          if (nextD2 <= currD2) return true;
-        }
-      }
-      return false;
-    };
-
-    const findBlockingVehicleForCar = (
-      nx: number,
-      ny: number,
-      angle: number,
-      currX: number,
-      currY: number,
-      opts: {
-        ignoreParkedId?: string | null;
-        ignoreTraffic?: (typeof trafficList)[number] | null;
-        ignoreCop?: (typeof pursuitList)[number] | null;
-        pad?: number;
-      } = {}
-    ): { blocked: boolean; hitTraffic: (typeof trafficList)[number] | null } => {
-      const pad = opts.pad ?? 1;
-
-      for (const v of vehiclesRef.current) {
-        if (opts.ignoreParkedId && v.id === opts.ignoreParkedId) continue;
-        if (carsOverlapOBB(nx, ny, angle, v.x, v.y, v.angle, pad)) {
-          const already = carsOverlapOBB(currX, currY, angle, v.x, v.y, v.angle, pad);
-          if (!already) return { blocked: true, hitTraffic: null };
-          const currD2 = (currX - v.x) ** 2 + (currY - v.y) ** 2;
-          const nextD2 = (nx - v.x) ** 2 + (ny - v.y) ** 2;
-          if (nextD2 <= currD2) return { blocked: true, hitTraffic: null };
-        }
-      }
-      for (const tc of trafficList) {
-        if (opts.ignoreTraffic && tc === opts.ignoreTraffic) continue;
-        const tAngle = Math.atan2(tc.vy, tc.vx);
-        if (carsOverlapOBB(nx, ny, angle, tc.x, tc.y, tAngle, pad)) {
-          const already = carsOverlapOBB(currX, currY, angle, tc.x, tc.y, tAngle, pad);
-          if (!already) return { blocked: true, hitTraffic: tc };
-          const currD2 = (currX - tc.x) ** 2 + (currY - tc.y) ** 2;
-          const nextD2 = (nx - tc.x) ** 2 + (ny - tc.y) ** 2;
-          if (nextD2 <= currD2) return { blocked: true, hitTraffic: tc };
-        }
-      }
-      for (const cop of pursuitList) {
-        if (!cop.active) continue;
-        if (opts.ignoreCop && cop === opts.ignoreCop) continue;
-        if (carsOverlapOBB(nx, ny, angle, cop.x, cop.y, cop.angle, pad)) {
-          const already = carsOverlapOBB(currX, currY, angle, cop.x, cop.y, cop.angle, pad);
-          if (!already) return { blocked: true, hitTraffic: null };
-          const currD2 = (currX - cop.x) ** 2 + (currY - cop.y) ** 2;
-          const nextD2 = (nx - cop.x) ** 2 + (ny - cop.y) ** 2;
-          if (nextD2 <= currD2) return { blocked: true, hitTraffic: null };
-        }
-      }
-      return { blocked: false, hitTraffic: null };
-    };
-
+      routesRef.current.clear();
+    }
     function tick() {
       if (disposed) return;
       const dt = Math.min(0.05, clock.getDelta());
-      const elapsed = clock.getElapsedTime();
+      elapsed += dt;
+      const frameNow=performance.now();
+      if(document.hidden) {
+        sampleStart=frameNow; sampleFrames=0; lastFrameAt=frameNow;
+        frameId=requestAnimationFrame(tick); return;
+      }
+      if(frameNow-lastFrameAt>1500) {sampleStart=frameNow;sampleFrames=0;}
+      lastFrameAt=frameNow;
+      updateQuality(frameNow);
 
       const wState = worldRef.current;
       const isRain = wState.weather === 'Heavy Neon Rain';
       const isHeat = wState.weather === 'Heatwave';
       const isHeist = wState.cityEvent === 'Downtown Bank Heist in Progress';
       const isCheckpoint = wState.cityEvent === 'Police Checkpoint Lockdown';
+      if(isCheckpoint&&!previousCheckpoint)resolveNewCheckpoint();
+      if(isCheckpoint!==previousCheckpoint)routesRef.current.clear();
+      previousCheckpoint=isCheckpoint;
 
       // Dynamic Day/Night (Neon Sunset <-> Deep Midnight) & Weather Lighting
       const dayNight = computeDayNightTheme(wState.clockMinutes, wState.weather);
@@ -2415,30 +2330,29 @@ export function HackCityWorld({
         2.6,
         dt
       );
-      // Track player position with directional shadow frustum so crisp shadows cover the entire 360m x 240m Big City!
-      const playerWorldX = playerRef.current.x / SCALE;
-      const playerWorldZ = playerRef.current.y / SCALE;
-      const sunOffsetX = dayNight.keyLightPos[0] - 110;
-      const sunOffsetZ = dayNight.keyLightPos[2] - 75;
-      moonKey.target.position.set(playerWorldX, 0, playerWorldZ);
-      moonKey.position.x = THREE.MathUtils.damp(
-        moonKey.position.x,
-        playerWorldX + sunOffsetX,
-        3.2,
+      keyOffset.x = THREE.MathUtils.damp(
+        keyOffset.x,
+        dayNight.keyLightPos[0],
+        2.2,
         dt
       );
-      moonKey.position.y = THREE.MathUtils.damp(
-        moonKey.position.y,
+      keyOffset.y = THREE.MathUtils.damp(
+        keyOffset.y,
         dayNight.keyLightPos[1],
         2.2,
         dt
       );
-      moonKey.position.z = THREE.MathUtils.damp(
-        moonKey.position.z,
-        playerWorldZ + sunOffsetZ,
-        3.2,
+      keyOffset.z = THREE.MathUtils.damp(
+        keyOffset.z,
+        dayNight.keyLightPos[2],
+        2.2,
         dt
       );
+
+      // Follow the player with a snapped shadow volume instead of baking the entire city.
+      moonKey.target.position.set(Math.round(playerRef.current.x/(SCALE*2))*2,0,
+        Math.round(playerRef.current.y/(SCALE*2))*2);
+      moonKey.position.copy(moonKey.target.position).add(keyOffset);
 
       _targetRimColor.setHex(dayNight.rimLightHex);
       neonRimLight.color.lerp(_targetRimColor, blendRate);
@@ -2451,6 +2365,8 @@ export function HackCityWorld({
 
       _targetOceanColor.setHex(dayNight.oceanHex);
       oceanMat.color.lerp(_targetOceanColor, blendRate);
+      for(const glow of lampGlowMaterials.values()) glow.opacity=.26*dayNight.neonGlowMult;
+      waterTex.offset.set(elapsed*.026%1,elapsed*.019%1);
 
       cafeGlow.intensity = THREE.MathUtils.damp(
         cafeGlow.intensity,
@@ -2474,7 +2390,7 @@ export function HackCityWorld({
 
       roadMat.roughness = THREE.MathUtils.damp(
         roadMat.roughness,
-        isRain ? 0.14 : 0.65,
+        isRain ? 0.24 : 0.68,
         3,
         dt
       );
@@ -2582,8 +2498,10 @@ export function HackCityWorld({
 
       // Keyboard Camera Orbit Q / R
       const keys = keysRef.current;
-      if (keys.has('q')) cameraCtrlRef.current.yawOffset += dt * 1.8;
-      if (keys.has('r')) cameraCtrlRef.current.yawOffset -= dt * 1.8;
+      const cameraCtrl = cameraCtrlRef.current;
+      const manualOrbit = cameraCtrl.dragging || keys.has('q') || keys.has('r');
+      if (keys.has('q')) orbitCamera(cameraCtrl.follow, dt * 1.8, frameNow);
+      if (keys.has('r')) orbitCamera(cameraCtrl.follow, -dt * 1.8, frameNow);
 
       const dpad = dpadRef.current;
       const up = keys.has('w') || keys.has('arrowup') || dpad.up;
@@ -2593,6 +2511,7 @@ export function HackCityWorld({
       const boost = keys.has('shift');
 
       const p = playerRef.current;
+      const frameStartX = p.x, frameStartY = p.y, frameStartAngle = p.angle;
 
       // 1. Update Player or Driven 3D Vehicle
       if (p.inVehicleId) {
@@ -2626,43 +2545,25 @@ export function HackCityWorld({
             if (Math.abs(car.speed) < 5) car.speed = 0;
           }
 
-          if (Math.abs(car.speed) > 12) {
-            const steerDir = car.speed >= 0 ? 1 : -1;
-            const turnRate = 2.6 * Math.min(1, Math.abs(car.speed) / 140);
-            if (left) car.angle -= turnRate * steerDir * dt;
-            if (right) car.angle += turnRate * steerDir * dt;
+          let turn=0;
+          if(Math.abs(car.speed)>1) {
+            const steerDir=car.speed>=0?1:-1;
+            const turnRate=2.6*Math.min(1,Math.max(.17,Math.abs(car.speed)/140));
+            turn=((right?1:0)-(left?1:0))*turnRate*steerDir*dt;
           }
-
-          const nx = car.x + Math.cos(car.angle) * car.speed * dt;
-          const ny = car.y + Math.sin(car.angle) * car.speed * dt;
-          const preImpactSpeed = Math.abs(car.speed);
-          let crashed = false;
-
-          const hitCarX = findBlockingVehicleForCar(nx, car.y, car.angle, car.x, car.y, {
-            ignoreParkedId: car.id,
-          });
-          if (!isPositionBlocked(nx, car.y, 20, isCheckpoint, false) && !hitCarX.blocked) {
-            car.x = nx;
-          } else {
-            if (preImpactSpeed > 95) crashed = true;
-            if (hitCarX.hitTraffic) {
-              hitCarX.hitTraffic.brakeTimer = Math.max(hitCarX.hitTraffic.brakeTimer, 1.2);
-            }
-            car.speed *= -0.25;
-          }
-
-          const hitCarY = findBlockingVehicleForCar(car.x, ny, car.angle, car.x, car.y, {
-            ignoreParkedId: car.id,
-          });
-          if (!isPositionBlocked(car.x, ny, 20, isCheckpoint, false) && !hitCarY.blocked) {
-            car.y = ny;
-          } else {
-            if (preImpactSpeed > 95) crashed = true;
-            if (hitCarY.hitTraffic) {
-              hitCarY.hitTraffic.brakeTimer = Math.max(hitCarY.hitTraffic.brakeTimer, 1.2);
-            }
-            car.speed *= -0.25;
-          }
+          const preImpactSpeed=Math.abs(car.speed),direction=Math.sign(car.speed);
+          const hitActors=new Set<string>();
+          const dynamic=dynamicBodies('vehicle:'+car.id);
+          const blocked=(pose:VehiclePose)=>{
+            const shape=vehicleShape(pose);
+            for(const body of dynamic)if(overlaps(shape,body.shape))hitActors.add(body.id);
+            return cityPhysics.blocked(shape,{checkpoint:isCheckpoint,dynamic});
+          };
+          const movement=moveVehicle(car,car.speed*dt,turn,blocked);
+          for(const tc of trafficList)if(hitActors.has(tc.id))tc.brakeTimer=Math.max(tc.brakeTimer,1.2);
+          car.x=movement.x;car.y=movement.y;car.angle=movement.angle;
+          const crashed=movement.hit&&preImpactSpeed>95;
+          if(movement.hit)car.speed=0;
 
           if (crashed && nowMs - lastCrashDamageAtRef.current > 3500) {
             lastCrashDamageAtRef.current = nowMs;
@@ -2678,10 +2579,10 @@ export function HackCityWorld({
 
           // Only the Player's car can hit Named NPCs!
           const obsNow = Date.now();
-          const travelSign = car.speed >= 0 ? 1 : -1;
+          const travelSign = direction || 1;
           const fwdX = Math.cos(car.angle) * travelSign;
           const fwdY = Math.sin(car.angle) * travelSign;
-          const absCarSpeed = Math.abs(car.speed);
+          const absCarSpeed = preImpactSpeed;
 
           for (const id of NPC_ORDER) {
             if (companionInCarRef.current === id) continue;
@@ -2689,7 +2590,7 @@ export function HackCityWorld({
             const npcDist = Math.hypot(agent.x - car.x, agent.y - car.y);
 
             if (
-              npcDist < 36 &&
+              hitActors.has('npc:'+id) &&
               absCarSpeed > 18 &&
               obsNow > agent.hitCooldownUntil
             ) {
@@ -2859,7 +2760,7 @@ export function HackCityWorld({
             for (const cit of citizenList) {
               if (obsNow <= cit.hitCooldownUntil) continue;
               const citDist = Math.hypot(cit.x - car.x, cit.y - car.y);
-              if (citDist < 34) {
+              if (hitActors.has(cit.id)) {
                 cit.hitCooldownUntil = obsNow + 2200;
                 const sideX = cit.x - car.x;
                 const sideY = cit.y - car.y;
@@ -2950,7 +2851,7 @@ export function HackCityWorld({
               Math.sin(car.angle)
             );
             for (const wheel of rig.wheels) {
-              wheel.rotation.x += (car.speed / SCALE) * dt * 2.2;
+              wheel.rotation.x += direction * movement.distance / SCALE * 2.2;
             }
           }
         }
@@ -2968,24 +2869,9 @@ export function HackCityWorld({
           const drag = p.airY > 0.02 ? Math.pow(0.45, dt) : Math.pow(0.05, dt);
           p.knockVx *= drag;
           p.knockVy *= drag;
-          const stepX = p.knockVx * dt;
-          const stepY = p.knockVy * dt;
-          if (
-            !isPositionBlocked(p.x + stepX, p.y, 13, isCheckpoint, true) &&
-            !isCircleBlockedByAnyCar(p.x + stepX, p.y, 10, p.x, p.y)
-          ) {
-            p.x += stepX;
-          } else {
-            p.knockVx *= -0.3;
-          }
-          if (
-            !isPositionBlocked(p.x, p.y + stepY, 13, isCheckpoint, true) &&
-            !isCircleBlockedByAnyCar(p.x, p.y + stepY, 10, p.x, p.y)
-          ) {
-            p.y += stepY;
-          } else {
-            p.knockVy *= -0.3;
-          }
+          const knock = moveWalker(p,p.knockVx*dt,p.knockVy*dt,walkerBlocked('player',PLAYER_RADIUS,isCheckpoint));
+          p.x=knock.x;p.y=knock.y;
+          if(knock.hit){p.knockVx*=-.3;p.knockVy*=-.3;}
 
           p.velY -= 25 * dt;
           p.airY += p.velY * dt;
@@ -3044,41 +2930,19 @@ export function HackCityWorld({
             p.y / SCALE
           );
         } else {
-          // Camera-relative movement on foot!
-          const camForwardX = Math.sin(cameraCtrlRef.current.yawOffset);
-          const camForwardZ = Math.cos(cameraCtrlRef.current.yawOffset);
-          const camRightX = Math.cos(cameraCtrlRef.current.yawOffset);
-          const camRightZ = -Math.sin(cameraCtrlRef.current.yawOffset);
-
-          let vx = 0;
-          let vy = 0;
-          if (up) {
-            vx -= camForwardX;
-            vy -= camForwardZ;
-          }
-          if (down) {
-            vx += camForwardX;
-            vy += camForwardZ;
-          }
-          if (right) {
-            vx += camRightX;
-            vy += camRightZ;
-          }
-          if (left) {
-            vx -= camRightX;
-            vy -= camRightZ;
-          }
-
-          if (vx === 0 && vy === 0 && waypointRef.current) {
-            const dx = waypointRef.current.x - p.x;
-            const dy = waypointRef.current.y - p.y;
-            const dist = Math.hypot(dx, dy);
-            if (dist > 10) {
-              vx = dx / dist;
-              vy = dy / dist;
-            } else {
-              waypointRef.current = null;
+          let {vx, vy} = walkInput(cameraCtrl.follow, up, down, left, right, manualOrbit);
+          const blocked = walkerBlocked('player', PLAYER_RADIUS, isCheckpoint);
+          let autoDistance = Infinity;
+          if (!vx && !vy && waypointRef.current && !isLockedUp) {
+            const route = routePoint('player', p, waypointRef.current, blocked, nowMs);
+            if (route.done) { waypointRef.current = null; routesRef.current.delete('player'); }
+            else if (route.point) {
+              const dx = route.point.x - p.x, dy = route.point.y - p.y;
+              autoDistance = Math.hypot(dx, dy);
+              if (autoDistance > 0) { vx = dx / autoDistance; vy = dy / autoDistance; }
             }
+          } else if (vx || vy) {
+            waypointRef.current = null; routesRef.current.delete('player');
           }
 
           const mag = Math.hypot(vx, vy);
@@ -3100,28 +2964,20 @@ export function HackCityWorld({
                 ? 1.45
                 : 1;
             const moveSpeed = (canSprint ? 265 : 185) * boostMult;
-            const dx = (vx / mag) * moveSpeed * dt;
-            const dy = (vy / mag) * moveSpeed * dt;
+            const step = Math.min(autoDistance, moveSpeed * dt);
+            const dx = (vx / mag) * step;
+            const dy = (vy / mag) * step;
 
             if (isLockedUp) {
               // Allow pacing inside the iron-barred VCPD Lockup cell only
               p.x = THREE.MathUtils.clamp(p.x + dx, LOCKUP_POS.x - 22, LOCKUP_POS.x + 18);
               p.y = THREE.MathUtils.clamp(p.y + dy, LOCKUP_POS.y - 22, LOCKUP_POS.y + 22);
             } else {
-              if (
-                !isPositionBlocked(p.x + dx, p.y, 13, isCheckpoint, true) &&
-                !isCircleBlockedByAnyCar(p.x + dx, p.y, 10, p.x, p.y)
-              ) {
-                p.x += dx;
-              }
-              if (
-                !isPositionBlocked(p.x, p.y + dy, 13, isCheckpoint, true) &&
-                !isCircleBlockedByAnyCar(p.x, p.y + dy, 10, p.x, p.y)
-              ) {
-                p.y += dy;
-              }
+              const movement = moveWalker(p, dx, dy, blocked);
+              p.x = movement.x; p.y = movement.y;
+              if (movement.hit && movement.distance < step * .45) replanIfBlocked('player', nowMs);
             }
-            p.angle = Math.atan2(vy, vx);
+            if (Math.hypot(p.x-frameStartX,p.y-frameStartY) > .01) p.angle = Math.atan2(p.y-frameStartY,p.x-frameStartX);
             p.walkCycle += dt * (canSprint || espressoActive || staminaSurgeActive ? 13.5 : 9.5);
 
             // Articulated 3D Walk Stride
@@ -3306,13 +3162,9 @@ export function HackCityWorld({
           rig.group.visible = true;
           const exitX = p.x + Math.cos(p.angle + Math.PI / 2) * 38;
           const exitY = p.y + Math.sin(p.angle + Math.PI / 2) * 38;
-          if (!isPositionBlocked(exitX, exitY, 12, isCheckpoint, false)) {
-            agent.x = exitX;
-            agent.y = exitY;
-          } else {
-            agent.x = p.x;
-            agent.y = p.y;
-          }
+          const safe=nearestClear({x:exitX,y:exitY},walkerBlocked('npc:'+id,NPC_RADIUS,isCheckpoint),120);
+          if (!safe) { companionInCarRef.current=id; rig.group.visible=false; continue; }
+          agent.x=safe.x;agent.y=safe.y;
           agent.barkText =
             id === 'zoya'
               ? 'Okay we survived your driving—10/10 thriller movie, babe!'
@@ -3376,18 +3228,9 @@ export function HackCityWorld({
           const drag = agent.airY > 0.02 ? Math.pow(0.45, dt) : Math.pow(0.06, dt);
           agent.knockVx *= drag;
           agent.knockVy *= drag;
-          const stepX = agent.knockVx * dt;
-          const stepY = agent.knockVy * dt;
-          if (!isPositionBlocked(agent.x + stepX, agent.y, 14, isCheckpoint, false)) {
-            agent.x += stepX;
-          } else {
-            agent.knockVx *= -0.35;
-          }
-          if (!isPositionBlocked(agent.x, agent.y + stepY, 14, isCheckpoint, false)) {
-            agent.y += stepY;
-          } else {
-            agent.knockVy *= -0.35;
-          }
+          const knock = moveWalker(agent,agent.knockVx*dt,agent.knockVy*dt,walkerBlocked('npc:'+id,NPC_RADIUS,isCheckpoint));
+          agent.x=knock.x;agent.y=knock.y;
+          if(knock.hit){agent.knockVx*=-.3;agent.knockVy*=-.3;}
 
           agent.velY -= 25 * dt;
           agent.airY += agent.velY * dt;
@@ -3455,6 +3298,19 @@ export function HackCityWorld({
         rig.group.rotation.z = THREE.MathUtils.damp(rig.group.rotation.z, 0, 9, dt);
 
         let isMoving = false;
+        const npcRouteId = 'npc:' + id;
+        const npcBlocked = walkerBlocked(npcRouteId, NPC_RADIUS, isCheckpoint);
+        const moveNpcToward = (target:Point, speed:number) => {
+          const nav = routePoint(npcRouteId, agent, target, npcBlocked, nowMs);
+          if (!nav.point) return false;
+          const dx=nav.point.x-agent.x,dy=nav.point.y-agent.y,d=Math.hypot(dx,dy);
+          if(d<.01)return false;
+          const step=Math.min(d,speed*dt);
+          const m=moveWalker(agent,dx/d*step,dy/d*step,npcBlocked);
+          agent.x=m.x;agent.y=m.y;
+          if(m.hit&&m.distance<step*.45)replanIfBlocked(npcRouteId,nowMs);
+          return m.distance>.01;
+        };
         let isTreatingNow = false;
 
         if (isFollowingCompanion) {
@@ -3468,36 +3324,10 @@ export function HackCityWorld({
           const dFollow = Math.hypot(dx, dy);
 
           if (dFollow > 320) {
-            // Instant catch-up if player teleported or sprinted far away
-            agent.x = !isPositionBlocked(targetX, targetY, 12, false, false) ? targetX : p.x;
-            agent.y = !isPositionBlocked(targetX, targetY, 12, false, false) ? targetY : p.y;
+            const safe=nearestClear({x:targetX,y:targetY},npcBlocked,100);
+            if(safe){agent.x=safe.x;agent.y=safe.y;}
           } else if (dFollow > 22 && !isZoyaDancing) {
-            isMoving = true;
-            const followSpeed = dFollow > 125 ? 128 : 88;
-            const step = Math.min(dFollow, followSpeed * dt);
-            const nx = agent.x + (dx / dFollow) * step;
-            const ny = agent.y + (dy / dFollow) * step;
-            if (
-              !isPositionBlocked(nx, ny, 10, false, false) &&
-              !isCircleBlockedByAnyCar(nx, ny, 9, agent.x, agent.y)
-            ) {
-              agent.x = nx;
-              agent.y = ny;
-            } else {
-              // Slide gently along X or Y around buildings and parked cars
-              if (
-                !isPositionBlocked(nx, agent.y, 10, false, false) &&
-                !isCircleBlockedByAnyCar(nx, agent.y, 9, agent.x, agent.y)
-              ) {
-                agent.x = nx;
-              }
-              if (
-                !isPositionBlocked(agent.x, ny, 10, false, false) &&
-                !isCircleBlockedByAnyCar(agent.x, ny, 9, agent.x, agent.y)
-              ) {
-                agent.y = ny;
-              }
-            }
+            isMoving = moveNpcToward({x:targetX,y:targetY}, dFollow > 125 ? 128 : 88);
             agent.walkCycle += dt * (dFollow > 125 ? 10.5 : 8.2);
             const moveYaw = Math.atan2(dx, dy);
             let dRot = moveYaw - rig.group.rotation.y;
@@ -3527,7 +3357,7 @@ export function HackCityWorld({
           if (dPartner < 34) {
             const backX = agent.x - (dx / dPartner) * 18 * dt;
             const backY = agent.y - (dy / dPartner) * 18 * dt;
-            if (!isPositionBlocked(backX, backY, 13, isCheckpoint, false)) {
+            if (!npcBlocked({x:backX,y:backY})) {
               agent.x = backX;
               agent.y = backY;
             }
@@ -3550,28 +3380,7 @@ export function HackCityWorld({
             } else {
               isMoving = true;
               const emergSpeed = id === 'meera' ? 76 : 64;
-              const step = Math.min(dWp, emergSpeed * dt);
-              const nx = agent.x + (dx / dWp) * step;
-              const ny = agent.y + (dy / dWp) * step;
-              if (
-                !isPositionBlocked(nx, ny, 12, false, false) &&
-                !isCircleBlockedByAnyCar(nx, ny, 9, agent.x, agent.y)
-              ) {
-                agent.x = nx;
-                agent.y = ny;
-              } else if (
-                !isPositionBlocked(nx, agent.y, 12, false, false) &&
-                !isCircleBlockedByAnyCar(nx, agent.y, 9, agent.x, agent.y)
-              ) {
-                agent.x = nx;
-              } else if (
-                !isPositionBlocked(agent.x, ny, 12, false, false) &&
-                !isCircleBlockedByAnyCar(agent.x, ny, 9, agent.x, agent.y)
-              ) {
-                agent.y = ny;
-              } else {
-                agent.pathQueue.shift();
-              }
+              isMoving = moveNpcToward(wp, emergSpeed);
               agent.walkCycle += dt * 9.5;
               const moveYaw = Math.atan2(dx, dy);
               let dRot = moveYaw - rig.group.rotation.y;
@@ -3661,29 +3470,7 @@ export function HackCityWorld({
                     : isRain
                       ? 48
                       : 42;
-              const step = Math.min(dWp, npcSpeed * dt);
-              const nx = agent.x + (dx / dWp) * step;
-              const ny = agent.y + (dy / dWp) * step;
-              if (
-                !isPositionBlocked(nx, ny, 12, false, false) &&
-                !isCircleBlockedByAnyCar(nx, ny, 9, agent.x, agent.y)
-              ) {
-                agent.x = nx;
-                agent.y = ny;
-              } else if (
-                !isPositionBlocked(nx, agent.y, 12, false, false) &&
-                !isCircleBlockedByAnyCar(nx, agent.y, 9, agent.x, agent.y)
-              ) {
-                agent.x = nx;
-              } else if (
-                !isPositionBlocked(agent.x, ny, 12, false, false) &&
-                !isCircleBlockedByAnyCar(agent.x, ny, 9, agent.x, agent.y)
-              ) {
-                agent.y = ny;
-              } else {
-                // Skip blocked node gracefully
-                agent.pathQueue.shift();
-              }
+              isMoving = moveNpcToward(wp, npcSpeed);
               agent.walkCycle += dt * (emotion === 'Panicked' ? 9.5 : 6.4);
 
               const moveYaw = Math.atan2(dx, dy);
@@ -3723,9 +3510,7 @@ export function HackCityWorld({
               const dTarget = Math.hypot(dx, dy);
               if (dTarget > 6) {
                 isMoving = true;
-                const step = Math.min(dTarget, 28 * dt);
-                agent.x += (dx / dTarget) * step;
-                agent.y += (dy / dTarget) * step;
+                isMoving = moveNpcToward(targetPt, 28);
                 agent.walkCycle += dt * 5.2;
                 const moveYaw = Math.atan2(dx, dy);
                 let dRot = moveYaw - rig.group.rotation.y;
@@ -3971,18 +3756,9 @@ export function HackCityWorld({
           const drag = cit.airY > 0.02 ? Math.pow(0.45, dt) : Math.pow(0.06, dt);
           cit.knockVx *= drag;
           cit.knockVy *= drag;
-          const stepX = cit.knockVx * dt;
-          const stepY = cit.knockVy * dt;
-          if (!isPositionBlocked(cit.x + stepX, cit.y, 13, isCheckpoint, false)) {
-            cit.x += stepX;
-          } else {
-            cit.knockVx *= -0.35;
-          }
-          if (!isPositionBlocked(cit.x, cit.y + stepY, 13, isCheckpoint, false)) {
-            cit.y += stepY;
-          } else {
-            cit.knockVy *= -0.35;
-          }
+          const knock = moveWalker(cit,cit.knockVx*dt,cit.knockVy*dt,walkerBlocked(cit.id,NPC_RADIUS,isCheckpoint));
+          cit.x=knock.x;cit.y=knock.y;
+          if(knock.hit){cit.knockVx*=-.3;cit.knockVy*=-.3;}
 
           cit.velY -= 25 * dt;
           cit.airY += cit.velY * dt;
@@ -4051,28 +3827,17 @@ export function HackCityWorld({
 
         if (dTarget > 8) {
           const moveSpd = cit.panicTimer > 0 ? cit.speed * 2.2 : cit.speed;
-          const step = Math.min(dTarget, moveSpd * dt);
-          const nx = cit.x + (dx / dTarget) * step;
-          const ny = cit.y + (dy / dTarget) * step;
-          if (
-            !isPositionBlocked(nx, ny, 12, isCheckpoint, false) &&
-            !isCircleBlockedByAnyCar(nx, ny, 9, cit.x, cit.y)
-          ) {
-            cit.x = nx;
-            cit.y = ny;
-          } else if (
-            !isPositionBlocked(nx, cit.y, 12, isCheckpoint, false) &&
-            !isCircleBlockedByAnyCar(nx, cit.y, 9, cit.x, cit.y)
-          ) {
-            cit.x = nx;
-          } else if (
-            !isPositionBlocked(cit.x, ny, 12, isCheckpoint, false) &&
-            !isCircleBlockedByAnyCar(cit.x, ny, 9, cit.x, cit.y)
-          ) {
-            cit.y = ny;
-          } else {
-            cit.waypointIdx = (cit.waypointIdx + 1) % cit.route.length;
-          }
+          const blocked = walkerBlocked(cit.id, NPC_RADIUS, isCheckpoint);
+          const nav = routePoint(cit.id,cit,targetPt,blocked,nowMs);
+          if(nav.point) {
+            const dx=nav.point.x-cit.x,dy=nav.point.y-cit.y,d=Math.hypot(dx,dy);
+            if(d>.01) {
+              const step=Math.min(d,moveSpd*dt);
+              const m=moveWalker(cit,dx/d*step,dy/d*step,blocked);
+              cit.x=m.x;cit.y=m.y;
+              if(m.hit&&m.distance<step*.45)replanIfBlocked(cit.id,nowMs);
+            }
+          } else if(nav.done) { cit.waypointIdx=(cit.waypointIdx+1)%cit.route.length; }
           cit.walkCycle += dt * (cit.panicTimer > 0 ? 11.5 : 6.2);
 
           const moveYaw = Math.atan2(dx, dy);
@@ -4094,112 +3859,19 @@ export function HackCityWorld({
         cit.rig.group.position.set(cit.x / SCALE, 0, cit.y / SCALE);
       }
 
-      // 3. Animate Ambient 3D Traffic & Police Cruisers (Safely yield to player & characters)
-      for (const car of trafficList) {
-        const speedMult = car.isPolice && (isHeist || isCheckpoint) ? 1.55 : 1;
-        if (car.brakeTimer > 0) {
-          car.brakeTimer = Math.max(0, car.brakeTimer - dt);
-        }
-
-        const dirLen = Math.max(1, Math.hypot(car.vx, car.vy));
-        const dirX = car.vx / dirLen;
-        const dirY = car.vy / dirLen;
-
-        const toPlayerX = p.x - car.x;
-        const toPlayerY = p.y - car.y;
-        const distToPlayer = Math.hypot(toPlayerX, toPlayerY);
-        const playerAheadDot = toPlayerX * dirX + toPlayerY * dirY;
-        const playerLateralDist = Math.abs(toPlayerX * -dirY + toPlayerY * dirX);
-
-        // Brake cleanly for the player (whether on foot or driving) so traffic never hits them
-        let blockedByPersonOrCar =
-          distToPlayer < 46 ||
-          (distToPlayer < 84 && playerAheadDot > 0 && playerLateralDist < 36);
-
-        // Also yield for any named NPC or street citizen directly ahead in the lane
-        if (!blockedByPersonOrCar) {
-          for (const id of NPC_ORDER) {
-            if (companionInCarRef.current === id) continue;
-            const agent = npcAgentsRef.current[id];
-            const dx = agent.x - car.x;
-            const dy = agent.y - car.y;
-            const d = Math.hypot(dx, dy);
-            if (
-              d < 40 ||
-              (d < 68 && dx * dirX + dy * dirY > 0 && Math.abs(dx * -dirY + dy * dirX) < 30)
-            ) {
-              blockedByPersonOrCar = true;
-              break;
-            }
-          }
-        }
-        if (!blockedByPersonOrCar) {
-          for (const cit of citizenList) {
-            const dx = cit.x - car.x;
-            const dy = cit.y - car.y;
-            const d = Math.hypot(dx, dy);
-            if (
-              d < 38 ||
-              (d < 64 && dx * dirX + dy * dirY > 0 && Math.abs(dx * -dirY + dy * dirX) < 28)
-            ) {
-              blockedByPersonOrCar = true;
-              break;
-            }
-          }
-        }
-        // Intelligent AI traffic drivers also yield for any parked car, police cruiser, or other traffic car ahead
-        if (!blockedByPersonOrCar) {
-          const trafficAngle = Math.atan2(car.vy, car.vx);
-          const probeX = car.x + dirX * 14;
-          const probeY = car.y + dirY * 14;
-          const vehCheck = findBlockingVehicleForCar(
-            probeX,
-            probeY,
-            trafficAngle,
-            car.x,
-            car.y,
-            { ignoreTraffic: car, pad: 3 }
-          );
-          if (vehCheck.blocked) {
-            blockedByPersonOrCar = true;
-          }
-        }
-
-        if (car.brakeTimer <= 0 && !blockedByPersonOrCar) {
-          const nextTx = car.x + car.vx * speedMult * dt;
-          const nextTy = car.y + car.vy * speedMult * dt;
-          const trafficAngle = Math.atan2(car.vy, car.vx);
-          const stepCheck = findBlockingVehicleForCar(
-            nextTx,
-            nextTy,
-            trafficAngle,
-            car.x,
-            car.y,
-            { ignoreTraffic: car, pad: 1 }
-          );
-          if (!stepCheck.blocked) {
-            car.x = nextTx;
-            car.y = nextTy;
-            for (const wheel of car.rig.wheels) {
-              wheel.rotation.x += 12 * speedMult * dt;
-            }
-          }
-        }
-
-        if (car.x > WORLD_WIDTH + 80) car.x = -80;
-        if (car.x < -80) car.x = WORLD_WIDTH + 80;
-        if (car.y > WATER_RECT.y - 20) car.y = -60;
-        if (car.y < -80) car.y = WATER_RECT.y - 30;
-
-        car.rig.group.position.set(car.x / SCALE, 0, car.y / SCALE);
-
-        if (car.isPolice && car.rig.sirenRed && car.rig.sirenBlue) {
-          const active = isHeist || isCheckpoint;
-          const flash = Math.floor(elapsed * 10) % 2 === 0;
-          (car.rig.sirenRed.material as THREE.MeshStandardMaterial).emissiveIntensity =
-            active ? (flash ? 3.5 : 0.2) : 0.15;
-          (car.rig.sirenBlue.material as THREE.MeshStandardMaterial).emissiveIntensity =
-            active ? (flash ? 0.2 : 3.5) : 0.15;
+      // 3. Animate Ambient 3D Traffic & Police Cruisers
+      for(const car of trafficList) {
+        const rig = car.rig;
+        car.brakeTimer = Math.max(0, car.brakeTimer - dt);
+        const speedMult=car.isPolice&&(isHeist||isCheckpoint)?1.55:1;
+        const distance=car.brakeTimer > 0 ? 0 : advanceTraffic(car,dt,speedMult,carBlocked(car.id,true,isCheckpoint));
+        for(const wheel of rig.wheels)wheel.rotation.x+=distance/SCALE*2.2;
+        rig.group.position.set(car.x/SCALE,0,car.y/SCALE);
+        if(car.isPolice&&rig.sirenRed&&rig.sirenBlue) {
+          const active=isHeist||isCheckpoint;
+          const flash=Math.floor(elapsed*10)%2===0;
+          (rig.sirenRed.material as THREE.MeshStandardMaterial).emissiveIntensity=active?(flash?3.5:.2):.15;
+          (rig.sirenBlue.material as THREE.MeshStandardMaterial).emissiveIntensity=active?(flash?.2:3.5):.15;
         }
       }
 
@@ -4272,7 +3944,7 @@ export function HackCityWorld({
         let aDiff = desiredAngle - cop.angle;
         while (aDiff > Math.PI) aDiff -= Math.PI * 2;
         while (aDiff < -Math.PI) aDiff += Math.PI * 2;
-        cop.angle += Math.sign(aDiff) * Math.min(Math.abs(aDiff), 3.25 * dt);
+        const turn = Math.sign(aDiff) * Math.min(Math.abs(aDiff), 3.25 * dt);
 
         const maxCopSpeed =
           wantedLevel >= 5
@@ -4287,70 +3959,13 @@ export function HackCityWorld({
         const desiredSpeed = dist < 54 ? 0 : maxCopSpeed;
         cop.speed = THREE.MathUtils.damp(cop.speed, desiredSpeed, 3.8, dt);
 
-        const stepX = Math.cos(cop.angle) * cop.speed * dt;
-        const stepY = Math.sin(cop.angle) * cop.speed * dt;
-        let movedAny = false;
-
-        // Intelligent VCPD AI cruisers steer clear of NPCs and civilians so only the player can hit NPCs
-        const isCopNearNpcOrCitizen = (tx: number, ty: number): boolean => {
-          for (const id of NPC_ORDER) {
-            if (companionInCarRef.current === id) continue;
-            const agent = npcAgentsRef.current[id];
-            const currD = Math.hypot(agent.x - cop.x, agent.y - cop.y);
-            const nextD = Math.hypot(agent.x - tx, agent.y - ty);
-            if (nextD < 40 && nextD < currD) return true;
-          }
-          for (const cit of citizenList) {
-            const currD = Math.hypot(cit.x - cop.x, cit.y - cop.y);
-            const nextD = Math.hypot(cit.x - tx, cit.y - ty);
-            if (nextD < 38 && nextD < currD) return true;
-          }
-          return false;
-        };
-
-        if (
-          !isPositionBlocked(cop.x + stepX, cop.y, 20, false, false) &&
-          !isCopNearNpcOrCitizen(cop.x + stepX, cop.y) &&
-          !findBlockingVehicleForCar(cop.x + stepX, cop.y, cop.angle, cop.x, cop.y, {
-            ignoreCop: cop,
-          }).blocked
-        ) {
-          cop.x += stepX;
-          movedAny = true;
-        }
-        if (
-          !isPositionBlocked(cop.x, cop.y + stepY, 20, false, false) &&
-          !isCopNearNpcOrCitizen(cop.x, cop.y + stepY) &&
-          !findBlockingVehicleForCar(cop.x, cop.y + stepY, cop.angle, cop.x, cop.y, {
-            ignoreCop: cop,
-          }).blocked
-        ) {
-          cop.y += stepY;
-          movedAny = true;
-        }
-
-        if (!movedAny && dist > 60) {
-          cop.stuckTimer += dt;
-          // Slide perpendicular around corners/buildings/vehicles so police never get permanently wedged
-          const sideA = cop.angle + (i % 2 === 0 ? Math.PI / 2 : -Math.PI / 2);
-          const sx = Math.cos(sideA) * 145 * dt;
-          const sy = Math.sin(sideA) * 145 * dt;
-          if (
-            !isPositionBlocked(cop.x + sx, cop.y + sy, 20, false, false) &&
-            !isCopNearNpcOrCitizen(cop.x + sx, cop.y + sy) &&
-            !findBlockingVehicleForCar(cop.x + sx, cop.y + sy, cop.angle, cop.x, cop.y, {
-              ignoreCop: cop,
-            }).blocked
-          ) {
-            cop.x += sx;
-            cop.y += sy;
-          }
-          if (cop.stuckTimer > 2.4 && dist > 260) {
-            spawnPursuitUnitNearPlayer(cop, i);
-          }
-        } else {
-          cop.stuckTimer = 0;
-        }
+        const blocked = carBlocked(cop.id,false,isCheckpoint);
+        const movement = moveVehicle(cop,cop.speed*dt,turn,blocked);
+        cop.x=movement.x;cop.y=movement.y;cop.angle=movement.angle;
+        if(movement.distance<.01 && dist>60){
+          cop.stuckTimer+=dt;
+          if(cop.stuckTimer>2.4 && dist>260)spawnPursuitUnitNearPlayer(cop,i);
+        } else cop.stuckTimer=0;
 
         cop.rig.group.position.set(cop.x / SCALE, 0, cop.y / SCALE);
         cop.rig.group.rotation.y = Math.atan2(
@@ -4503,7 +4118,8 @@ export function HackCityWorld({
 
       // 4. Gentle 3D Palm Sway
       for (const pt of palmGroups) {
-        pt.group.rotation.z = Math.sin(elapsed * 1.4 + pt.phase) * 0.035;
+        pt.group.rotation.z = Math.sin(elapsed * 1.1 + pt.phase) * .012;
+        pt.crown.rotation.z = Math.sin(elapsed * 1.6 + pt.phase) * .045;
       }
 
       // 5. Smooth Third-Person GTA Chase Camera / Aerial Camera / Lockup Cell Camera
@@ -4532,42 +4148,39 @@ export function HackCityWorld({
           cellZ + Math.sin(orbitA) * 11.2
         );
         _camTarget.set(cellX, 1.85, cellZ);
-      } else if (cameraCtrlRef.current.mode === 'aerial') {
-        const d = cameraCtrlRef.current.distance * 1.65;
-        _camDesired.set(
-          px3 + Math.sin(cameraCtrlRef.current.yawOffset) * d * 0.65,
-          d * 1.25,
-          pz3 + Math.cos(cameraCtrlRef.current.yawOffset) * d * 0.65
-        );
-        _camTarget.set(px3, 0.8, pz3);
+        camera.position.copy(_camDesired);
       } else {
-        // Chase cam behind vehicle when driving, or smoothly orbiting behind player on foot
-        const baseYaw = activeCar
-          ? Math.atan2(-Math.cos(activeCar.angle), -Math.sin(activeCar.angle))
-          : cameraCtrlRef.current.yawOffset;
-        const dist =
-          cameraCtrlRef.current.distance + (activeCar ? 2.5 + speedRatio * 2.2 : 0);
-        const height = activeCar ? 6.4 : 7.6;
-
-        _camDesired.set(
-          px3 + Math.sin(baseYaw) * dist,
-          height,
-          pz3 + Math.cos(baseYaw) * dist
-        );
-        _camTarget.set(px3, activeCar ? 1.2 : 1.7, pz3);
+      const dx = p.x - frameStartX, dz = p.y - frameStartY;
+      const moved = Math.hypot(dx, dz) > .025;
+      const turned = !!activeCar && Math.abs(wrapAngle(p.angle - frameStartAngle)) > .005;
+      updateFollowCamera(cameraCtrl.follow, {
+        heading: p.angle, moved: moved || turned,
+        subject: activeCar ? activeCar.id : 'walk', driving: !!activeCar,
+        signedSpeed: dt > 0 ? (dx * Math.cos(p.angle) + dz * Math.sin(p.angle)) / dt : 0,
+        speedRatio, mode: cameraCtrl.mode, zoom: cameraCtrl.distance,
+        manualOrbit, now: frameNow, dt,
+      });
+      const follow = cameraCtrl.follow;
+      const sin = Math.sin(follow.yaw), cos = Math.cos(follow.yaw);
+      const focusHeight = activeCar ? 1.2 : 1.7;
+      // Smooth the orbit angle and radius rather than world coordinates; a 180°
+      // turn must go around the player, never through them or leave them behind.
+      _camAnchor.set(px3, focusHeight, pz3);
+      _camDesired.set(px3 + sin * follow.distance, follow.height, pz3 + cos * follow.distance);
+      const clearance = updateCameraClearance(follow,
+        cameraClearance(_camAnchor, _camDesired, CAMERA_OBSTACLES), dt);
+      camera.position.copy(_camAnchor).lerp(_camDesired, clearance);
+      camera.position.y = cameraElevation(focusHeight, follow.height, clearance);
+      // Look slightly ahead in the current view, keeping the actor in frame.
+      const lead = follow.lead * clearance;
+      _camTarget.set(px3 - sin * lead, focusHeight, pz3 - cos * lead);
       }
-
-      camera.position.x = THREE.MathUtils.damp(camera.position.x, _camDesired.x, 6.5, dt);
-      camera.position.y = THREE.MathUtils.damp(camera.position.y, _camDesired.y, 6.5, dt);
-      camera.position.z = THREE.MathUtils.damp(camera.position.z, _camDesired.z, 6.5, dt);
-
       if (cameraShakeRef.current > 0.01) {
         const s = cameraShakeRef.current * 0.55;
         camera.position.x += Math.sin(elapsed * 62) * s;
         camera.position.y += Math.cos(elapsed * 74) * s * 0.7;
         cameraShakeRef.current = Math.max(0, cameraShakeRef.current - dt * 2.4);
       }
-
       camera.lookAt(_camTarget);
 
       // 6. Animate 3D Falling Neon Rain Volume around Player
@@ -4629,32 +4242,30 @@ export function HackCityWorld({
         waypointArrow.group.visible = false;
       }
 
+      // Reuse the shadow atlas across frames; refresh at the chosen quality cadence.
+      if (!isSoftwareGl && frameCount++ % (pixelRatio < 1 ? 3 : 2) === 0) renderer.shadowMap.needsUpdate = true;
       renderer.render(scene, camera);
-
-      // Update Corner Radar Minimap
-      if (radarRef.current) {
-        drawRadarOverlay(
-          radarRef.current,
-          p.x,
-          p.y,
-          p.angle,
-          isHeist,
-          showStingBoat,
-          liveQuest && liveQuest.status === 'active'
-            ? { x: liveQuest.targetX, y: liveQuest.targetY }
-            : null,
-          vehiclesRef.current,
-          npcAgentsRef.current,
-          pursuitList,
-          wantedLevel > 0 && !isLockedUp,
-          Math.floor(elapsed * 8) % 2 === 0
-        );
-      }
 
       // Update React HUD & Projected 3D NPC Nameplates + Floating Speech Bubbles at ~15 Hz
       hudTimer += dt;
       if (hudTimer >= 0.065) {
         hudTimer = 0;
+        // Update Corner Radar Minimap
+        if (radarRef.current) {
+          drawRadarOverlay(
+            radarRef.current,
+            p.x,
+            p.y,
+            p.angle,
+            isHeist,
+            showStingBoat,
+            liveQuest && liveQuest.status === 'active'
+              ? { x: liveQuest.targetX, y: liveQuest.targetY }
+              : null,
+            vehiclesRef.current,
+            npcAgentsRef.current, pursuitList, wantedLevel > 0 && !isLockedUp, Math.floor(elapsed * 8) % 2 === 0
+          );
+        }
 
         const rect = canvas.getBoundingClientRect();
         const labels = {} as Record<NpcId, ProjectedNpcLabel>;
@@ -4763,15 +4374,7 @@ export function HackCityWorld({
           }
         }
 
-        let nearbyVehicleName: string | null = null;
-        if (!p.inVehicleId) {
-          for (const v of vehiclesRef.current) {
-            if (Math.hypot(v.x - p.x, v.y - p.y) < 72) {
-              nearbyVehicleName = v.name;
-              break;
-            }
-          }
-        }
+        const nearbyVehicleName=p.inVehicleId?null:reachableCar(p,isCheckpoint)?.name??null;
 
         const nextDistrict = getDistrictLabel(p.x, p.y);
         const speedMph = activeCar
@@ -4878,26 +4481,31 @@ export function HackCityWorld({
       canvas.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', cancelOrbit);
+      window.removeEventListener('blur', cancelOrbit);
       canvas.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('contextmenu', onContextMenu);
       canvas.removeEventListener('webglcontextlost', onContextLost);
       canvas.removeEventListener('webglcontextrestored', onContextRestored);
 
+      const geometries = new Set<THREE.BufferGeometry>();
+      const materials = new Set<THREE.Material>();
+      const textures = new Set<THREE.Texture>([shadowTex,asphaltTex,pavingTex,woodTex,waterTex]);
       scene.traverse((obj) => {
         if (obj instanceof THREE.Mesh || obj instanceof THREE.LineSegments) {
-          obj.geometry?.dispose();
-          if (Array.isArray(obj.material)) {
-            obj.material.forEach((m) => m.dispose());
-          } else {
-            obj.material?.dispose();
+          geometries.add(obj.geometry);
+          for (const mat of Array.isArray(obj.material) ? obj.material : [obj.material]) {
+            materials.add(mat);
+            for(const value of Object.values(mat)) if(value instanceof THREE.Texture && value!==envTex) textures.add(value);
           }
         }
+        if (obj instanceof THREE.InstancedMesh) obj.dispose();
       });
-      envTex.dispose();
-      shadowTex.dispose();
-      winTexCyan.dispose();
-      winTexPink.dispose();
-      winTexAmber.dispose();
+      geometries.forEach(g=>g.dispose());
+      materials.forEach(m=>m.dispose());
+      textures.forEach(t=>t.dispose());
+      envTarget.dispose();
+      moonKey.shadow.dispose();
       renderer.dispose();
       if (canvas.parentElement === container) {
         container.removeChild(canvas);
@@ -5392,14 +5000,7 @@ export function HackCityWorld({
                 key={id}
                 type="button"
                 onClick={() => {
-                  const liveAgent = npcAgentsRef.current[id];
-                  playerRef.current.inVehicleId = null;
-                  onVehicleChangeRef.current?.(null);
-                  waypointRef.current = {
-                    x: liveAgent.x,
-                    y: liveAgent.y + 42,
-                  };
-                  onFocusNpc(id);
+                  if(startWalkTo({x:npcAgentsRef.current[id].x,y:npcAgentsRef.current[id].y+42}))onFocusNpc(id);
                 }}
                 className="px-2 py-1 rounded text-xs font-medium text-slate-200 hover:text-white hover:bg-white/10 transition-colors whitespace-nowrap"
               >
@@ -5411,12 +5012,7 @@ export function HackCityWorld({
             <button
               type="button"
               onClick={() => {
-                playerRef.current.inVehicleId = null;
-                onVehicleChangeRef.current?.(null);
-                waypointRef.current = {
-                  x: activeQuest.targetX,
-                  y: activeQuest.targetY,
-                };
+                startWalkTo({x:activeQuest.targetX,y:activeQuest.targetY});
               }}
               className="px-2 py-1 rounded text-xs font-semibold text-cyan-200 bg-cyan-500/20 hover:bg-cyan-500/35 transition-colors whitespace-nowrap"
             >
@@ -5427,12 +5023,7 @@ export function HackCityWorld({
             <button
               type="button"
               onClick={() => {
-                playerRef.current.inVehicleId = null;
-                onVehicleChangeRef.current?.(null);
-                waypointRef.current = {
-                  x: 275,
-                  y: 2155,
-                };
+                startWalkTo({x:PIER9_INTERCEPT_POS.x,y:PIER9_INTERCEPT_POS.y-35});
               }}
               className="px-2 py-1 rounded text-xs font-semibold text-amber-200 bg-amber-500/20 hover:bg-amber-500/35 transition-colors whitespace-nowrap"
             >
@@ -5894,7 +5485,7 @@ export function HackCityWorld({
             onPointerLeave={() => (dpadRef.current.up = false)}
             onPointerCancel={() => (dpadRef.current.up = false)}
             aria-label="Move Forward"
-            className="w-9.5 h-9.5 rounded-lg bg-[#17132B] text-slate-200 flex items-center justify-center active:bg-cyan-500 active:text-slate-950 touch-none"
+            className="touch-none w-10 h-10 rounded-lg bg-[#17132B] text-slate-200 flex items-center justify-center active:bg-cyan-500 active:text-slate-950"
           >
             <ChevronUp className="w-5 h-5" />
           </button>
@@ -5906,7 +5497,7 @@ export function HackCityWorld({
             onPointerLeave={() => (dpadRef.current.left = false)}
             onPointerCancel={() => (dpadRef.current.left = false)}
             aria-label="Move Left"
-            className="w-9.5 h-9.5 rounded-lg bg-[#17132B] text-slate-200 flex items-center justify-center active:bg-cyan-500 active:text-slate-950 touch-none"
+            className="touch-none w-10 h-10 rounded-lg bg-[#17132B] text-slate-200 flex items-center justify-center active:bg-cyan-500 active:text-slate-950"
           >
             <ChevronLeft className="w-5 h-5" />
           </button>
@@ -5917,7 +5508,7 @@ export function HackCityWorld({
             onPointerLeave={() => (dpadRef.current.down = false)}
             onPointerCancel={() => (dpadRef.current.down = false)}
             aria-label="Move Back"
-            className="w-9.5 h-9.5 rounded-lg bg-[#17132B] text-slate-200 flex items-center justify-center active:bg-cyan-500 active:text-slate-950 touch-none"
+            className="touch-none w-10 h-10 rounded-lg bg-[#17132B] text-slate-200 flex items-center justify-center active:bg-cyan-500 active:text-slate-950"
           >
             <ChevronDown className="w-5 h-5" />
           </button>
@@ -5928,7 +5519,7 @@ export function HackCityWorld({
             onPointerLeave={() => (dpadRef.current.right = false)}
             onPointerCancel={() => (dpadRef.current.right = false)}
             aria-label="Move Right"
-            className="w-9.5 h-9.5 rounded-lg bg-[#17132B] text-slate-200 flex items-center justify-center active:bg-cyan-500 active:text-slate-950 touch-none"
+            className="touch-none w-10 h-10 rounded-lg bg-[#17132B] text-slate-200 flex items-center justify-center active:bg-cyan-500 active:text-slate-950"
           >
             <ChevronRight className="w-5 h-5" />
           </button>

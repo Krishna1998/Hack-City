@@ -627,4 +627,3 @@ export interface ChronicleEdition {
     verdict: string;
   }>;
 }
-
