@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { registerDirectorRoutes } from './src/game/directorApi.ts';
 import http from 'http';
 import express from 'express';
 import path from 'path';
@@ -1725,6 +1726,7 @@ async function startServer() {
   );
 
   app.use(express.json({ limit: '256kb' }));
+  registerDirectorRoutes(app, getAiClient, getOrderedModels);
 
   app.get('/api/health', (_req, res) => {
     res.json({
