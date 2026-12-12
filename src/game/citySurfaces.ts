@@ -5,16 +5,30 @@ type Surface = 'asphalt' | 'paving' | 'wood' | 'water';
 /** Small, deterministic, mipmapped, tileable materials. No external downloads. */
 export function createSurfaceTexture(kind: Surface, anisotropy: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 256;
+  const size=kind==='asphalt'?512:256;
+  canvas.width = canvas.height = size;
   const ctx = canvas.getContext('2d')!;
-  const image = ctx.createImageData(256,256);
+  const image = ctx.createImageData(size,size);
   let seed = 14937;
   const random = () => ((seed = (Math.imul(seed,1664525) + 1013904223) >>> 0) / 4294967296);
-  for(let y=0;y<256;y++) for(let x=0;x<256;x++) {
+  // Periodic, coarse noise fields keep the aggregates seamless at tile edges.
+  const layers=[8,32,128].map(n=>({n,values:Float32Array.from({length:n*n},random)}));
+  const sample=(layer:typeof layers[number],x:number,y:number)=>{
+    const {n,values}=layer, fx=x*n/size,fy=y*n/size;
+    const ix=Math.floor(fx),iy=Math.floor(fy),u=fx-ix,v=fy-iy;
+    const a=u*u*(3-2*u),b=v*v*(3-2*v);
+    const at=(i:number,j:number)=>values[(j%n)*n+i%n];
+    return (at(ix,iy)*(1-a)+at(ix+1,iy)*a)*(1-b)+(at(ix,iy+1)*(1-a)+at(ix+1,iy+1)*a)*b;
+  };
+  for(let y=0;y<size;y++) for(let x=0;x<size;x++) {
     let base:number[], noise = (random()-.5)*17;
     if(kind==='asphalt') {
-      base = [108,113,123];
-      noise += random()>.985 ? 25 : 0;
+      // Neutral warm aggregate, with compacted binder and flecks of stone.
+      base = [125,120,113];
+      const patch=sample(layers[0],x,y),aggregate=sample(layers[1],x,y),grain=sample(layers[2],x,y);
+      noise=(patch-.5)*30+(aggregate-.5)*25+(grain-.5)*95+(random()-.5)*35;
+      if(grain>.78)noise+=22;
+      if(grain<.18)noise-=19;
     } else if(kind==='paving') {
       const seam = x%64<2 || (y+(Math.floor(x/64)%2)*32)%64<2;
       base = seam ? [75,78,88] : [133,135,147];
@@ -28,7 +42,7 @@ export function createSurfaceTexture(kind: Surface, anisotropy: number): THREE.C
       base = [111,145,165];
       noise = ripple*12;
     }
-    const i=(y*256+x)*4;
+    const i=(y*size+x)*4;
     for(let c=0;c<3;c++) image.data[i+c]=Math.min(255,Math.max(0,base[c]+noise));
     image.data[i+3]=255;
   }
@@ -46,6 +60,24 @@ export function tileTop(geo: THREE.BoxGeometry, width: number, depth: number, ti
   for(let i=8;i<12;i++) uv.setXY(i,uv.getX(i)*width/tile,uv.getY(i)*depth/tile);
   uv.needsUpdate=true;
   return geo;
+}
+
+/** Old road paint has small chips and patchy pigment, without extra geometry. */
+function wornPaintTexture():THREE.CanvasTexture {
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=64;
+  const ctx=canvas.getContext('2d')!,image=ctx.createImageData(64,64);
+  let seed=28112;
+  for(let i=0;i<64*64;i++) {
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    const r=seed/4294967296, shade=Math.round(185+r*70);
+    image.data[i*4]=image.data[i*4+1]=image.data[i*4+2]=shade;
+    image.data[i*4+3]=r<.065?0:255;
+  }
+  ctx.putImageData(image,0,0);
+  const texture=new THREE.CanvasTexture(canvas);
+  texture.colorSpace=THREE.SRGBColorSpace;
+  return texture;
 }
 
 type Mark = [number,number,number,number];
@@ -66,8 +98,8 @@ function roadMarkBatch(marks: Mark[], mat: THREE.Material, height:number) {
 export function createRoadNetwork(scale:number, asphalt:THREE.Texture) {
   const group=new THREE.Group();
   const material=new THREE.MeshStandardMaterial({
-    color:0x515a69,map:asphalt,bumpMap:asphalt,bumpScale:.025,
-    roughness:.7,metalness:.08,
+    color:0xd2ccc0,map:asphalt,bumpMap:asphalt,bumpScale:.018,
+    roughness:.98,metalness:0,envMapIntensity:.04,
   });
   const horizontal=ROAD_RECTS.filter(r=>r.w>r.h);
   const vertical=ROAD_RECTS.filter(r=>r.w<r.h);
@@ -112,9 +144,11 @@ export function createRoadNetwork(scale:number, asphalt:THREE.Texture) {
     // Dash lines and continuous-looking, segmented edge paint/curbs.
     for(let p=start+2.5;p<end-2.5;p+=5) {
       if(blocked(p,3)) continue;
-      add(amber,p,across+width*.5,2.6,.16);
+      // Double yellow centerline and dashed white lane dividers on both sides.
+      for(const offset of [-.18,.18])add(amber,p,across+width*.5+offset,4.98,.105);
       for(const side of [0,1]) {
-        add(white,p,across+(side===0?.63:width-.63),4.98,.13);
+        add(white,p,across+width*(side===0?.25:.75),2.65,.115);
+        add(white,p,across+(side===0?.63:width-.63),4.98,.11);
         add(curbs,p,across+(side===0?-.15:width+.15),4.98,.3);
       }
     }
@@ -128,10 +162,14 @@ export function createRoadNetwork(scale:number, asphalt:THREE.Texture) {
       }
     }
   }
-  group.add(
-    roadMarkBatch(amber,new THREE.MeshStandardMaterial({color:0xe7aa38,roughness:.83}),.041),
-    roadMarkBatch(white,new THREE.MeshStandardMaterial({color:0xcad1d5,roughness:.85}),.043),
-    roadMarkBatch(curbs,new THREE.MeshStandardMaterial({color:0x778297,roughness:.95}),.012)
-  );
+  const paint=wornPaintTexture();
+  const paintMaterial=(color:number)=>new THREE.MeshStandardMaterial({color,map:paint,alphaTest:.5,roughness:1,metalness:0,envMapIntensity:0});
+  const markings=[
+    roadMarkBatch(amber,paintMaterial(0xc9ac57),.041),
+    roadMarkBatch(white,paintMaterial(0xe1ddd1),.043),
+    roadMarkBatch(curbs,new THREE.MeshStandardMaterial({color:0x777771,roughness:1,metalness:0,envMapIntensity:.03}),.012),
+  ];
+  for(const mesh of markings)mesh.receiveShadow=true;
+  group.add(...markings);
   return {group,material};
 }

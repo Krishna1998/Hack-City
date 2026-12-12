@@ -3282,7 +3282,7 @@ export function HackCityWorld({
 
       _targetOceanColor.setHex(dayNight.oceanHex);
       oceanMat.color.lerp(_targetOceanColor, blendRate);
-      for(const glow of lampGlowMaterials.values()) glow.opacity=.26*dayNight.neonGlowMult;
+      for(const glow of lampGlowMaterials.values()) glow.opacity=.15*dayNight.neonGlowMult;
       waterTex.offset.set(elapsed*.026%1,elapsed*.019%1);
 
       renderer.toneMappingExposure = THREE.MathUtils.damp(
@@ -3294,7 +3294,7 @@ export function HackCityWorld({
 
       roadMat.roughness = THREE.MathUtils.damp(
         roadMat.roughness,
-        isRain ? 0.24 : 0.68,
+        isRain ? 0.77 : 0.98,
         3,
         dt
       );
