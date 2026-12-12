@@ -37,7 +37,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
-const MODEL_CANDIDATES = ['gemini-4-hydrogen', 'gemini-3.5-flash-lite'] as const;
+const MODEL_CANDIDATES = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-4-hydrogen'] as const;
 const LIVE_VOICE_MODEL = 'gemini-4-live';
 const LIVE_TRANSCRIBE_MODEL = 'gemini-3.5-transcribe-live';
 const LIVE_TRANSLATE_MODEL = 'gemini-4-live-translate';
@@ -60,10 +60,17 @@ const ALLOWED_PRESET_VOICES = new Set([
   'Zephyr',
 ]);
 
+// Keys stay server-side; explicit Gemini Developer API avoids ambient Vertex AI configuration.
+function geminiKey(): string | undefined {
+  const key = process.env.GEMINI_API_KEY?.trim();
+  return key && key !== 'MY_GEMINI_API_KEY' ? key : undefined;
+}
+
 // Dedicated module-scope Live API client (BidiGenerateContent requires v1beta)
-const liveAi = process.env.GEMINI_API_KEY
+const liveAi = geminiKey()
   ? new GoogleGenAI({
-      apiKey: process.env.GEMINI_API_KEY,
+      apiKey: geminiKey(),
+      vertexai: false,
       apiVersion: 'v1beta',
       httpOptions: {
         headers: {
@@ -284,14 +291,16 @@ const STRICT_ROLE_BOUNDARY_BY_NPC: Record<NpcId, string> = {
 };
 
 function getAiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = geminiKey();
   if (!apiKey) {
     throw new Error(
-      'GEMINI_API_KEY is not configured on the server. Add it in Settings > Secrets.'
+      'GEMINI_API_KEY is not configured on the running game server. Set it in the host runtime environment and restart.'
     );
   }
   return new GoogleGenAI({
     apiKey,
+    vertexai: false,
+    apiVersion: 'v1beta',
     httpOptions: {
       headers: {
         'User-Agent': 'aistudio-build',
@@ -620,39 +629,23 @@ function isDailyQuotaExhausted(err: unknown): boolean {
 
 function formatApiErrorMessage(err: unknown): { status: number; message: string } {
   const e = err as { status?: number; message?: string };
-  const rawMessage = e?.message || '';
-  const status =
-    typeof e?.status === 'number' && e.status >= 400 && e.status < 600
-      ? e.status
-      : rawMessage.includes('429') || rawMessage.includes('RESOURCE_EXHAUSTED')
-        ? 429
-        : rawMessage.includes('403') || rawMessage.includes('PERMISSION_DENIED')
-          ? 403
-          : 500;
+  const rawMessage = String(e?.message || '');
+  const status = typeof e?.status === 'number' && e.status >= 400 && e.status < 600
+    ? e.status : /RESOURCE_EXHAUSTED|\b429\b/.test(rawMessage) ? 429
+    : /UNAUTHENTICATED|ACCESS_TOKEN_TYPE_UNSUPPORTED|\b401\b/.test(rawMessage) ? 401
+    : /PERMISSION_DENIED|\b403\b/.test(rawMessage) ? 403 : 503;
 
-  if (status === 429) {
-    return {
-      status: 429,
-      message:
-        'Gemini API free-tier quota reached. Please wait a moment and try again, or select a billing-enabled API key in Settings > Secrets for higher limits.',
-    };
+  if (rawMessage.includes('GEMINI_API_KEY is not configured')) {
+    return { status: 503, message: 'Gemini API key is missing on the running server. Set GEMINI_API_KEY in the hosting runtime (or local .env), then restart. GitHub Actions secrets do not automatically configure a deployed server.' };
   }
-  if (
-    status === 403 ||
-    rawMessage.includes('API_KEY_INVALID') ||
-    rawMessage.includes('GEMINI_API_KEY is not configured')
-  ) {
-    return {
-      status: status === 403 ? 403 : 400,
-      message:
-        'Gemini API key is missing or invalid. Please verify your API key in Settings > Secrets.',
-    };
+  if (status === 401 || /API_KEY_INVALID|API key not valid|ACCESS_TOKEN_TYPE_UNSUPPORTED/i.test(rawMessage)) {
+    return { status: 401, message: 'Gemini refused the API key. Verify that the AI Studio key is active and authorized for the Gemini API, then update the running server secret.' };
   }
-  return {
-    status,
-    message:
-      'Unable to reach the AI NPC engine right now. Please try sending your message again.',
-  };
+  if (status === 403) return { status, message: 'Gemini denied access. Check the key restrictions, project permissions and model availability.' };
+  if (status === 429) return { status, message: 'Gemini quota or rate limit reached. Wait and retry, or check the project quota in AI Studio.' };
+  if (status === 404) return { status: 503, message: 'None of the configured Gemini models is accessible to this project. Check model availability.' };
+  if (status === 400) return { status: 502, message: 'Gemini rejected the generation request. Check model support or server configuration.' };
+  return { status: 503, message: 'The game server could not reach Gemini. Check network access, the API service and server logs, then retry.' };
 }
 
 function getOrderedModels(): ModelName[] {
@@ -1227,7 +1220,8 @@ async function generateNpcTurnWithRetry(
           await new Promise((r) => setTimeout(r, 600));
           continue;
         }
-        if (status === 429 || status === 404 || status === 503 || status === 500) {
+        if (status === 429 || status === 404 || status === 503 || status === 500 ||
+            (status === 400 && !/API_KEY_INVALID|API key not valid/i.test(String((err as {message?:string})?.message)))) {
           // Try next fallback model
           break;
         }
@@ -1321,7 +1315,7 @@ function handleLiveWebSocket(pathname: string, clientWs: WebSocket): void {
     safeWsSend(clientWs, {
       type: 'error',
       message:
-        'GEMINI_API_KEY is not configured on the server. Add it in Settings > Secrets.',
+        'GEMINI_API_KEY is not configured on the running game server. Set it in the host runtime environment and restart.',
     });
     clientWs.close();
     return;
@@ -1731,6 +1725,7 @@ async function startServer() {
   app.get('/api/health', (_req, res) => {
     res.json({
       ok: true,
+      geminiConfigured: Boolean(geminiKey()),
       models: MODEL_CANDIDATES,
       liveModels: {
         voice: LIVE_VOICE_MODEL,
@@ -1941,7 +1936,7 @@ async function startServer() {
       });
     } catch (error) {
       const err = error as { status?: number; message?: string };
-      console.error('[/api/npc/chat] Error:', err?.status, err?.message || err);
+      console.error('[/api/npc/chat] Error:', err?.status ?? 'request/validation failure');
       const formatted = formatApiErrorMessage(error);
       res.status(formatted.status).json({ error: formatted.message });
     }
@@ -2788,7 +2783,9 @@ async function startServer() {
     }
   });
 
-  if (process.env.NODE_ENV !== 'production') {
+  app.use('/api', (_req, res) => res.status(404).json({error: 'Unknown game API endpoint.'}));
+
+  if (process.env.NODE_ENV !== 'production' && !process.argv.includes('--production')) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
