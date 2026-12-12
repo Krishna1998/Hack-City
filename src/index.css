@@ -142,3 +142,138 @@
 .hc-radio-marquee:hover {
   animation-play-state: paused;
 }
+
+/* Intense 4-Star & 5-Star Police Heat Neon Siren Glow Animations */
+@keyframes hc-siren-panel-4 {
+  0%, 100% {
+    border-color: rgba(244, 63, 94, 0.95);
+    box-shadow:
+      0 0 18px rgba(244, 63, 94, 0.55),
+      0 0 38px rgba(244, 63, 94, 0.22),
+      inset 0 0 14px rgba(244, 63, 94, 0.24);
+  }
+  50% {
+    border-color: rgba(56, 189, 248, 0.95);
+    box-shadow:
+      0 0 18px rgba(56, 189, 248, 0.55),
+      0 0 38px rgba(37, 99, 235, 0.26),
+      inset 0 0 14px rgba(56, 189, 248, 0.22);
+  }
+}
+
+@keyframes hc-siren-panel-5 {
+  0%, 100% {
+    border-color: rgba(255, 30, 86, 1);
+    box-shadow:
+      0 0 24px rgba(255, 30, 86, 0.78),
+      0 0 54px rgba(244, 63, 94, 0.42),
+      inset 0 0 20px rgba(255, 30, 86, 0.34);
+  }
+  50% {
+    border-color: rgba(56, 189, 248, 1);
+    box-shadow:
+      0 0 24px rgba(56, 189, 248, 0.78),
+      0 0 54px rgba(37, 99, 235, 0.44),
+      inset 0 0 20px rgba(56, 189, 248, 0.32);
+  }
+}
+
+@keyframes hc-siren-strobe-a {
+  0%, 42%, 100% {
+    opacity: 1;
+  }
+  50%, 92% {
+    opacity: 0.12;
+  }
+}
+
+@keyframes hc-siren-strobe-b {
+  0%, 42%, 100% {
+    opacity: 0.12;
+  }
+  50%, 92% {
+    opacity: 1;
+  }
+}
+
+@keyframes hc-siren-icon-flash {
+  0%, 48%, 100% {
+    color: #FB7185;
+    filter: drop-shadow(0 0 7px rgba(244, 63, 94, 0.95));
+  }
+  52%, 96% {
+    color: #38BDF8;
+    filter: drop-shadow(0 0 7px rgba(56, 189, 248, 0.95));
+  }
+}
+
+@keyframes hc-wanted-star-pulse {
+  0%, 100% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 5px rgba(251, 191, 36, 0.95)) drop-shadow(0 0 11px rgba(244, 63, 94, 0.65));
+  }
+  50% {
+    transform: scale(1.22);
+    filter: drop-shadow(0 0 8px rgba(254, 240, 138, 1)) drop-shadow(0 0 16px rgba(56, 189, 248, 0.85));
+  }
+}
+
+.hc-wanted-siren-4 {
+  animation: hc-siren-panel-4 0.88s ease-in-out infinite;
+}
+
+.hc-wanted-siren-5 {
+  animation: hc-siren-panel-5 0.52s ease-in-out infinite;
+}
+
+.hc-siren-bar-red-4 {
+  animation: hc-siren-strobe-a 0.88s linear infinite;
+}
+.hc-siren-bar-blue-4 {
+  animation: hc-siren-strobe-b 0.88s linear infinite;
+}
+.hc-siren-bar-red-5 {
+  animation: hc-siren-strobe-a 0.52s linear infinite;
+}
+.hc-siren-bar-blue-5 {
+  animation: hc-siren-strobe-b 0.52s linear infinite;
+}
+
+.hc-siren-icon-4 {
+  animation: hc-siren-icon-flash 0.88s linear infinite;
+}
+.hc-siren-icon-5 {
+  animation: hc-siren-icon-flash 0.52s linear infinite;
+}
+
+.hc-wanted-star-neon-4 {
+  animation: hc-wanted-star-pulse 0.88s ease-in-out infinite;
+}
+.hc-wanted-star-neon-5 {
+  animation: hc-wanted-star-pulse 0.52s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hc-wanted-siren-4,
+  .hc-wanted-siren-5,
+  .hc-siren-bar-red-4,
+  .hc-siren-bar-blue-4,
+  .hc-siren-bar-red-5,
+  .hc-siren-bar-blue-5,
+  .hc-siren-icon-4,
+  .hc-siren-icon-5,
+  .hc-wanted-star-neon-4,
+  .hc-wanted-star-neon-5 {
+    animation: none;
+  }
+  .hc-wanted-siren-4,
+  .hc-wanted-siren-5 {
+    border-color: rgba(244, 63, 94, 0.95);
+    box-shadow: 0 0 22px rgba(244, 63, 94, 0.55);
+  }
+  .hc-wanted-star-neon-4,
+  .hc-wanted-star-neon-5 {
+    filter: drop-shadow(0 0 6px rgba(251, 191, 36, 0.95));
+  }
+}
+

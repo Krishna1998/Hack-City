@@ -19,7 +19,9 @@ import {
   Keyboard,
   Lock,
   MapPin,
+  Maximize2,
   MessageSquare,
+  Minimize2,
   Music,
   Navigation,
   Paintbrush,
@@ -1321,7 +1323,13 @@ export function HackCityWorld({
   const [sfxMuted, setSfxMutedState] = useState<boolean>(() => isSfxMuted());
   const [goMenuOpen, setGoMenuOpen] = useState(false);
   const [controlsHelpOpen, setControlsHelpOpen] = useState(false);
+  const [radarExpanded, setRadarExpanded] = useState(false);
+  const [radarHoverLabel, setRadarHoverLabel] = useState<string | null>(null);
   const topRightControlsRef = useRef<HTMLDivElement | null>(null);
+  const radarExpandedRef = useRef(false);
+  radarExpandedRef.current = radarExpanded;
+  const activeNpcIdRef = useRef<NpcId>(activeNpcId);
+  activeNpcIdRef.current = activeNpcId;
 
   useEffect(() => subscribeSfxMute(setSfxMutedState), []);
 
@@ -5476,11 +5484,31 @@ export function HackCityWorld({
       frameDynamicIndexRef.current = null;
       renderer.render(scene, camera);
 
-      // Update Corner Radar Minimap at 5 Hz (using cached static city backdrop)
+      // Update Corner Radar Minimap at 10 Hz (using cached HiDPI static city backdrop)
       radarTimer += dt;
-      if (radarTimer >= 0.2) {
+      if (radarTimer >= 0.1) {
         radarTimer = 0;
         if (radarRef.current) {
+          const radarQuestWaypoint = directorTarget
+            ? { x: directorTarget.x, y: directorTarget.y, color: '#A78BFA', label: 'MISSION' }
+            : liveQuest && liveQuest.status === 'active'
+              ? {
+                  x: liveQuest.targetX,
+                  y: liveQuest.targetY,
+                  color:
+                    liveQuest.questType === 'finale'
+                      ? '#FBBF24'
+                      : liveQuest.questType === 'getaway' || liveQuest.questType === 'street_race'
+                        ? '#F59E0B'
+                        : '#22D3EE',
+                  label:
+                    liveQuest.questType === 'finale'
+                      ? 'FINALE'
+                      : liveQuest.questType === 'street_race'
+                        ? 'RACE'
+                        : 'QUEST',
+                }
+              : null;
           drawRadarOverlay(
             radarRef.current,
             p.x,
@@ -5488,9 +5516,16 @@ export function HackCityWorld({
             p.angle,
             isHeist,
             showStingBoat,
-            directorTarget ?? (liveQuest && liveQuest.status === 'active' ? {x:liveQuest.targetX,y:liveQuest.targetY}:null),
+            radarQuestWaypoint,
+            waypointRef.current,
             vehiclesRef.current,
-            npcAgentsRef.current, pursuitList, wantedLevel > 0 && !isLockedUp, Math.floor(elapsed * 8) % 2 === 0
+            npcAgentsRef.current,
+            activeNpcIdRef.current,
+            pursuitList,
+            wantedLevel > 0 && !isLockedUp,
+            Math.floor(elapsed * 8) % 2 === 0,
+            elapsed,
+            radarExpandedRef.current
           );
         }
       }
@@ -6354,30 +6389,86 @@ export function HackCityWorld({
       </div>
 
       {/* Top-Center 5-Star VCPD Wanted Heat Alert */}
-      {player.wantedLevel > 0 && hud.lockupSecondsLeft === 0 && (
+      {player.wantedLevel > 0 && hud.lockupSecondsLeft === 0 && (() => {
+        const isHighHeat = player.wantedLevel >= 4;
+        const isMaxHeat = player.wantedLevel >= 5;
+        return (
         <div
           className={`pointer-events-none absolute top-[104px] md:top-4 left-1/2 -translate-x-1/2 z-20 flex-col items-center gap-1.5 w-[calc(100%-20px)] max-w-[290px] sm:w-auto sm:max-w-none ${
             dockOpen ? 'hidden sm:flex' : 'flex'
           }`}
         >
-          <div className="pointer-events-auto w-full sm:w-auto bg-[#0B0917]/95 border border-rose-500/75 rounded-xl px-3 py-1.5 sm:px-4 sm:py-2 shadow-2xl flex flex-col items-center gap-1 sm:min-w-[260px]">
+          <div
+            className={`pointer-events-auto relative overflow-hidden w-full sm:w-auto bg-[#0B0917]/95 border rounded-xl px-3 py-1.5 sm:px-4 sm:py-2 shadow-2xl flex flex-col items-center gap-1 sm:min-w-[260px] ${
+              isMaxHeat
+                ? 'border-rose-500 hc-wanted-siren-5'
+                : isHighHeat
+                  ? 'border-rose-500 hc-wanted-siren-4'
+                  : 'border-rose-500/75'
+            }`}
+          >
+            {isHighHeat && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-0 h-[3px] flex"
+              >
+                <span
+                  className={`flex-1 bg-gradient-to-r from-rose-500 via-pink-500 to-rose-400 shadow-[0_0_12px_rgba(244,63,94,0.95)] ${
+                    isMaxHeat ? 'hc-siren-bar-red-5' : 'hc-siren-bar-red-4'
+                  }`}
+                />
+                <span
+                  className={`flex-1 bg-gradient-to-r from-sky-400 via-blue-500 to-cyan-400 shadow-[0_0_12px_rgba(56,189,248,0.95)] ${
+                    isMaxHeat ? 'hc-siren-bar-blue-5' : 'hc-siren-bar-blue-4'
+                  }`}
+                />
+              </div>
+            )}
             <div className="flex items-center gap-2">
-              <ShieldAlert className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-rose-400 shrink-0" />
-              <span className="font-display text-[11px] sm:text-xs font-bold uppercase tracking-wider text-rose-200">
-                Police Heat
+              <ShieldAlert
+                className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${
+                  isMaxHeat
+                    ? 'hc-siren-icon-5'
+                    : isHighHeat
+                      ? 'hc-siren-icon-4'
+                      : 'text-rose-400'
+                }`}
+              />
+              <span
+                className={`font-display text-[11px] sm:text-xs font-bold uppercase tracking-wider ${
+                  isMaxHeat
+                    ? 'text-white drop-shadow-[0_0_8px_rgba(244,63,94,0.9)]'
+                    : isHighHeat
+                      ? 'text-rose-100 drop-shadow-[0_0_6px_rgba(244,63,94,0.75)]'
+                      : 'text-rose-200'
+                }`}
+              >
+                {isMaxHeat ? 'Max Police Heat' : 'Police Heat'}
               </span>
               <div className="flex items-center gap-0.5 ml-0.5">
                 {Array.from({ length: MAX_WANTED_STARS }, (_, i) => i + 1).map(
-                  (starIdx) => (
-                    <Star
-                      key={starIdx}
-                      className={`w-3 h-3 sm:w-3.5 sm:h-3.5 ${
-                        starIdx <= player.wantedLevel
-                          ? 'text-amber-400 fill-amber-400'
-                          : 'text-slate-600'
-                      }`}
-                    />
-                  )
+                  (starIdx) => {
+                    const isLit = starIdx <= player.wantedLevel;
+                    return (
+                      <Star
+                        key={starIdx}
+                        style={
+                          isLit && isHighHeat
+                            ? { animationDelay: `${(starIdx - 1) * 70}ms` }
+                            : undefined
+                        }
+                        className={`w-3 h-3 sm:w-3.5 sm:h-3.5 ${
+                          isLit
+                            ? isMaxHeat
+                              ? 'text-amber-300 fill-amber-300 hc-wanted-star-neon-5'
+                              : isHighHeat
+                                ? 'text-amber-300 fill-amber-300 hc-wanted-star-neon-4'
+                                : 'text-amber-400 fill-amber-400'
+                            : 'text-slate-600'
+                        }`}
+                      />
+                    );
+                  }
                 )}
               </div>
             </div>
@@ -6454,20 +6545,172 @@ export function HackCityWorld({
             )}
           </div>
         </div>
-      )}
+        );
+      })()}
 
-      {/* Bottom-Left Corner Radar Minimap (scaled compact on mobile to stay well clear of D-Pad & prompts) */}
+      {/* Bottom-Left Interactive Corner Radar Minimap (Moving NPCs & Active Quest Waypoints) */}
       <div
-        className={`pointer-events-none absolute bottom-3 left-3 sm:bottom-4 sm:left-4 z-20 rounded-xl overflow-hidden border border-white/15 bg-[#0B0917]/88 shadow-lg ${
+        className={`pointer-events-auto absolute bottom-3 left-3 sm:bottom-4 sm:left-4 z-20 rounded-xl overflow-hidden border border-white/15 bg-[#090714]/92 shadow-xl transition-all duration-200 ${
           dockOpen ? 'hidden lg:block' : 'block'
         }`}
       >
-        <canvas
-          ref={radarRef}
-          width={164}
-          height={112}
-          className="block w-[108px] h-[74px] sm:w-[156px] sm:h-[106px]"
-        />
+        <div className="relative">
+          <canvas
+            ref={radarRef}
+            width={384}
+            height={260}
+            onMouseMove={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              const wx = ((e.clientX - rect.left) / rect.width) * WORLD_WIDTH;
+              const wy = ((e.clientY - rect.top) / rect.height) * WORLD_HEIGHT;
+
+              // Check closest moving NPC marker
+              let closestNpc: { id: NpcId; dist: number } | null = null;
+              for (const id of NPC_ORDER) {
+                const ag = npcAgentsRef.current[id];
+                const d = Math.hypot(ag.x - wx, ag.y - wy);
+                if (d < 155 && (!closestNpc || d < closestNpc.dist)) {
+                  closestNpc = { id, dist: d };
+                }
+              }
+              if (closestNpc) {
+                const ag = npcAgentsRef.current[closestNpc.id];
+                const prof = NPC_PROFILES[closestNpc.id];
+                setRadarHoverLabel(
+                  ag.mode === 'meeting'
+                    ? `${prof.shortName} · In Meeting`
+                    : `${prof.shortName} · ${ag.destinationLabel}`
+                );
+                return;
+              }
+
+              // Check active mission or side-quest waypoint
+              const qTarget =
+                directorTarget ??
+                (activeQuest && activeQuest.status === 'active'
+                  ? { x: activeQuest.targetX, y: activeQuest.targetY }
+                  : null);
+              if (qTarget && Math.hypot(qTarget.x - wx, qTarget.y - wy) < 170) {
+                const distM = Math.max(
+                  1,
+                  Math.round(
+                    Math.hypot(
+                      qTarget.x - playerRef.current.x,
+                      qTarget.y - playerRef.current.y
+                    ) / 10
+                  )
+                );
+                setRadarHoverLabel(
+                  directorTarget
+                    ? `Mission Target · ${distM}m`
+                    : `Quest: ${activeQuest?.title ?? 'Waypoint'} · ${distM}m`
+                );
+                return;
+              }
+
+              if (
+                wx >= PALM_GRAND_INTERIOR.x &&
+                wx <= PALM_GRAND_INTERIOR.x + PALM_GRAND_INTERIOR.w &&
+                wy >= PALM_GRAND_INTERIOR.y &&
+                wy <= PALM_GRAND_INTERIOR.y + PALM_GRAND_INTERIOR.h
+              ) {
+                setRadarHoverLabel('Palm Grand Hotel');
+                return;
+              }
+              if (
+                wx >= APEX_OFFICE_INTERIOR.x &&
+                wx <= APEX_OFFICE_INTERIOR.x + APEX_OFFICE_INTERIOR.w &&
+                wy >= APEX_OFFICE_INTERIOR.y &&
+                wy <= APEX_OFFICE_INTERIOR.y + APEX_OFFICE_INTERIOR.h
+              ) {
+                setRadarHoverLabel('Apex Corp HQ');
+                return;
+              }
+
+              setRadarHoverLabel(null);
+            }}
+            onMouseLeave={() => setRadarHoverLabel(null)}
+            onClick={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              const wx = ((e.clientX - rect.left) / rect.width) * WORLD_WIDTH;
+              const wy = ((e.clientY - rect.top) / rect.height) * WORLD_HEIGHT;
+
+              let closestNpc: { id: NpcId; dist: number } | null = null;
+              for (const id of NPC_ORDER) {
+                const ag = npcAgentsRef.current[id];
+                const d = Math.hypot(ag.x - wx, ag.y - wy);
+                if (d < 140 && (!closestNpc || d < closestNpc.dist)) {
+                  closestNpc = { id, dist: d };
+                }
+              }
+              if (closestNpc) {
+                const ag = npcAgentsRef.current[closestNpc.id];
+                if (startWalkTo({ x: ag.x, y: ag.y + 42 })) {
+                  onFocusNpc(closestNpc.id);
+                }
+                return;
+              }
+
+              const qTarget =
+                directorTarget ??
+                (activeQuest && activeQuest.status === 'active'
+                  ? { x: activeQuest.targetX, y: activeQuest.targetY }
+                  : null);
+              if (qTarget && Math.hypot(qTarget.x - wx, qTarget.y - wy) < 165) {
+                startWalkTo({ x: qTarget.x, y: qTarget.y });
+                return;
+              }
+
+              startWalkTo({ x: wx, y: wy });
+            }}
+            title="Click anywhere on radar to set waypoint or track an NPC"
+            className={`block cursor-pointer transition-all duration-200 ${
+              radarExpanded
+                ? 'w-[260px] h-[176px] sm:w-[320px] sm:h-[216px]'
+                : 'w-[120px] h-[82px] sm:w-[192px] sm:h-[130px]'
+            }`}
+          />
+
+          {/* Compact Expand / Collapse Radar Toggle */}
+          <button
+            type="button"
+            onClick={() => setRadarExpanded((prev) => !prev)}
+            aria-label={radarExpanded ? 'Collapse radar minimap' : 'Expand radar minimap'}
+            title={radarExpanded ? 'Compact radar' : 'Expand radar with NPC names'}
+            className="absolute top-1.5 right-1.5 w-6 h-6 rounded-md bg-[#090714]/82 border border-white/15 hover:border-cyan-400/50 text-slate-300 hover:text-white flex items-center justify-center transition-colors"
+          >
+            {radarExpanded ? (
+              <Minimize2 className="w-3 h-3" />
+            ) : (
+              <Maximize2 className="w-3 h-3" />
+            )}
+          </button>
+        </div>
+
+        {/* Quiet Single-Line Radar Readout */}
+        <div className="px-2 py-1 border-t border-white/10 bg-[#0B0917]/95 flex items-center justify-between gap-2 text-[10px] font-mono">
+          <span className="text-slate-300 truncate">
+            {radarHoverLabel
+              ? radarHoverLabel
+              : directorTarget
+                ? 'Mission Waypoint'
+                : activeQuest && activeQuest.status === 'active'
+                  ? `Quest · ${hud.activeQuestDistanceM > 0 ? `${hud.activeQuestDistanceM}m` : activeQuest.targetLabel}`
+                  : 'Radar · Click to walk'}
+          </span>
+          {radarExpanded && (
+            <span className="hidden sm:inline-flex items-center gap-1.5 text-[9px] text-slate-400 shrink-0">
+              <span className="inline-flex items-center gap-0.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-white inline-block" />
+                You
+              </span>
+              <span className="inline-flex items-center gap-0.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 inline-block" />
+                Quest
+              </span>
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Bottom-Center Interaction Prompts (lifted cleanly above mobile Radar & D-Pad on < sm) */}
@@ -6967,13 +7210,38 @@ function getRadarBackdrop(w: number, h: number): HTMLCanvasElement {
   if (octx) {
     const sx = w / WORLD_WIDTH;
     const sy = h / WORLD_HEIGHT;
-    octx.fillStyle = '#0B0917';
+    octx.fillStyle = '#090714';
     octx.fillRect(0, 0, w, h);
 
+    // Subtle tactical radar coordinate grid
+    octx.strokeStyle = 'rgba(148, 163, 184, 0.07)';
+    octx.lineWidth = 1;
+    for (let i = 1; i < 6; i++) {
+      const gx = (w / 6) * i;
+      octx.beginPath();
+      octx.moveTo(gx, 0);
+      octx.lineTo(gx, h);
+      octx.stroke();
+    }
+    for (let j = 1; j < 4; j++) {
+      const gy = (h / 4) * j;
+      octx.beginPath();
+      octx.moveTo(0, gy);
+      octx.lineTo(w, gy);
+      octx.stroke();
+    }
+
     // Water & Piers
-    octx.fillStyle = 'rgba(14, 116, 144, 0.35)';
+    octx.fillStyle = 'rgba(14, 116, 144, 0.32)';
     octx.fillRect(0, WATER_RECT.y * sy, w, WATER_RECT.h * sy);
-    octx.fillStyle = 'rgba(71, 85, 105, 0.55)';
+    octx.strokeStyle = 'rgba(34, 211, 238, 0.22)';
+    octx.lineWidth = 1.2;
+    octx.beginPath();
+    octx.moveTo(0, WATER_RECT.y * sy);
+    octx.lineTo(w, WATER_RECT.y * sy);
+    octx.stroke();
+
+    octx.fillStyle = 'rgba(71, 85, 105, 0.58)';
     octx.fillRect(PIER_RECT.x * sx, PIER_RECT.y * sy, PIER_RECT.w * sx, PIER_RECT.h * sy);
     octx.fillRect(
       EAST_PIER_RECT.x * sx,
@@ -6982,21 +7250,30 @@ function getRadarBackdrop(w: number, h: number): HTMLCanvasElement {
       EAST_PIER_RECT.h * sy
     );
 
+    // Roads (drawn beneath blocks for clean intersections)
+    octx.fillStyle = 'rgba(148, 163, 184, 0.24)';
+    for (const r of ROAD_RECTS) {
+      octx.fillRect(r.x * sx, r.y * sy, r.w * sx, r.h * sy);
+    }
+
     // City Block Building Footprints
-    octx.fillStyle = 'rgba(30, 41, 59, 0.65)';
+    octx.fillStyle = 'rgba(30, 41, 59, 0.72)';
+    octx.strokeStyle = 'rgba(100, 116, 139, 0.25)';
+    octx.lineWidth = 1;
     for (const b of BUILDINGS) {
       octx.fillRect(b.x * sx, b.y * sy, b.w * sx, b.h * sy);
+      octx.strokeRect(b.x * sx, b.y * sy, b.w * sx, b.h * sy);
     }
 
     // Highlight Walk-In Palm Grand Hotel & Apex Corp HQ subtly on Radar
-    octx.fillStyle = 'rgba(244, 114, 182, 0.38)';
+    octx.fillStyle = 'rgba(244, 114, 182, 0.36)';
     octx.fillRect(
       PALM_GRAND_INTERIOR.x * sx,
       PALM_GRAND_INTERIOR.y * sy,
       PALM_GRAND_INTERIOR.w * sx,
       PALM_GRAND_INTERIOR.h * sy
     );
-    octx.fillStyle = 'rgba(56, 189, 248, 0.38)';
+    octx.fillStyle = 'rgba(56, 189, 248, 0.36)';
     octx.fillRect(
       APEX_OFFICE_INTERIOR.x * sx,
       APEX_OFFICE_INTERIOR.y * sy,
@@ -7004,11 +7281,12 @@ function getRadarBackdrop(w: number, h: number): HTMLCanvasElement {
       APEX_OFFICE_INTERIOR.h * sy
     );
 
-    // Roads
-    octx.fillStyle = 'rgba(148, 163, 184, 0.28)';
-    for (const r of ROAD_RECTS) {
-      octx.fillRect(r.x * sx, r.y * sy, r.w * sx, r.h * sy);
-    }
+    // Subtle North compass badge at top-center
+    octx.fillStyle = 'rgba(148, 163, 184, 0.55)';
+    octx.font = `700 ${Math.round(w * 0.032)}px ui-monospace, SFMono-Regular, monospace`;
+    octx.textAlign = 'center';
+    octx.textBaseline = 'top';
+    octx.fillText('N', w * 0.5, 4);
   }
   cachedRadarBackdrop = off;
   cachedRadarW = w;
@@ -7023,15 +7301,19 @@ function drawRadarOverlay(
   pAngle: number,
   isHeist: boolean,
   pier9StingActive: boolean,
-  activeQuestPos: { x: number; y: number } | null,
+  activeQuestWaypoint: { x: number; y: number; color: string; label: string } | null,
+  walkTarget: { x: number; y: number } | null,
   vehicles: ParkedVehicle[],
   npcAgents: Record<
     NpcId,
     { x: number; y: number; meetingPartnerId?: NpcId | null; mode?: string }
   >,
+  focusedNpcId: NpcId,
   pursuitUnits: PolicePursuitUnit[],
   showAlleyHideouts: boolean,
-  sirenFlashRed: boolean
+  sirenFlashRed: boolean,
+  elapsed: number,
+  showLabels: boolean
 ) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
@@ -7039,27 +7321,33 @@ function drawRadarOverlay(
   const h = canvas.height;
   const sx = w / WORLD_WIDTH;
   const sy = h / WORLD_HEIGHT;
+  const uiScale = w / 192;
 
-  // Blit cached static city map in 1 drawImage call instead of 60+ fillRects per update
+  // Blit cached static city map in 1 drawImage call
   ctx.drawImage(getRadarBackdrop(w, h), 0, 0);
 
   // Shadow Alley Hideouts (glowing teal rings when player has Police Heat)
   if (showAlleyHideouts) {
     ctx.strokeStyle = '#2DD4BF';
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = 1.4 * uiScale;
     for (const alley of ALLEY_HIDEOUTS) {
       ctx.beginPath();
-      ctx.arc(alley.x * sx, alley.y * sy, 3.6, 0, Math.PI * 2);
+      ctx.arc(alley.x * sx, alley.y * sy, 3.8 * uiScale, 0, Math.PI * 2);
       ctx.stroke();
     }
   }
 
   // VCPD Lockup Cell Marker
-  ctx.fillStyle = 'rgba(239, 68, 68, 0.75)';
-  ctx.fillRect(LOCKUP_POS.x * sx - 3, LOCKUP_POS.y * sy - 3, 6, 6);
+  ctx.fillStyle = 'rgba(239, 68, 68, 0.72)';
+  ctx.fillRect(
+    LOCKUP_POS.x * sx - 2.5 * uiScale,
+    LOCKUP_POS.y * sy - 2.5 * uiScale,
+    5 * uiScale,
+    5 * uiScale
+  );
 
   // Apex Corp Office Plaza Marker
-  ctx.fillStyle = 'rgba(56, 189, 248, 0.55)';
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.45)';
   ctx.fillRect(
     SID_OFFICE_PLAZA.x * sx,
     SID_OFFICE_PLAZA.y * sy,
@@ -7067,45 +7355,132 @@ function drawRadarOverlay(
     SID_OFFICE_PLAZA.h * sy
   );
 
-  // Bank heist alert dot
+  // Bank heist alert pulse
   if (isHeist) {
+    const pulse = (elapsed * 0.9) % 1;
+    ctx.strokeStyle = `rgba(244, 63, 142, ${(1 - pulse) * 0.75})`;
+    ctx.lineWidth = 1.4 * uiScale;
+    ctx.beginPath();
+    ctx.arc(260 * sx, 125 * sy, (4 + pulse * 8) * uiScale, 0, Math.PI * 2);
+    ctx.stroke();
     ctx.fillStyle = 'rgba(244, 63, 142, 0.85)';
     ctx.beginPath();
-    ctx.arc(260 * sx, 125 * sy, 4.5, 0, Math.PI * 2);
+    ctx.arc(260 * sx, 125 * sy, 3.6 * uiScale, 0, Math.PI * 2);
     ctx.fill();
   }
 
   // Pier 9 Sting Objective Target Blip
   if (pier9StingActive) {
+    const pulse = (elapsed * 1.1) % 1;
+    ctx.strokeStyle = `rgba(245, 158, 11, ${(1 - pulse) * 0.85})`;
+    ctx.lineWidth = 1.4 * uiScale;
+    ctx.beginPath();
+    ctx.arc(
+      PIER9_INTERCEPT_POS.x * sx,
+      PIER9_INTERCEPT_POS.y * sy,
+      (4.5 + pulse * 8.5) * uiScale,
+      0,
+      Math.PI * 2
+    );
+    ctx.stroke();
     ctx.fillStyle = '#F59E0B';
     ctx.beginPath();
     ctx.arc(
       PIER9_INTERCEPT_POS.x * sx,
       PIER9_INTERCEPT_POS.y * sy,
-      5.2,
+      4.2 * uiScale,
       0,
       Math.PI * 2
     );
     ctx.fill();
   }
 
-  // Active Dynamic Side-Quest Beacon Blip
-  if (activeQuestPos) {
-    ctx.fillStyle = '#22D3EE';
-    ctx.beginPath();
-    ctx.arc(activeQuestPos.x * sx, activeQuestPos.y * sy, 4.8, 0, Math.PI * 2);
-    ctx.fill();
+  // Drivable cars (subtle muted markers)
+  ctx.fillStyle = 'rgba(148, 163, 184, 0.65)';
+  for (const v of vehicles) {
+    ctx.fillRect(
+      v.x * sx - 1.6 * uiScale,
+      v.y * sy - 1.6 * uiScale,
+      3.2 * uiScale,
+      3.2 * uiScale
+    );
   }
 
-  // Drivable cars
-  ctx.fillStyle = '#94A3B8';
-  for (const v of vehicles) {
-    ctx.fillRect(v.x * sx - 2, v.y * sy - 2, 4, 4);
+  // Active Player Walk Destination Marker
+  if (walkTarget) {
+    const wx = walkTarget.x * sx;
+    const wy = walkTarget.y * sy;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(34, 211, 238, 0.45)';
+    ctx.lineWidth = 1 * uiScale;
+    ctx.setLineDash([3 * uiScale, 3 * uiScale]);
+    ctx.beginPath();
+    ctx.moveTo(px * sx, py * sy);
+    ctx.lineTo(wx, wy);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = '#67E8F9';
+    ctx.lineWidth = 1.4 * uiScale;
+    ctx.beginPath();
+    ctx.arc(wx, wy, 4.2 * uiScale, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Active Quest / Mission Waypoint (Dashed vector line + animated sonar ring + diamond marker)
+  if (activeQuestWaypoint) {
+    const qx = activeQuestWaypoint.x * sx;
+    const qy = activeQuestWaypoint.y * sy;
+    const qPulse = (elapsed * 0.85) % 1;
+
+    ctx.save();
+    ctx.strokeStyle = activeQuestWaypoint.color;
+    ctx.globalAlpha = 0.48;
+    ctx.lineWidth = 1.3 * uiScale;
+    ctx.setLineDash([4 * uiScale, 3 * uiScale]);
+    ctx.beginPath();
+    ctx.moveTo(px * sx, py * sy);
+    ctx.lineTo(qx, qy);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Expanding sonar ring
+    ctx.globalAlpha = (1 - qPulse) * 0.82;
+    ctx.lineWidth = 1.6 * uiScale;
+    ctx.beginPath();
+    ctx.arc(qx, qy, (4.5 + qPulse * 11) * uiScale, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Crisp diamond waypoint
+    ctx.globalAlpha = 1;
+    const r = 5.4 * uiScale;
+    ctx.fillStyle = activeQuestWaypoint.color;
+    ctx.strokeStyle = '#090714';
+    ctx.lineWidth = 1.6 * uiScale;
+    ctx.beginPath();
+    ctx.moveTo(qx, qy - r);
+    ctx.lineTo(qx + r, qy);
+    ctx.lineTo(qx, qy + r);
+    ctx.lineTo(qx - r, qy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    if (showLabels) {
+      ctx.font = `700 ${Math.round(8.5 * uiScale)}px ui-monospace, SFMono-Regular, monospace`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#090714';
+      ctx.fillText(activeQuestWaypoint.label, qx + 7.5 * uiScale + 1, qy + 1);
+      ctx.fillStyle = activeQuestWaypoint.color;
+      ctx.fillText(activeQuestWaypoint.label, qx + 7.5 * uiScale, qy);
+    }
+    ctx.restore();
   }
 
   // Live Face-to-Face Meeting Links between conversing NPCs
   ctx.strokeStyle = '#E879F9';
-  ctx.lineWidth = 1.6;
+  ctx.lineWidth = 1.6 * uiScale;
   for (const id of NPC_ORDER) {
     const a = npcAgents[id];
     if (a.mode === 'meeting' && a.meetingPartnerId && id < a.meetingPartnerId) {
@@ -7117,36 +7492,93 @@ function drawRadarOverlay(
     }
   }
 
-  // Named NPC blips
+  // Live Moving Named NPC Markers (with dark contrast halo + active focus ring + optional names)
   for (const id of NPC_ORDER) {
     const spot = NPC_PLACEMENTS[id];
     const agent = npcAgents[id];
-    ctx.fillStyle = agent.mode === 'meeting' ? '#E879F9' : spot.accentHex;
+    const nx = agent.x * sx;
+    const ny = agent.y * sy;
+    const isFocused = id === focusedNpcId;
+    const isMeeting = agent.mode === 'meeting';
+    const dotColor = isMeeting ? '#E879F9' : spot.accentHex;
+    const radius = (isFocused ? 4.3 : isMeeting ? 4.1 : 3.5) * uiScale;
+
+    if (isFocused) {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.lineWidth = 1.3 * uiScale;
+      ctx.beginPath();
+      ctx.arc(nx, ny, radius + 2.4 * uiScale, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = dotColor;
+    ctx.strokeStyle = '#090714';
+    ctx.lineWidth = 1.5 * uiScale;
     ctx.beginPath();
-    ctx.arc(agent.x * sx, agent.y * sy, agent.mode === 'meeting' ? 4.4 : 3.8, 0, Math.PI * 2);
+    ctx.arc(nx, ny, radius, 0, Math.PI * 2);
     ctx.fill();
+    ctx.stroke();
+
+    if (showLabels) {
+      const shortName =
+        id === 'meera'
+          ? 'Meera'
+          : id === 'tariq'
+            ? 'Tariq'
+            : id === 'rohan'
+              ? 'Rohan'
+              : id === 'sid'
+                ? 'Sid'
+                : NPC_PROFILES[id].shortName.split(' ')[0];
+      ctx.font = `600 ${Math.round(8 * uiScale)}px system-ui, -apple-system, sans-serif`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#090714';
+      ctx.fillText(shortName, nx + radius + 3.2 * uiScale, ny + 1);
+      ctx.fillStyle = isFocused ? '#FFFFFF' : 'rgba(241, 245, 249, 0.92)';
+      ctx.fillText(shortName, nx + radius + 2.4 * uiScale, ny);
+    }
   }
 
-  // Active VCPD Pursuit Cruiser blips (flashing Red / Blue)
+  // Active VCPD Pursuit Cruiser blips (flashing Red / Blue with dark outline)
   for (const cop of pursuitUnits) {
     if (!cop.active) continue;
     ctx.fillStyle = sirenFlashRed ? '#EF4444' : '#3B82F6';
+    ctx.strokeStyle = '#090714';
+    ctx.lineWidth = 1.4 * uiScale;
     ctx.beginPath();
-    ctx.arc(cop.x * sx, cop.y * sy, 4.4, 0, Math.PI * 2);
+    ctx.arc(cop.x * sx, cop.y * sy, 4.1 * uiScale, 0, Math.PI * 2);
     ctx.fill();
+    ctx.stroke();
   }
 
-  // Player directional arrow
+  // Player sight cone + crisp directional arrow
   ctx.save();
   ctx.translate(px * sx, py * sy);
   ctx.rotate(pAngle);
-  ctx.fillStyle = '#FFFFFF';
+
+  // Translucent heading vision cone
+  const coneGrad = ctx.createRadialGradient(0, 0, 1 * uiScale, 0, 0, 16 * uiScale);
+  coneGrad.addColorStop(0, 'rgba(255, 255, 255, 0.28)');
+  coneGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = coneGrad;
   ctx.beginPath();
-  ctx.moveTo(5.5, 0);
-  ctx.lineTo(-4, -3.5);
-  ctx.lineTo(-2, 0);
-  ctx.lineTo(-4, 3.5);
+  ctx.moveTo(0, 0);
+  ctx.arc(0, 0, 16 * uiScale, -0.52, 0.52);
   ctx.closePath();
   ctx.fill();
+
+  // Crisp player directional chevron
+  ctx.fillStyle = '#FFFFFF';
+  ctx.strokeStyle = '#090714';
+  ctx.lineWidth = 1.5 * uiScale;
+  ctx.beginPath();
+  ctx.moveTo(6.2 * uiScale, 0);
+  ctx.lineTo(-4.4 * uiScale, -3.8 * uiScale);
+  ctx.lineTo(-2.1 * uiScale, 0);
+  ctx.lineTo(-4.4 * uiScale, 3.8 * uiScale);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
   ctx.restore();
 }
