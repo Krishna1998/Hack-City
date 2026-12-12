@@ -1,7 +1,7 @@
 import type { NpcId } from '../types/simulation';
 
-export const WORLD_WIDTH = 2200;
-export const WORLD_HEIGHT = 1500;
+export const WORLD_WIDTH = 3600;
+export const WORLD_HEIGHT = 2400;
 
 export interface Rect {
   x: number;
@@ -18,7 +18,7 @@ export interface CityBuilding extends Rect {
   wallColor: string;
   heightOffset: number;
   isLandmark?: boolean;
-  landmarkType?: 'garage' | 'cafe' | 'rooftop' | 'bank';
+  landmarkType?: 'garage' | 'cafe' | 'rooftop' | 'bank' | 'clinic' | 'arcade';
 }
 
 export interface NpcWorldPlacement {
@@ -58,39 +58,48 @@ export interface StreetLight {
   color: string;
 }
 
-/** Water harbor along the southwest / southern waterfront */
+/** Expansive coastal ocean along the entire southern waterfront */
 export const WATER_RECT: Rect = {
   x: 0,
-  y: 1240,
-  w: 2200,
-  h: 260,
+  y: 2060,
+  w: 3600,
+  h: 340,
 };
 
-/** Harbor Pier 9 extending over the water near Marco's garage */
+/** Harbor Pier 9 extending over the water at the southwest docks */
 export const PIER_RECT: Rect = {
   x: 190,
-  y: 1210,
+  y: 2030,
   w: 170,
-  h: 230,
+  h: 250,
 };
 
-/** Main drivable asphalt road corridors */
+/** East Bay Boardwalk Pier extending over the ocean near East Bay Resort */
+export const EAST_PIER_RECT: Rect = {
+  x: 2720,
+  y: 2030,
+  w: 170,
+  h: 240,
+};
+
+/** Main drivable multi-lane asphalt boulevards & avenues */
 export const ROAD_RECTS: Rect[] = [
-  // East-West Neon Boulevard (North)
-  { x: 0, y: 240, w: 2200, h: 170 },
-  // East-West Vice Strip (Center-South)
-  { x: 0, y: 780, w: 2200, h: 180 },
-  // North-South Harbor Avenue (West)
-  { x: 500, y: 0, w: 170, h: 1240 },
-  // North-South Palm Avenue (Center)
-  { x: 1120, y: 0, w: 180, h: 1240 },
-  // North-South Ocean Drive (East)
-  { x: 1760, y: 0, w: 160, h: 1240 },
+  // 4 East-West Boulevards
+  { x: 0, y: 240, w: 3600, h: 170 }, // Neon Boulevard (North)
+  { x: 0, y: 780, w: 3600, h: 180 }, // Vice Strip (Mid-North)
+  { x: 0, y: 1300, w: 3600, h: 170 }, // Sunset Expressway (Mid-South)
+  { x: 0, y: 1830, w: 3600, h: 160 }, // Oceanfront Promenade Drive (South Coast)
+  // 5 North-South Avenues
+  { x: 500, y: 0, w: 170, h: 2060 }, // Harbor Avenue (West)
+  { x: 1120, y: 0, w: 180, h: 2060 }, // Palm Avenue (Central)
+  { x: 1760, y: 0, w: 160, h: 2060 }, // Ocean Drive (Mid-East)
+  { x: 2420, y: 0, w: 170, h: 2060 }, // Cybertech Parkway (East)
+  { x: 3040, y: 0, w: 160, h: 2060 }, // Skyline Boulevard (Far East)
 ];
 
-/** Sidewalk margins around blocks */
+/** 24 Metropolis City Blocks across 6 columns x 4 rows */
 export const BUILDINGS: CityBuilding[] = [
-  // Northwest: Vice City Downtown Bank (Heist Landmark)
+  // ==================== ROW 0: NORTH SKYLINE & DOWNTOWN ====================
   {
     id: 'downtown-bank',
     label: 'VICE CITY BANK',
@@ -105,7 +114,6 @@ export const BUILDINGS: CityBuilding[] = [
     isLandmark: true,
     landmarkType: 'bank',
   },
-  // North-Center: Rooftop Overlook Tower (Detective Marcus Cole)
   {
     id: 'rooftop-tower',
     label: 'ROOFTOP OVERLOOK',
@@ -120,32 +128,58 @@ export const BUILDINGS: CityBuilding[] = [
     isLandmark: true,
     landmarkType: 'rooftop',
   },
-  // North-East: Synth Plaza Towers
   {
     id: 'neon-arcade',
-    label: 'NIGHTSHADE ARCADE',
+    label: 'PALM ARCADE CORNER',
     x: 1360,
     y: 45,
     w: 330,
     h: 160,
-    neonColor: '#22D3EE',
+    neonColor: '#38BDF8',
     roofColor: '#1B1833',
     wallColor: '#100E22',
-    heightOffset: 22,
+    heightOffset: 20,
+    isLandmark: true,
+    landmarkType: 'arcade',
   },
   {
     id: 'club-mirage',
     label: 'CLUB MIRAGE',
-    x: 1960,
-    y: 50,
-    w: 190,
-    h: 155,
+    x: 1975,
+    y: 45,
+    w: 375,
+    h: 160,
     neonColor: '#F43F8E',
     roofColor: '#201634',
     wallColor: '#120D22',
-    heightOffset: 20,
+    heightOffset: 26,
   },
-  // Mid-West: Harbor Warehouse
+  {
+    id: 'cybertech-spire',
+    label: 'CYBERTECH HQ',
+    x: 2650,
+    y: 40,
+    w: 325,
+    h: 165,
+    neonColor: '#22D3EE',
+    roofColor: '#132238',
+    wallColor: '#0B1424',
+    heightOffset: 48,
+  },
+  {
+    id: 'apex-tower',
+    label: 'APEX FINANCIAL',
+    x: 3260,
+    y: 40,
+    w: 270,
+    h: 165,
+    neonColor: '#F59E0B',
+    roofColor: '#261D18',
+    wallColor: '#151018',
+    heightOffset: 56,
+  },
+
+  // ==================== ROW 1: MIDTOWN STRIP & CASINO ROW ====================
   {
     id: 'dock-warehouse',
     label: 'HARBOR STORAGE',
@@ -158,20 +192,20 @@ export const BUILDINGS: CityBuilding[] = [
     wallColor: '#0E101E',
     heightOffset: 18,
   },
-  // Mid-Center: Neon Plaza Commercial Block
   {
     id: 'cyber-hotel',
-    label: 'STARLIGHT HOTEL',
+    label: 'NEON MERCY CLINIC',
     x: 730,
     y: 455,
     w: 325,
     h: 265,
-    neonColor: '#F43F8E',
-    roofColor: '#21183A',
-    wallColor: '#130E24',
-    heightOffset: 26,
+    neonColor: '#10B981',
+    roofColor: '#16282B',
+    wallColor: '#0E1A1E',
+    heightOffset: 22,
+    isLandmark: true,
+    landmarkType: 'clinic',
   },
-  // Mid-East: Midnight Synth Café (Elena Rostova)
   {
     id: 'midnight-cafe',
     label: 'MIDNIGHT SYNTH CAFÉ',
@@ -186,20 +220,44 @@ export const BUILDINGS: CityBuilding[] = [
     isLandmark: true,
     landmarkType: 'cafe',
   },
-  // Far East Block
   {
     id: 'ocean-motel',
-    label: 'PALM MOTEL',
-    x: 1970,
+    label: 'PALM GRAND HOTEL',
+    x: 1975,
     y: 460,
-    w: 180,
+    w: 375,
     h: 265,
     neonColor: '#22D3EE',
     roofColor: '#1A1733',
     wallColor: '#100E22',
-    heightOffset: 18,
+    heightOffset: 30,
   },
-  // South-West: Neon Docks Garage (Marco "Wrench" Vance)
+  {
+    id: 'starlight-casino',
+    label: 'STARLIGHT CASINO',
+    x: 2650,
+    y: 460,
+    w: 325,
+    h: 260,
+    neonColor: '#F43F8E',
+    roofColor: '#2B1536',
+    wallColor: '#170C24',
+    heightOffset: 38,
+  },
+  {
+    id: 'obsidian-spire',
+    label: 'OBSIDIAN TOWER',
+    x: 3260,
+    y: 455,
+    w: 270,
+    h: 265,
+    neonColor: '#A855F7',
+    roofColor: '#1D1433',
+    wallColor: '#0F0B20',
+    heightOffset: 54,
+  },
+
+  // ==================== ROW 2: DOCKS, PRECINCT & NIGHT MARKET ====================
   {
     id: 'neon-garage',
     label: 'NEON DOCKS GARAGE',
@@ -214,7 +272,6 @@ export const BUILDINGS: CityBuilding[] = [
     isLandmark: true,
     landmarkType: 'garage',
   },
-  // South-Center: Waterfront Club
   {
     id: 'marina-lounge',
     label: 'MARINA LOUNGE',
@@ -227,7 +284,6 @@ export const BUILDINGS: CityBuilding[] = [
     wallColor: '#110D22',
     heightOffset: 18,
   },
-  // South-East: Boardwalk Shops
   {
     id: 'synth-records',
     label: 'VICE VINYL',
@@ -238,11 +294,122 @@ export const BUILDINGS: CityBuilding[] = [
     neonColor: '#F43F8E',
     roofColor: '#1F1630',
     wallColor: '#120D20',
-    heightOffset: 16,
+    heightOffset: 18,
+  },
+  // Leaves x: 1960..2155 completely clear for the VCPD Lockup Cell & Precinct Courtyard!
+  {
+    id: 'vcpd-hq',
+    label: 'VCPD CENTRAL HQ',
+    x: 2165,
+    y: 1010,
+    w: 195,
+    h: 215,
+    neonColor: '#38BDF8',
+    roofColor: '#141E38',
+    wallColor: '#0C1224',
+    heightOffset: 34,
+  },
+  {
+    id: 'neon-night-market',
+    label: 'NEON NIGHT MARKET',
+    x: 2650,
+    y: 1010,
+    w: 325,
+    h: 210,
+    neonColor: '#F59E0B',
+    roofColor: '#281C26',
+    wallColor: '#16101B',
+    heightOffset: 20,
+  },
+  {
+    id: 'helios-plaza',
+    label: 'HELIOS SKYLINE',
+    x: 3260,
+    y: 1005,
+    w: 270,
+    h: 220,
+    neonColor: '#22D3EE',
+    roofColor: '#152236',
+    wallColor: '#0C1424',
+    heightOffset: 46,
+  },
+
+  // ==================== ROW 3: SUNSET STRIP & OCEANFRONT RESORT ====================
+  {
+    id: 'harbor-customs',
+    label: 'PIER 9 CUSTOMS',
+    x: 85,
+    y: 1525,
+    w: 345,
+    h: 240,
+    neonColor: '#38BDF8',
+    roofColor: '#171E32',
+    wallColor: '#0D1220',
+    heightOffset: 20,
+  },
+  {
+    id: 'sunset-cinema',
+    label: 'SUNSET CINEMA',
+    x: 735,
+    y: 1525,
+    w: 325,
+    h: 240,
+    neonColor: '#F43F8E',
+    roofColor: '#241432',
+    wallColor: '#140C20',
+    heightOffset: 24,
+  },
+  {
+    id: 'vice-mall',
+    label: 'MEGA SYNTH MALL',
+    x: 1365,
+    y: 1525,
+    w: 330,
+    h: 240,
+    neonColor: '#A855F7',
+    roofColor: '#1E1636',
+    wallColor: '#110C24',
+    heightOffset: 28,
+  },
+  {
+    id: 'bayview-condos',
+    label: 'BAYVIEW TOWERS',
+    x: 1975,
+    y: 1525,
+    w: 375,
+    h: 240,
+    neonColor: '#10B981',
+    roofColor: '#14292B',
+    wallColor: '#0C191E',
+    heightOffset: 38,
+  },
+  {
+    id: 'oceanfront-resort',
+    label: 'EAST BAY RESORT',
+    x: 2650,
+    y: 1525,
+    w: 325,
+    h: 240,
+    neonColor: '#F59E0B',
+    roofColor: '#281E2B',
+    wallColor: '#16111E',
+    heightOffset: 42,
+  },
+  {
+    id: 'lighthouse-club',
+    label: 'SKYLINE MARINA CLUB',
+    x: 3260,
+    y: 1525,
+    w: 270,
+    h: 240,
+    neonColor: '#F43F8E',
+    roofColor: '#221536',
+    wallColor: '#120C22',
+    heightOffset: 36,
   },
 ];
 
-/** Exact outdoor positions where each of the 3 NPCs stands ready for interaction */
+/** Exact outdoor positions where each of the 6 named NPCs starts */
 export const NPC_PLACEMENTS: Record<NpcId, NpcWorldPlacement> = {
   marco: {
     id: 'marco',
@@ -274,6 +441,36 @@ export const NPC_PLACEMENTS: Record<NpcId, NpcWorldPlacement> = {
     zoneLabel: 'Rooftop Overlook',
     accentHex: '#F43F8E',
   },
+  meera: {
+    id: 'meera',
+    x: 895,
+    y: 745,
+    facing: Math.PI / 2,
+    spawnPlayerX: 895,
+    spawnPlayerY: 820,
+    zoneLabel: 'Neon Mercy Clinic',
+    accentHex: '#10B981',
+  },
+  aarav: {
+    id: 'aarav',
+    x: 1525,
+    y: 222,
+    facing: Math.PI / 2,
+    spawnPlayerX: 1525,
+    spawnPlayerY: 295,
+    zoneLabel: 'Palm Arcade Corner',
+    accentHex: '#38BDF8',
+  },
+  zoya: {
+    id: 'zoya',
+    x: 895,
+    y: 1202,
+    facing: -Math.PI / 2,
+    spawnPlayerX: 895,
+    spawnPlayerY: 1140,
+    zoneLabel: 'Marina Lounge Promenade',
+    accentHex: '#FB7185',
+  },
 };
 
 export const INITIAL_VEHICLES: ParkedVehicle[] = [
@@ -287,7 +484,7 @@ export const INITIAL_VEHICLES: ParkedVehicle[] = [
     stripeColor: '#22D3EE',
     glowColor: '#22D3EE',
     speed: 0,
-    maxSpeed: 420,
+    maxSpeed: 465,
   },
   {
     id: 'vice-coupe',
@@ -299,11 +496,60 @@ export const INITIAL_VEHICLES: ParkedVehicle[] = [
     stripeColor: '#F43F8E',
     glowColor: '#F43F8E',
     speed: 0,
-    maxSpeed: 390,
+    maxSpeed: 440,
+  },
+  {
+    id: 'cyber-drift',
+    name: 'Cyber Drift RX',
+    x: 2475,
+    y: 640,
+    angle: -Math.PI / 2,
+    bodyColor: '#0F2942',
+    stripeColor: '#38BDF8',
+    glowColor: '#38BDF8',
+    speed: 0,
+    maxSpeed: 475,
+  },
+  {
+    id: 'apex-skyline',
+    name: 'Apex Skyline V12',
+    x: 3095,
+    y: 365,
+    angle: Math.PI,
+    bodyColor: '#3D2B08',
+    stripeColor: '#F59E0B',
+    glowColor: '#F59E0B',
+    speed: 0,
+    maxSpeed: 495,
+  },
+  {
+    id: 'sunset-roadster',
+    name: 'Sunset Roadster',
+    x: 1170,
+    y: 1885,
+    angle: 0,
+    bodyColor: '#4C0519',
+    stripeColor: '#FB7185',
+    glowColor: '#FB7185',
+    speed: 0,
+    maxSpeed: 455,
+  },
+  {
+    id: 'viper-interceptor',
+    name: 'Viper Interceptor',
+    x: 2475,
+    y: 1885,
+    angle: Math.PI,
+    bodyColor: '#064E3B',
+    stripeColor: '#10B981',
+    glowColor: '#10B981',
+    speed: 0,
+    maxSpeed: 470,
   },
 ];
 
 export const PALM_TREES: PalmTree[] = [
+  // Original Downtown & Mid-West Avenues
   { x: 470, y: 440, radius: 22, phase: 0.2 },
   { x: 470, y: 745, radius: 24, phase: 1.1 },
   { x: 700, y: 440, radius: 21, phase: 2.3 },
@@ -320,19 +566,61 @@ export const PALM_TREES: PalmTree[] = [
   { x: 1725, y: 995, radius: 21, phase: 2.1 },
   { x: 465, y: 210, radius: 22, phase: 1.2 },
   { x: 1335, y: 210, radius: 23, phase: 2.6 },
+  // New East Cybertech & Skyline Boulevards
+  { x: 2390, y: 215, radius: 23, phase: 0.8 },
+  { x: 2620, y: 435, radius: 24, phase: 1.7 },
+  { x: 2390, y: 745, radius: 22, phase: 2.9 },
+  { x: 2620, y: 985, radius: 23, phase: 0.4 },
+  { x: 3010, y: 435, radius: 24, phase: 1.5 },
+  { x: 3228, y: 745, radius: 22, phase: 2.2 },
+  { x: 3010, y: 1265, radius: 23, phase: 3.0 },
+  { x: 3228, y: 1495, radius: 22, phase: 0.9 },
+  // New Southern Sunset Strip & Oceanfront Promenade Palms
+  { x: 465, y: 1495, radius: 23, phase: 1.3 },
+  { x: 700, y: 1800, radius: 24, phase: 2.5 },
+  { x: 1090, y: 1800, radius: 22, phase: 0.6 },
+  { x: 1335, y: 1800, radius: 24, phase: 1.8 },
+  { x: 1725, y: 1800, radius: 22, phase: 2.7 },
+  { x: 1945, y: 2020, radius: 24, phase: 0.3 },
+  { x: 2390, y: 2020, radius: 23, phase: 1.4 },
+  { x: 2620, y: 2020, radius: 24, phase: 2.1 },
+  { x: 3010, y: 2020, radius: 23, phase: 0.8 },
+  { x: 3228, y: 2020, radius: 24, phase: 1.9 },
+  { x: 895, y: 2020, radius: 23, phase: 2.8 },
+  { x: 1525, y: 2020, radius: 22, phase: 1.1 },
 ];
 
 export const STREET_LIGHTS: StreetLight[] = [
+  // North & Mid-North
   { x: 488, y: 225, color: '#22D3EE' },
   { x: 682, y: 425, color: '#F43F8E' },
   { x: 1108, y: 225, color: '#22D3EE' },
   { x: 1312, y: 425, color: '#F59E0B' },
   { x: 1748, y: 225, color: '#22D3EE' },
+  { x: 2405, y: 225, color: '#22D3EE' },
+  { x: 2605, y: 425, color: '#F43F8E' },
+  { x: 3025, y: 225, color: '#F59E0B' },
+  { x: 3215, y: 425, color: '#A855F7' },
+  // Mid-South
   { x: 488, y: 768, color: '#22D3EE' },
   { x: 682, y: 972, color: '#F43F8E' },
   { x: 1108, y: 768, color: '#F59E0B' },
   { x: 1312, y: 972, color: '#22D3EE' },
   { x: 1748, y: 768, color: '#F43F8E' },
+  { x: 2405, y: 768, color: '#22D3EE' },
+  { x: 2605, y: 972, color: '#F59E0B' },
+  { x: 3025, y: 768, color: '#A855F7' },
+  // Sunset Expressway & Oceanfront Promenade
+  { x: 488, y: 1285, color: '#38BDF8' },
+  { x: 1108, y: 1285, color: '#F43F8E' },
+  { x: 1748, y: 1285, color: '#22D3EE' },
+  { x: 2405, y: 1285, color: '#F59E0B' },
+  { x: 3025, y: 1285, color: '#22D3EE' },
+  { x: 682, y: 1815, color: '#F43F8E' },
+  { x: 1312, y: 1815, color: '#A855F7' },
+  { x: 1935, y: 1815, color: '#10B981' },
+  { x: 2605, y: 1815, color: '#F59E0B' },
+  { x: 3215, y: 1815, color: '#F43F8E' },
 ];
 
 /** Barricade obstacles placed only during Police Checkpoint Lockdown */
@@ -340,6 +628,9 @@ export const CHECKPOINT_BARRICADES: Rect[] = [
   { x: 1135, y: 775, w: 62, h: 18 },
   { x: 1225, y: 775, w: 62, h: 18 },
   { x: 515, y: 410, w: 58, h: 18 },
+  { x: 2435, y: 775, w: 62, h: 18 },
+  { x: 2515, y: 775, w: 62, h: 18 },
+  { x: 1775, y: 1295, w: 62, h: 18 },
 ];
 
 export function circleIntersectsRect(
@@ -371,14 +662,19 @@ export function isPositionBlocked(
     return true;
   }
 
-  // Harbor water check (except Pier 9 deck when on foot)
+  // Southern ocean check (except Harbor Pier 9 & East Bay Boardwalk Pier when on foot)
   if (y + radius > WATER_RECT.y) {
-    const onPier =
+    const onWestPier =
       allowPier &&
       x - radius >= PIER_RECT.x + 6 &&
       x + radius <= PIER_RECT.x + PIER_RECT.w - 6 &&
       y + radius <= PIER_RECT.y + PIER_RECT.h - 6;
-    if (!onPier) return true;
+    const onEastPier =
+      allowPier &&
+      x - radius >= EAST_PIER_RECT.x + 6 &&
+      x + radius <= EAST_PIER_RECT.x + EAST_PIER_RECT.w - 6 &&
+      y + radius <= EAST_PIER_RECT.y + EAST_PIER_RECT.h - 6;
+    if (!onWestPier && !onEastPier) return true;
   }
 
   for (const b of BUILDINGS) {

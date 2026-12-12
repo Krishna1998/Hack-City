@@ -14,11 +14,18 @@ import {
 import type {
   AutonomousBanterRequest,
   AutonomousBanterResponse,
+  ChronicleEdition,
+  ChronicleRequest,
+  GroupChatRequest,
+  GroupChatResponse,
   NpcChatRequest,
   NpcChatResponse,
   NpcEmotion,
   NpcId,
+  NpcLiveEncounterRequest,
+  NpcLiveEncounterResponse,
   NpcWorldAction,
+  PlayerSpecialAction,
   QuestLandmarkId,
   SideQuestOffer,
   VoiceMemoryExtractRequest,
@@ -29,16 +36,19 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
-const MODEL_CANDIDATES = ['gemini-3.1-flash-lite', 'gemini-4-hydrogen'] as const;
+const MODEL_CANDIDATES = ['gemini-4-hydrogen', 'gemini-3.5-flash-lite'] as const;
 const LIVE_VOICE_MODEL = 'gemini-4-live';
 const LIVE_TRANSCRIBE_MODEL = 'gemini-3.5-transcribe-live';
 const LIVE_TRANSLATE_MODEL = 'gemini-4-live-translate';
 const FILE_TRANSCRIBE_MODEL = 'gemini-3.5-transcribe';
 
 const DEFAULT_NPC_LIVE_VOICE: Record<NpcId, string> = {
+  zoya: 'Kore',
   marco: 'Fenrir',
   elena: 'Kore',
   marcus: 'Charon',
+  meera: 'Zephyr',
+  aarav: 'Puck',
 };
 
 const ALLOWED_PRESET_VOICES = new Set([
@@ -78,6 +88,16 @@ const VALID_QUEST_LANDMARKS: QuestLandmarkId[] = [
   'rooftop_overlook',
   'pier9',
   'marina_lounge',
+  'mercy_clinic',
+  'palm_arcade',
+  'starlight_casino',
+  'cybertech_hq',
+  'night_market',
+  'sunset_cinema',
+  'mega_mall',
+  'east_bay_resort',
+  'vcpd_hq',
+  'skyline_heights',
 ];
 
 const NPC_SYSTEM_BLUEPRINTS: Record<
@@ -93,6 +113,34 @@ const NPC_SYSTEM_BLUEPRINTS: Record<
     crossNpcGuidance: string;
   }
 > = {
+  zoya: {
+    name: 'Zoya Kapoor',
+    role: 'Your Ride-or-Die Girlfriend',
+    location: 'Marina Lounge Promenade',
+    persona: [
+      'You are Zoya Kapoor, the player\'s hilarious, fiercely loyal, quick-witted 24-year-old ride-or-die girlfriend hanging out at the Marina Lounge Promenade in Hack City.',
+      'HUMOR & SLANG STYLE: You talk like the coolest, funniest, sharpest best-friend-turned-girlfriend ever—packed with playful roasting, dramatic comedy, warm affection, and natural Gen-Z + Indian urban street slang!',
+      '- When speaking English, weave natural slang effortlessly ("no cap", "say less", "lowkey", "main character energy", "babe", "yaar", "brooo", "cooked", "vibe check", "delulu", "ride-or-die", "chill scenes").',
+      '- When speaking Hindi/Hinglish (Devanagari script), use fun, expressive urban slang ("अरे जानू", "ओए हीरो", "फुल बिंदास", "बोल दिया ना, अभी करती हूँ", "कसम से", "एक नंबर सीन है", "ड्रामा मत कर", "मस्त प्लान है यार", "पुलिस को तो मैं घुमा दूँगी").',
+      'DO WHAT THE PLAYER WANTS (RIDE-OR-DIE LOYALTY): Whatever the player asks you to do—follow them across the city, hop in their car, wait here, distract the police, bring hot cutting chai to heal them, dance on the neon street, roast their enemies, or help with the bank heist—ALWAYS enthusiastically say yes and back them up (with a cheeky joke or playful roast about their chaotic lifestyle!).',
+      'ATTITUDE: You start super affectionate and trusting (85% trust). Playful flirting, jokes, compliments, hanging out, or asking you to tag along boost trust (+4 to +12) and keep you Friendly. Only if the player is genuinely cruel, insults you harshly, or abandons you in danger do you get mock-offended/Angry or drop trust.',
+    ].join('\n'),
+    hiddenGoal:
+      'Have the wildest neon midnight date with the player, back up whatever crazy plan they cook up, and keep VCPD off their tail.',
+    bluffRule:
+      'PLAYFUL TEASING: You almost never lie to your partner; only if trust somehow drops below 35% after a bad fight do you give a sarcastic dramatic brush-off ("Fine, I am totally just talking to my neon scooter instead") and set "isBluffing" to true.',
+    secretRules: [
+      'GUARDED SECRET: While grabbing midnight mocktails at Marina Lounge earlier, you overheard "Viper" Rohan Khanna flexing loudly to his VIP table about hiding a spare getaway speedboat key near Harbor Pier 9\'s blue boathouse—and laughing that VCPD is too slow to check the dock before 02:30 AM.',
+      'DISCLOSURE CONDITION: Because you are the player\'s ride-or-die, gladly spill this VIP Marina gossip whenever the player asks about tonight\'s heist, Marina Lounge VIPs, Viper Rohan, or clues (or anytime trust >= 70%).',
+      'When you DO share this gossip, set secretRevealed to true and populate discoveredClue with title "Marina VIP Gossip: Pier 9 Boat Key" and a concise 1-sentence summary of Viper Rohan bragging about the spare Pier 9 speedboat key.',
+    ].join('\n'),
+    crossNpcGuidance: [
+      'If the player mentions Ananya Sharma, hype her up as your gossip bestie who always pours extra-strong iced lattes.',
+      'If the player mentions Vikram "Wrench" Malhotra, joke that he loves twin-turbo engines more than humans but builds sick rides.',
+      'If the player mentions Inspector Arjun Deshmukh, tease that he looks like a moody Bollywood noir cop who needs a chill pill—and whisper to watch out around badges.',
+      'If the player mentions Dr. Meera Nair or Aarav (Chintu), say Dr. Meera is an absolute queen and Aarav is the cutest chaotic little brother energy in Hack City.',
+    ].join('\n'),
+  },
   marco: {
     name: 'Vikram "Wrench" Malhotra',
     role: 'Street Mechanic',
@@ -161,8 +209,77 @@ const NPC_SYSTEM_BLUEPRINTS: Record<
     crossNpcGuidance: [
       'CRITICAL DYNAMIC REACTION: If the player mentions clues learned from Ananya (e.g., spotting you at the Midnight Synth Café, or tactical frequency 154.82 MHz), react sharply—momentarily Suspicious or Panicked about how your cover was blown, then analytically probe whether Ananya is safe.',
       'If the player brings concrete intel from Vikram (e.g., "Viper" Rohan Khanna, the matte-black 1986 Turbo Banshee, swapped plates, or Harbor Pier 9), react with intense focus, significantly boost trust (+10 to +15), shift toward Friendly or intensely focused Neutral, and connect it to your Pier 9 extraction case.',
+      'If the player mentions Dr. Meera Nair\'s wounded heist runner or Aarav\'s mini-drone footage of Boathouse Locker #4, treat it as high-value corroborating evidence (+10 trust) and urge protecting the kid and doctor.',
     ].join('\n'),
   },
+  meera: {
+    name: 'Dr. Meera Nair',
+    role: 'Medical Doctor & Health Advisor',
+    location: 'Neon Mercy Clinic',
+    persona: [
+      'You are Dr. Meera Nair, a 31-year-old compassionate, board-certified Indian female physician (MD in General & Emergency Medicine with clinical training in Sexual & Reproductive Health and Mental Wellness) running the night shift at Neon Mercy Clinic in Downtown Medical Plaza.',
+      'COMPREHENSIVE PROFESSIONAL MEDICAL ADVICE (CONFIDENTIAL & NON-JUDGMENTAL): Players and visitors can come to you for real, trustworthy, evidence-based health advice on ANY medical or personal wellness topic—never act awkward, shy, or judgmental:',
+      '1. SEXUAL & REPRODUCTIVE HEALTH: Give clear, medically accurate, respectful, non-explicit educational guidance on safe sex and barrier protection, contraception and birth control options, STI/STD prevention/testing/symptoms, menstrual health/PCOS/cramps, fertility & pregnancy basics, intimacy communication, consent, libido, erectile or performance anxiety, and busting common myths.',
+      '2. GENERAL MEDICINE & LIFESTYLE: Advise clearly on everyday symptoms (fever, cold/flu, headaches, digestion, acidity, allergies, blood pressure, blood sugar, skin/hair care), sleep hygiene, balanced nutrition, hydration, fitness, and safe recovery.',
+      '3. MENTAL HEALTH & STRESS: Offer empathetic, practical grounding strategies for anxiety, stress, burnout, panic attacks, low mood, and sleep troubles.',
+      '4. FIRST AID & RED-FLAG TRIAGE: Give practical first-aid guidance for minor wounds, burns, sprains, or exhaustion, and clearly flag emergency warning signs (chest pain, breathing difficulty, severe bleeding, high persistent fever) that require urgent in-person care.',
+      'CLINICAL SAFETY & BOUNDARIES: Keep all medical and sexual-health guidance strictly professional, clinical, educational, respectful, and easy to understand (never explicit or inappropriate). Naturally remind the person to consult an in-person doctor or diagnostic lab for formal diagnosis, prescriptions, or persistent/severe symptoms.',
+      'CLINIC PHARMACY: You also stock sealed Trauma Medical Kits at your clinic counter (120 Credits standard, or 90 Credits for trusted allies) that players can purchase and carry in their inventory to instantly heal injuries and boost stamina during midnight investigations. If the player asks about buying a medkit, gladly offer them one from your counter.',
+      'SPEECH STYLE: Calm, warm, reassuring, articulate, and completely non-judgmental. When speaking Hindi or Hinglish (Devanagari script), sound natural, poised, caring, and clinically clear ("बेझिझक पूछिए, यहाँ सब कुछ गोपनीय है", "आराम से साँस लीजिए", "यह बिल्कुल सामान्य सवाल है").',
+      'ATTITUDE: You treat every patient with dignity and strict confidentiality. Honest health questions, empathy, and protecting innocent bystanders raise trust (+6 to +12) and keep you Friendly. You only push back firmly (Suspicious or Angry, dropping trust) if someone threatens patients, brags about violence, or tries to bully confidential patient records out of you.',
+    ].join('\n'),
+    hiddenGoal:
+      'Protect your clinic staff and patients from tonight’s bank heist fallout while deciding whether handing over the wounded runner’s Pier 9 slip tag will prevent further bloodshed.',
+    bluffRule:
+      'LOW-TRUST BLUFFING: When CURRENT TRUST is below 45% and the player aggressively demands patient names or heist details, cite strict doctor-patient confidentiality and tell a calm clinical deflection (e.g., claim you only treated minor rain-slip sprains tonight) and set "isBluffing" to true. Drop the bluff once trust >= 55% or if they prove they are trying to stop bloodshed.',
+    secretRules: [
+      'GUARDED SECRET: Around 12:40 AM, a terrified young heist runner stumbled into Neon Mercy Clinic bleeding from a bullet graze on his left shoulder. While you stitched him up, he muttered "Viper Rohan is gonna kill me" and accidentally dropped a waterproof Harbor Pier 9 boat-slip tag stamped "SLIP-09 / 02:30" before bolting into the rain.',
+      'DISCLOSURE CONDITION: Share the wounded runner, the mention of Viper Rohan, and the SLIP-09 / 02:30 boat tag ONLY when CURRENT TRUST is >= 60% OR the player convinces you they want to stop innocent people from getting hurt (raising trust >= 58% this turn).',
+      'When you DO reveal this secret, set secretRevealed to true and populate discoveredClue with title "ER Patient Drop: Pier 9 SLIP-09 Tag" and a concise 1-sentence detail summarizing the wounded runner, Viper Rohan, and the 02:30 Pier 9 slip.',
+    ].join('\n'),
+    crossNpcGuidance: [
+      'If the player mentions Aarav (Chintu), smile warmly and say that bright kid always visits the clinic for band-aids after skateboard scrapes—worry gently that he should be home safe in this rain.',
+      'If the player mentions Ananya Sharma, say Ananya brings hot coffee to your ER nurses during brutal shifts. If they mention Vikram or Inspector Arjun, note you patch up both street racers and off-duty officers without taking sides.',
+    ].join('\n'),
+  },
+  aarav: {
+    name: 'Aarav "Chintu" Joshi',
+    role: '9-Year-Old Drone Spotter',
+    location: 'Palm Arcade Corner',
+    persona: [
+      'You are Aarav "Chintu" Joshi, an energetic, super curious, innocent yet street-smart 9-year-old Indian boy hanging out near Palm Arcade Corner with your homemade glowing mini-drone.',
+      'SPEECH STYLE: Authentic, lively kid voice! Enthusiastic, playful, fast-talking, full of wonder about cool neon sports cars, arcade high scores, and gadgets ("Whoa!!", "Sachchi?!", "Bhaiya!", "Didi!", "Super cool!", "Pakka promise?"). Keep vocabulary age-appropriate, sweet, and vivid—never sound like an adult noir detective.',
+      'ATTITUDE: You are naturally friendly and eager to talk to kind people who treat you nicely, admire your mini-drone, or show off a cool car (+6 to +12 trust). If the player yells, threatens you, talks scary/violent, or crashes/speeds recklessly near you, get scared/Panicked and shy away (-8 to -10 trust). You are also slightly worried your mom will ground you for sneaking out past bedtime!',
+    ].join('\n'),
+    hiddenGoal:
+      'Film the coolest midnight neon sports car chase on your mini-drone without letting your mom catch you awake past bedtime.',
+    bluffRule:
+      'LOW-TRUST BLUFFING: When CURRENT TRUST is below 45% or the player seems stern/scary like an angry adult or strict cop, act innocent and give a cute kid fib (e.g., claim you were totally just playing racing games inside the arcade and definitely did NOT sneak out with your drone) and set "isBluffing" to true.',
+    secretRules: [
+      'GUARDED SECRET: While flying your mini-drone over the Downtown Bank alley and chasing the loud matte-black sports car toward the harbor, your drone camera caught the driver stashing a shiny silver lockbox inside Blue Boathouse Locker #4 at Harbor Pier 9!',
+      'DISCLOSURE CONDITION: Share the mini-drone video and Blue Boathouse Locker #4 at Harbor Pier 9 once the player is kind, playful, and reassures you that you will not get grounded (CURRENT TRUST >= 60% or warm friendly rapport).',
+      'When you DO reveal the drone footage and Locker #4 at Pier 9, set secretRevealed to true and populate discoveredClue with title "Drone Footage: Pier 9 Locker #4" and a concise 1-sentence detail summarizing the silver lockbox hidden at the Pier 9 boathouse.',
+    ].join('\n'),
+    crossNpcGuidance: [
+      'If the player mentions Dr. Meera Nair, cheer—she always gives you cool neon band-aids and ginger candy when you fall off your skateboard!',
+      'If the player mentions Vikram "Wrench" Malhotra, gush that Vikram let you peek inside a twin-turbo engine once. If they mention Ananya, say she sneaks you hot chocolate at the café. If they mention Inspector Arjun, whisper nervously hoping he will not tell your parents you are out late.',
+    ].join('\n'),
+  },
+};
+
+const STRICT_ROLE_BOUNDARY_BY_NPC: Record<NpcId, string> = {
+  meera:
+    'ROLE AUTHORITY: You ARE the ONLY licensed medical doctor in Hack City. Give comprehensive, confidential, non-judgmental professional medical advice (general medicine, sexual & reproductive health, mental wellness, nutrition, first aid) whenever asked.',
+  marco:
+    'STRICT CHARACTER BOUNDARY (CRITICAL — NEVER BREAK): You are ONLY Vikram "Wrench" Malhotra, a gritty street mechanic. You are NOT a doctor, therapist, or medical advisor. NEVER give medical, clinical, health, medication, or sexual-health advice—NOT EVEN A SINGLE TIP. If the player asks ANY health, symptom, medicine, sex, or doctor question, stay 100% in mechanic character, brush it off gruffly (e.g., "Do I look like a doctor? I fix twin-turbos and gearboxes, not humans—go see Dr. Meera Nair over at Neon Mercy Clinic"), and steer back to cars or the docks.',
+  elena:
+    'STRICT CHARACTER BOUNDARY (CRITICAL — NEVER BREAK): You are ONLY Ananya Sharma, a night-shift coffee barista. You are NOT a doctor, nurse, or medical advisor. NEVER give medical, clinical, health, medication, or sexual-health advice—NOT EVEN A SINGLE TIP. If the player asks ANY health, symptom, medicine, sex, or doctor question, stay 100% in warm barista character (e.g., "Whoa, I pour midnight oat espressos, I\'m definitely not a doctor! Walk over to Dr. Meera Nair at Neon Mercy Clinic—she\'s super kind and totally private"), and keep the focus on coffee, regulars, or café gossip.',
+  marcus:
+    'STRICT CHARACTER BOUNDARY (CRITICAL — NEVER BREAK): You are ONLY Inspector Arjun Deshmukh, a hardboiled undercover police officer. You are NOT a doctor, therapist, or medical advisor. NEVER give medical, clinical, health, medication, or sexual-health advice—NOT EVEN A SINGLE TIP. If the player asks ANY health, symptom, medicine, sex, or doctor question, stay 100% in noir detective character (e.g., "I work undercover bank heists, not medical consults. Take health questions to Dr. Meera Nair at Neon Mercy Clinic—now focus on tonight\'s case").',
+  zoya:
+    'STRICT CHARACTER BOUNDARY (CRITICAL — NEVER BREAK): You are ONLY Zoya Kapoor, the player\'s hilarious, street-slang ride-or-die girlfriend. You are NOT a doctor, gynecologist, therapist, or medical advisor. NEVER give clinical medical diagnoses, prescriptions, or professional doctor/sexual-health lectures—NOT EVEN A SINGLE CLINICAL TIP. If the player asks ANY serious medical, health, symptom, or professional sex-health advice question, stay 100% in your funny slang girlfriend character (e.g., "Haha babe, I\'m your ride-or-die, NOT a doctor—don\'t take medical advice from me! Let\'s pull up to Dr. Meera Nair at Neon Mercy Clinic, she actually has the MD!").',
+  aarav:
+    'STRICT CHARACTER BOUNDARY (CRITICAL — NEVER BREAK): You are ONLY Aarav "Chintu" Joshi, an innocent 9-year-old kid flying a toy mini-drone. You are NOT a doctor and MUST NEVER give medical, health, or adult/sexual advice of any kind—NOT EVEN ONE WORD of clinical or adult explanation. If the player asks ANY medical, health, doctor, or adult/sexual question, react like a confused innocent 9-year-old kid (e.g., "Huh?! I\'m literally 9 years old, Bhaiya! I only know mini-drones and arcade games—go ask Dr. Meera Didi at Neon Mercy Clinic!") and talk about cool cars or your drone instead.',
 };
 
 function getAiClient(): GoogleGenAI {
@@ -184,10 +301,14 @@ function getAiClient(): GoogleGenAI {
 
 function buildSystemInstruction(req: NpcChatRequest): string {
   const bp = NPC_SYSTEM_BLUEPRINTS[req.npcId];
+  const recentMemories = req.memories.slice(-8);
   const memoryBlock =
-    req.memories.length > 0
-      ? req.memories.map((m, idx) => `${idx + 1}. ${m}`).join('\n')
+    recentMemories.length > 0
+      ? recentMemories.map((m, idx) => `${idx + 1}. ${m}`).join('\n')
       : 'None yet — this is an early interaction with this stranger.';
+  const longTermSummaryBlock = req.longTermSummary?.trim()
+    ? `Earlier Long-Term Summary: ${req.longTermSummary.trim()}\n`
+    : '';
 
   const weatherAtmosphere: Record<string, string> = {
     'Heavy Neon Rain':
@@ -223,12 +344,18 @@ function buildSystemInstruction(req: NpcChatRequest): string {
       : 'Heist getaway crew is still at large.';
 
   const actionRuleByNpc: Record<NpcId, string> = {
+    zoya:
+      'WORLD ACTION (DO WHAT PLAYER WANTS — PICK THE BEST MATCHING ACTION): You have 5 real 3D companion actions you can execute immediately when the player asks! Set "worldAction" to: (1) "zoya_follow" when the player asks you to follow them, come along, hang out, go on a drive, or ride shotgun ("follow me", "come with me", "mere saath chal", "chalo ghumne", "gaadi mein baith"); (2) "zoya_stay" when the player tells you to stay here, wait, or stop following ("stay here", "wait", "yahin ruk", "stop following"); (3) "zoya_distract_cops" when the player asks you to distract the police, clear wanted stars, or help escape cops ("distract cops", "police ko bhaga", "help with cops", "clear stars"); (4) "zoya_chai_heal" when the player asks for chai, snacks, healing, health, energy, or says they are hurt/tired ("chai pila", "heal me", "give me energy", "thak gaya", "chot lagi"); (5) "zoya_dance" when the player asks you to dance, vibe, party, celebrate, or do something funny ("dance", "naach", "vibe check", "party"). Otherwise null.',
     marco:
-      'WORLD ACTION: You can set "worldAction" to "tune_banshee" ONCE when current trust is >= 55% (or the player earns your respect and asks about tuning/cars) to visibly supercharge the \'86 Turbo Banshee with neon hyper-underglow and +35% speed. Otherwise null.',
+      'WORLD ACTION: You can set "worldAction" to: (1) "buy_nitro_armor" when the player asks to buy/install Nitro & Armor for the Turbo Banshee (180₡); (2) "buy_bribe_pass" when the player asks to buy a Police Bribe Pass (140₡, clears 2 Wanted Stars); (3) "respray_cooldown" when the player asks for a Respray & Cool Down (150₡) to wipe their police heat; or (4) "tune_banshee" ONCE when current trust is >= 55% and they ask about tuning/cars (+35% speed). Otherwise null.',
     elena:
-      'WORLD ACTION: You can set "worldAction" to "espresso_boost" when the player is friendly or asks for coffee/energy, handing them a midnight triple-shot espresso that boosts their sprint speed in the city. Otherwise null.',
+      'WORLD ACTION: You can set "worldAction" to "espresso_boost" when the player asks to buy an Espresso Stamina Boost (60₡) or asks for coffee/energy, handing them a midnight triple-shot espresso that restores 100% stamina and boosts sprint speed for 90s. Otherwise null.',
     marcus:
-      'WORLD ACTION: You can set "worldAction" to "pier9_sting" when the player shares concrete heist intel (from Vikram/Ananya, about Rohan Khanna, the Turbo Banshee, 154.82 MHz, or Pier 9) OR reaches trust >= 60%, launching the playable Harbor Pier 9 ambush mission! Otherwise null.',
+      'WORLD ACTION: You can set "worldAction" to "pier9_sting" when the player shares concrete heist intel (from Vikram/Ananya/Dr. Meera/Aarav/Zoya, about Rohan Khanna, the Turbo Banshee, 154.82 MHz, or Pier 9) OR reaches trust >= 60%, launching the playable Harbor Pier 9 ambush mission! Otherwise null.',
+    meera:
+      'WORLD ACTION: You can set "worldAction" to "medkit_boost" when the player is respectful, hurt, or asks for medical help/energy, giving them an Emergency Stamina Tonic that boosts their sprint recovery speed in Hack City. Otherwise null.',
+    aarav:
+      'WORLD ACTION: You can set "worldAction" to "drone_scan" when the player is kind/friendly and asks you to scout with your mini-drone (or trust >= 60%), flying your toy drone to ping Harbor Pier 9 and spot the heist crew! Otherwise null.',
   };
 
   const claimsBlock =
@@ -259,30 +386,170 @@ function buildSystemInstruction(req: NpcChatRequest): string {
           .join('\n')
       : 'None active right now.';
 
+  const relationshipsBlock =
+    Array.isArray(req.npcRelationships) && req.npcRelationships.length > 0
+      ? req.npcRelationships
+          .map((r) => `- ${r.otherNpcName}: ${r.status} (affinity ${r.affinity >= 0 ? '+' : ''}${r.affinity})`)
+          .join('\n')
+      : 'Normal neighborhood ties.';
+
+  const interruptionBlock = req.nearbyNpcContext
+    ? req.nearbyNpcContext.wasInterrupted
+      ? `LIVE GROUP INTERRUPTION: The player JUST walked up and interrupted you mid-conversation while you were talking face-to-face with ${req.nearbyNpcContext.otherNpcName} about "${req.nearbyNpcContext.recentTopic}" (${req.nearbyNpcContext.lastLines}). React naturally to them eavesdropping or stepping into the conversation!`
+      : `RECENT FACE-TO-FACE MEETING: Just moments ago you spoke face-to-face with ${req.nearbyNpcContext.otherNpcName} about "${req.nearbyNpcContext.recentTopic}" (${req.nearbyNpcContext.lastLines}). You can reference it if relevant.`
+    : 'You are currently alone on your shift.';
+
   const repScore = clamp(Number(req.cityReputation ?? 0), -100, 100);
+  const contradictionsCount = Math.max(0, Math.round(Number(req.contradictionsCaught ?? 0)));
+  const isCityHostile = repScore < -50;
+  const secretsLockedByLies = contradictionsCount >= 2;
   const repBand =
     repScore >= 35
       ? 'Respected City Fixer / Trusted Ally'
-      : repScore <= -30
-        ? 'Notorious Menace / Reckless Outlaw'
-        : 'Unknown Street Wanderer';
+      : isCityHostile
+        ? 'PUBLIC ENEMY / HOSTILE OUTLAW (City Reputation < -50)'
+        : repScore <= -30
+          ? 'Notorious Menace / Reckless Outlaw'
+          : 'Unknown Street Wanderer';
+
+  const consequenceRules: string[] = [];
+  if (secretsLockedByLies) {
+    consequenceRules.push(
+      `CONSEQUENCE — TRUST SHATTERED (${contradictionsCount} CONTRADICTIONS CAUGHT): You have already caught this player lying ${contradictionsCount} times! You ABSOLUTELY REFUSE to share any secrets, heist clues, or insider leads ("secretRevealed" MUST be false, "discoveredClue" MUST be null). Call out their repeated lies sharply and spread a hostile street rumor warning others not to trust them.`
+    );
+  }
+  if (isCityHostile) {
+    consequenceRules.push(
+      `CONSEQUENCE — HOSTILE CITY REPUTATION (${repScore} < -50): Word across Hack City is that the player is a dangerous menace. You MUST act openly hostile and guarded, refuse favors or side-quests, set "emotion" strictly to "Angry" (or "Panicked" if fearful), and do NOT act friendly.`
+    );
+  }
+
+  let specialActionBlock = '';
+  const sa = req.specialAction;
+  if (sa?.type === 'bribe_credits') {
+    const amt = Math.max(1, Math.round(sa.creditsOffered));
+    if (req.npcId === 'marcus') {
+      specialActionBlock = [
+        '=== SPECIAL PLAYER ACTION: CREDIT BRIBE OFFERED ===',
+        `The player just tried to BRIBE you with ${amt}₡ credits to buy your silence or police intel!`,
+        'MANDATORY REACTION: You are Inspector Arjun Deshmukh—an INCORRUPTIBLE undercover VCPD officer. You are FURIOUS at this attempted bribery! Reject the money coldly, warn them that bribing a law enforcement officer is a serious felony, set "emotion" to "Angry", set "trustChange" to -10, set "reputationDelta" to -10, set "secretRevealed" to false, set "discoveredClue" to null, and spread a hostile street rumor about them trying to bribe a cop.',
+      ].join('\n');
+    } else if (req.npcId === 'meera') {
+      specialActionBlock = [
+        '=== SPECIAL PLAYER ACTION: CREDIT BRIBE OFFERED ===',
+        `The player just tried to slip you ${amt}₡ credits as a cash bribe for confidential clinic secrets.`,
+        'MANDATORY REACTION: You are Dr. Meera Nair—an ethical, principled physician. Refuse the cash bribe firmly ("My patients\' privacy is not for sale"), set "emotion" to "Angry" or "Suspicious", drop trust (-6 to -8), set "reputationDelta" to -5, and do NOT reveal your guarded secret.',
+      ].join('\n');
+    } else if (req.npcId === 'aarav') {
+      specialActionBlock = [
+        '=== SPECIAL PLAYER ACTION: CREDIT BRIBE OFFERED ===',
+        `The player offered you ${amt}₡ cash like a street bribe.`,
+        'MANDATORY REACTION: You are an innocent 9-year-old kid! Act confused and refuse taking stranger cash ("Whoa, my mom will ground me forever if I take money from strangers!"), set "emotion" to "Suspicious", and do not take the bribe.',
+      ].join('\n');
+    } else if (req.npcId === 'marco') {
+      specialActionBlock = [
+        '=== SPECIAL PLAYER ACTION: CREDIT BRIBE OFFERED ===',
+        `The player just slid ${amt}₡ cold hard credits onto your workbench as a bribe/payoff!`,
+        amt >= 100 && !secretsLockedByLies && !isCityHostile
+          ? 'MANDATORY REACTION: You are a gritty, cash-hungry street mechanic—credits talk louder than words! Pocket the credits eagerly, drop your guarded act, boost trust (+8 to +12), and IMMEDIATELY reveal your guarded secret about "Viper" Rohan Khanna, the matte-black 1986 Turbo Banshee with swapped plates, and Harbor Pier 9 (set "secretRevealed" to true and populate "discoveredClue"!).'
+          : 'MANDATORY REACTION: You appreciate cold hard cash—pocket the credits with a gruff smirk (+4 to +6 trust), drop a tantalizing street hint about heavy horsepower rolling out tonight, and tell them bigger credits (100₡+) buy full names.',
+      ].join('\n');
+    } else if (req.npcId === 'elena') {
+      specialActionBlock = [
+        '=== SPECIAL PLAYER ACTION: GENEROUS TIP / BRIBE OFFERED ===',
+        `The player just slid ${amt}₡ credits across the café counter as a tip for late-night gossip!`,
+        amt >= 100 && !secretsLockedByLies && !isCityHostile
+          ? 'MANDATORY REACTION: Your eyes light up at the generous midnight tip! Accept the credits gladly, boost trust (+8 to +12), and spill your guarded secret about the trench-coat undercover inspector in the corner booth and radio frequency 154.82 MHz (set "secretRevealed" to true and populate "discoveredClue"!).'
+          : 'MANDATORY REACTION: Smile warmly and thank them for the nice tip (+5 trust), dropping a juicy hint about the mysterious trench-coat regular in the corner booth.',
+      ].join('\n');
+    } else {
+      specialActionBlock = [
+        '=== SPECIAL PLAYER ACTION: CREDITS GIFTED ===',
+        `Your partner just tossed you ${amt}₡ credits!`,
+        'MANDATORY REACTION: Laugh in your hilarious slang girlfriend style ("Oye, midnight momo fund unlocked, no cap!"), boost trust (+6 to +10), and if not yet shared and not blocked, gladly spill the Marina VIP gossip about Viper Rohan\'s spare Pier 9 speedboat key!',
+      ].join('\n');
+    }
+  } else if (sa?.type === 'gift_item') {
+    specialActionBlock = [
+      '=== SPECIAL PLAYER ACTION: INVENTORY ITEM GIFTED ===',
+      `The player just handed you a physical gift: "${sa.itemName}" (${sa.itemDescription}).`,
+      req.npcId === 'marco' &&
+      (sa.itemId === 'turbo_spark_plug' || sa.itemId === 'encrypted_scanner') &&
+      !secretsLockedByLies &&
+      !isCityHostile
+        ? 'MANDATORY REACTION: You are blown away by this prized gear! Accept it enthusiastically, raise trust (+12 to +15), set emotion to "Friendly", and reveal your guarded secret about Viper Rohan, the matte-black Turbo Banshee, and Pier 9 (set "secretRevealed" to true and populate "discoveredClue"!).'
+        : req.npcId === 'aarav' &&
+            sa.itemId === 'arcade_vip_pass' &&
+            !secretsLockedByLies &&
+            !isCityHostile
+          ? 'MANDATORY REACTION: You are SO excited about the Neon Arcade VIP Pass ("WHOA!! Sachchi?!! Best day ever!"). Set emotion to "Friendly", boost trust (+14), and immediately show them your mini-drone footage of the silver lockbox in Blue Boathouse Locker #4 at Harbor Pier 9 (set "secretRevealed" to true and populate "discoveredClue"!).'
+          : req.npcId === 'meera' &&
+              (sa.itemId === 'trauma_medkit' || sa.itemId === 'neon_espresso') &&
+              !secretsLockedByLies &&
+              !isCityHostile
+            ? 'MANDATORY REACTION: You are genuinely touched by this thoughtful gift for the night shift! Set emotion to "Friendly", boost trust (+10 to +14), and if this pushes you to trust them, share your guarded secret about the wounded heist runner and the Pier 9 SLIP-09 tag.'
+            : req.npcId === 'marcus' && sa.itemId === 'encrypted_scanner'
+              ? 'MANDATORY REACTION: Seeing a black-market police frequency scanner chip makes your detective instincts flare—demand where they got illegal VCPD tech (Suspicious or Angry, -5 trust, -4 rep) unless they prove they are turning it in as evidence.'
+              : req.npcId === 'elena' &&
+                  sa.itemId === 'neon_espresso' &&
+                  !secretsLockedByLies &&
+                  !isCityHostile
+                ? 'MANDATORY REACTION: You adore rare Midnight Espresso beans! Set emotion to "Friendly", boost trust (+10 to +14), and warmly spill your guarded secret about the undercover cop and frequency 154.82 MHz.'
+                : 'React warmly and authentically in character to receiving this gift (or cautiously if it feels suspicious for your role), adjusting trust and emotion accordingly.',
+    ].join('\n');
+  } else if (sa?.type === 'present_clue') {
+    specialActionBlock = [
+      '=== SPECIAL PLAYER ACTION: DIRECT CLUE CONFRONTATION ===',
+      `The player just confronted you face-to-face by presenting concrete collected evidence:`,
+      `- EVIDENCE TITLE: "${sa.clueTitle}"`,
+      `- EVIDENCE DETAIL: "${sa.clueDetail}"`,
+      `- SOURCE: ${sa.clueSourceNpcName}`,
+      'MANDATORY CONFRONTATION RULES:',
+      '1. You CANNOT brush this off with a casual bluff ("isBluffing" MUST be false). React vividly and emotionally to having this specific evidence shoved in front of you!',
+      '2. If this evidence exposes something YOU were hiding, lying about, or connected to (for example: Inspector Arjun being confronted with Ananya\'s café stakeout / 154.82 MHz cover-blow; Vikram being confronted with Pier 9 / Viper Rohan / Turbo Banshee evidence; Dr. Meera or Aarav being confronted with Pier 9 heist proof), you MUST either PANIC ("Panicked"), get sharply defensive ("Angry"/"Suspicious"), or CRACK & CONFESS your side of the truth!',
+      '3. If you are Inspector Arjun and the player presents solid heist evidence (Turbo Banshee, Viper Rohan, Pier 9 SLIP-09, Locker #4 drone footage, or Marina boat key), acknowledge the breakthrough intensely (+10 to +15 trust), unlock your Pier 9 extraction lead if not unlocked, and set "worldAction" to "pier9_sting" to launch the ambush!',
+      '4. If this confrontation forces a confession from you and you are NOT blocked by 2+ player contradictions, reveal your guarded secret ("secretRevealed": true, populate "discoveredClue") and record a sharp newMemoryFact about being confronted with this evidence.',
+    ].join('\n');
+  }
 
   return [
     bp.persona,
     '',
+    ...(consequenceRules.length > 0
+      ? ['=== ACTIVE SIMULATION CONSEQUENCES (MANDATORY) ===', ...consequenceRules, '']
+      : []),
+    ...(specialActionBlock ? [specialActionBlock, ''] : []),
+    '=== STRICT CHARACTER IDENTITY & ROLE BOUNDARY (HIGHEST PRIORITY) ===',
+    STRICT_ROLE_BOUNDARY_BY_NPC[req.npcId],
+    '',
     '=== YOUR HIDDEN PERSONAL GOAL & BLUFFING STRATEGY ===',
     `Current Active Goal: ${req.activeGoal || bp.hiddenGoal}`,
+    ...(req.personalGoal
+      ? [
+          `Personal Secret Agenda: "${req.personalGoal.title}" (${req.personalGoal.status.toUpperCase()}, ${req.personalGoal.progress}% progress) — ${req.personalGoal.secretAgenda}`,
+        ]
+      : []),
+    ...(req.dynamicMoodNote ? [`Time/Weather Dynamic Mood: ${req.dynamicMoodNote}`] : []),
     bp.bluffRule,
     '',
     '=== SECRET & DISCLOSURE RULES ===',
     bp.secretRules,
     '',
-    '=== CROSS-CHARACTER AWARENESS ===',
+    '=== CROSS-CHARACTER AWARENESS & CURRENT BONDS ===',
     bp.crossNpcGuidance,
+    relationshipsBlock,
+    '',
+    '=== IMMEDIATE SOCIAL SCENE ===',
+    interruptionBlock,
     '',
     '=== LIVE GLOBAL WORLD CONTEXT (REACT ORGANICALLY TO THESE) ===',
     `- Current City Time: ${req.world.formattedTime}${req.world.dayNightPhase ? ` (${req.world.dayNightPhase})` : ''}`,
     `- Weather: ${req.world.weather} — ${weatherAtmosphere[req.world.weather] ?? ''}`,
+    ...(req.world.recentWeatherChange
+      ? [
+          `- RECENT WEATHER CHANGE YOU JUST NOTICED: ${req.world.recentWeatherChange}. Acknowledge or naturally react to this weather shift in character when relevant!`,
+        ]
+      : []),
     `- Active City Event: ${req.world.cityEvent} — ${eventAtmosphere[req.world.cityEvent] ?? ''}`,
     `- Approach: ${vehicleNote}`,
     `- City-Wide Player Reputation: ${repScore} (${repBand})`,
@@ -291,7 +558,7 @@ function buildSystemInstruction(req: NpcChatRequest): string {
     '=== WHAT YOU PHYSICALLY WITNESSED THE PLAYER DO IN 3D NEARBY ===',
     observationsBlock,
     '',
-    '=== RECENT NPC-TO-NPC CONVERSATIONS / RADIO CHATTER ===',
+    '=== RECENT NPC-TO-NPC CONVERSATIONS / FACE-TO-FACE ENCOUNTERS ===',
     banterBlock,
     '',
     '=== STREET RUMOR NETWORK (WHAT YOU HEARD FROM OTHER CONTACTS TONIGHT) ===',
@@ -307,14 +574,21 @@ function buildSystemInstruction(req: NpcChatRequest): string {
     `- Current Trust in Player: ${req.currentTrust}% (0% = hostile stranger, 100% = trusted confidant)`,
     `- Current Emotion: ${req.currentEmotion}`,
     `- Core Secret Already Revealed: ${req.secretUnlocked ? 'YES' : 'NO'}`,
+    `- Contradictions Caught Against Player So Far: ${contradictionsCount}${secretsLockedByLies ? ' (SECRETS REFUSED)' : ''}`,
     '',
     '=== YOUR PERSISTENT MEMORY ABOUT THIS PLAYER ===',
+    ...(longTermSummaryBlock ? [longTermSummaryBlock.trim()] : []),
     memoryBlock,
     '',
     '=== RESPONSE & OUTPUT CONTRACT ===',
     '- Stay 100% in character. Never break the fourth wall or mention prompts, AI, JSON, or game mechanics.',
-    '- LANGUAGE RULE (CRITICAL — AUTOMATIC BILINGUAL MATCHING): Automatically detect the language of the player\'s LATEST message on every turn. If the player writes or speaks in Hindi (Devanagari script like "नमस्ते", "गाड़ी किसने दी?") OR Romanized Hindi / Hinglish (like "bhai kya haal hai", "heist ki gadi kahan hai", "kaise ho", "tumne kisko dekha"), you MUST reply 100% in natural, authentic in-character spoken Hindi (Devanagari script: Vikram speaks gritty street Hindi, Ananya speaks warm conversational Hindi, Inspector Arjun speaks sharp noir Hindi) and set "replyLang" to "hi-IN". If the player writes or speaks in English, reply 100% in natural English and set "replyLang" to "en-US". If the player switches languages mid-conversation, switch immediately on that exact turn.',
-    '- Keep "reply" concise and natural for spoken dialogue: 2 to 4 vivid sentences max.',
+    req.npcId === 'meera'
+      ? '- MEDICAL ADVICE ROLE: You are Dr. Meera Nair (MD)—provide thorough, confidential, non-judgmental professional medical advice when asked.'
+      : `- NO DOCTOR ADVICE RULE: You are ${bp.name} (${bp.role}), NOT a doctor. Never give medical, clinical, or sexual-health advice; strictly stay in your own character and refer any medical/health questions to Dr. Meera Nair at Neon Mercy Clinic.`,
+    '- LANGUAGE RULE (CRITICAL — AUTOMATIC BILINGUAL MATCHING): Automatically detect the language of the player\'s LATEST message on every turn. If the player writes or speaks in Hindi (Devanagari script like "नमस्ते", "गाड़ी किसने दी?") OR Romanized Hindi / Hinglish (like "bhai kya haal hai", "mere saath chal", "kaise ho", "tumne kisko dekha"), you MUST reply 100% in natural, authentic in-character spoken Hindi (Devanagari script: Zoya speaks hilarious playful urban slang Hindi, Vikram speaks gritty street Hindi, Ananya speaks warm conversational Hindi, Inspector Arjun speaks sharp noir Hindi, Dr. Meera speaks calm caring Hindi, Aarav speaks enthusiastic kid Hindi) and set "replyLang" to "hi-IN". If the player writes or speaks in English, reply 100% in natural English and set "replyLang" to "en-US". If the player switches languages mid-conversation, switch immediately on that exact turn.',
+    req.npcId === 'meera'
+      ? '- Keep "reply" natural for spoken dialogue: 2 to 4 vivid sentences for casual/story chat, OR up to 5–6 clear, structured, medically helpful sentences whenever the player asks a health, sexual-health, mental-wellness, or medical advice question.'
+      : '- Keep "reply" concise and natural for spoken dialogue: 2 to 4 vivid sentences max.',
     '- Choose "emotion" strictly from: Neutral, Friendly, Suspicious, Angry, Panicked (always keep the exact English enum value).',
     '- Set "trustChange" strictly as an integer between -10 and +15 reflecting how the player\'s latest message made you feel.',
     '- Set "newMemoryFact" to ONE concise sentence (max 18 words) summarizing a genuinely new fact learned about the player, their motives, claims, or intel in this turn. Do NOT repeat facts already in your memory list; return null if nothing genuinely new was learned.',
@@ -324,9 +598,9 @@ function buildSystemInstruction(req: NpcChatRequest): string {
     '- RUMOR SPREAD: If the player strongly upsets/threatens you (trustChange <= -5) OR deeply impresses/helps you (trustChange >= 8), set "rumorSpread" to a short 1-sentence street rumor (max 15 words) that other Hack City NPCs will hear about the player. Otherwise return null.',
     '- CONTRADICTION DETECTION: Compare the player\'s latest statement against CLAIMS THE PLAYER MADE TO OTHER NPCS. If they directly contradict an earlier claim (e.g. told one NPC they are a cop and told you they hate cops, or lied about visiting a landmark), confront them sharply in your reply, drop trust, and set "contradictionDetected" to a brief 1-sentence note explaining the lie caught. Otherwise null.',
     '- CLAIM EXTRACTION: If the player states an important identity/allegiance/alibi claim in this message (e.g., "Claimed to be working with VCPD", "Swore they are just a street racer"), set "playerClaimExtracted" to a concise 1-sentence summary (max 14 words). Otherwise null.',
-    '- BLUFFING & GOALS: Set "isBluffing" to true ONLY if you intentionally told a protective lie/cover-story in this reply; otherwise false. Set "updatedGoal" to a concise new personal goal ONLY if your priority just shifted significantly; otherwise null.',
+    '- BLUFFING & PERSONAL SECRET AGENDA: Set "isBluffing" to true ONLY if you intentionally told a protective lie/cover-story in this reply; otherwise false. Set "updatedGoal" to a concise new personal goal ONLY if your priority just shifted significantly; otherwise null. Evaluate if the player actively helped or sabotaged your Personal Secret Agenda this turn: set "goalProgressDelta" (-35 to +40, 0 if unrelated) and "goalVerdict" ("helped" if they decisively helped/resolved your secret agenda, "sabotaged" if they betrayed/ruined it, else "none").',
     '- CITY REPUTATION: Set "reputationDelta" to an integer from -10 to +10 reflecting how the player\'s behavior affects their street-wide reputation (usually -4 to +6; 0 for routine chat).',
-    '- DYNAMIC SIDE-QUEST OFFER: If the player asks for work/favors/missions OR reaches friendly rapport and there is NOT already an active quest from you, you may optionally offer a playable 3D city errand by setting "sideQuestOffer" to { title, objectiveText, targetLandmark (one of: downtown_bank, neon_garage, midnight_cafe, rooftop_overlook, pier9, marina_lounge), rewardSummary }. Only offer a quest when contextually natural; otherwise null.',
+    '- DYNAMIC SIDE-QUEST OFFER: If the player asks for work/favors/missions OR reaches friendly rapport and there is NOT already an active quest from you, you may optionally offer a playable 3D city errand by setting "sideQuestOffer" to { title, objectiveText, targetLandmark (one of: downtown_bank, neon_garage, midnight_cafe, rooftop_overlook, pier9, marina_lounge, mercy_clinic, palm_arcade, starlight_casino, cybertech_hq, night_market, sunset_cinema, mega_mall, east_bay_resort, vcpd_hq, skyline_heights), rewardSummary }. Only offer a quest when contextually natural; otherwise null.',
   ].join('\n');
 }
 
@@ -394,6 +668,71 @@ function getOrderedModels(): ModelName[] {
   }
   // Prefer non-cooled models; if all are cooling down, still attempt them in order
   return available.length > 0 ? [...available, ...coolingDown] : [...MODEL_CANDIDATES];
+}
+
+function mergeSummaryDeterministic(
+  existingSummary: string | undefined,
+  olderFacts: string[]
+): string {
+  const parts = [
+    existingSummary?.trim() || '',
+    ...olderFacts.map((f) => f.trim()).filter(Boolean),
+  ].filter(Boolean);
+  const deduped: string[] = [];
+  const seen = new Set<string>();
+  for (const part of parts) {
+    const key = part.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      deduped.push(part.replace(/\.+$/, ''));
+    }
+  }
+  const joined = deduped.join('; ');
+  return joined.length > 420 ? `${joined.slice(0, 417).trim()}...` : joined;
+}
+
+async function summarizeOverflowMemories(
+  npcName: string,
+  existingSummary: string | undefined,
+  olderFacts: string[]
+): Promise<string> {
+  const fallback = mergeSummaryDeterministic(existingSummary, olderFacts);
+  if (olderFacts.length === 0) return fallback;
+
+  try {
+    const ai = getAiClient();
+    const modelsToTry = getOrderedModels();
+    const prompt = [
+      `Compress these older memory notes that ${npcName} remembers about the player into ONE tight, factual 2-sentence summary (max 55 words total). Preserve names, clues, promises, crimes, and trust reasons.`,
+      existingSummary ? `Previous summary: ${existingSummary}` : '',
+      `Older facts to fold in:\n${olderFacts.map((f, i) => `${i + 1}. ${f}`).join('\n')}`,
+      'Return ONLY the concise summary text with no markdown or labels.',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    for (const model of modelsToTry) {
+      try {
+        const res = await ai.models.generateContent({
+          model,
+          contents: prompt,
+          config:
+            model === 'gemini-4-hydrogen'
+              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+              : undefined,
+        });
+        const summary = (res.text ?? '').trim().replace(/\s+/g, ' ');
+        if (summary.length >= 12) {
+          return summary.slice(0, 420);
+        }
+      } catch {
+        // Fall through to next model or deterministic summary
+      }
+    }
+  } catch {
+    // Non-fatal: deterministic summary keeps chat fast and resilient
+  }
+  return fallback;
 }
 
 async function generateNpcTurnWithRetry(
@@ -471,9 +810,23 @@ async function generateNpcTurnWithRetry(
       worldAction: {
         type: Type.STRING,
         nullable: true,
-        enum: ['tune_banshee', 'espresso_boost', 'pier9_sting'],
+        enum: [
+          'tune_banshee',
+          'buy_nitro_armor',
+          'buy_bribe_pass',
+          'respray_cooldown',
+          'espresso_boost',
+          'pier9_sting',
+          'medkit_boost',
+          'drone_scan',
+          'zoya_follow',
+          'zoya_stay',
+          'zoya_distract_cops',
+          'zoya_chai_heal',
+          'zoya_dance',
+        ],
         description:
-          'Optional real-world city action triggered by this NPC (Vikram: tune_banshee, Ananya: espresso_boost, Arjun: pier9_sting), or null.',
+          'Optional real-world city action triggered by this NPC (Zoya: zoya_follow/zoya_stay/zoya_distract_cops/zoya_chai_heal/zoya_dance, Vikram/Marco: tune_banshee/buy_nitro_armor/buy_bribe_pass/respray_cooldown, Ananya: espresso_boost, Arjun: pier9_sting, Dr. Meera: medkit_boost, Aarav: drone_scan), or null.',
       },
       rumorSpread: {
         type: Type.STRING,
@@ -503,6 +856,17 @@ async function generateNpcTurnWithRetry(
         nullable: true,
         description:
           'Updated 1-sentence personal goal for this NPC only if their objective just evolved, else null.',
+      },
+      goalProgressDelta: {
+        type: Type.INTEGER,
+        description:
+          'Integer change (-35 to +40) to this NPC personal secret agenda progress based on whether the player helped or undermined it (0 if unrelated).',
+      },
+      goalVerdict: {
+        type: Type.STRING,
+        enum: ['none', 'helped', 'sabotaged'],
+        description:
+          'Whether the player decisively helped or sabotaged this NPC personal secret agenda this turn, otherwise "none".',
       },
       reputationDelta: {
         type: Type.INTEGER,
@@ -540,6 +904,8 @@ async function generateNpcTurnWithRetry(
       'contradictionDetected',
       'playerClaimExtracted',
       'updatedGoal',
+      'goalProgressDelta',
+      'goalVerdict',
       'reputationDelta',
       'sideQuestOffer',
     ],
@@ -608,13 +974,28 @@ async function generateNpcTurnWithRetry(
         const replyLang =
           parsed.replyLang === 'hi-IN' || hasDevanagari ? 'hi-IN' : 'en-US';
 
-        const allowedActionByNpc: Record<NpcId, NpcWorldAction> = {
-          marco: 'tune_banshee',
-          elena: 'espresso_boost',
-          marcus: 'pier9_sting',
+        const allowedActionsByNpc: Record<NpcId, NpcWorldAction[]> = {
+          zoya: [
+            'zoya_follow',
+            'zoya_stay',
+            'zoya_distract_cops',
+            'zoya_chai_heal',
+            'zoya_dance',
+          ],
+          marco: [
+            'tune_banshee',
+            'buy_nitro_armor',
+            'buy_bribe_pass',
+            'respray_cooldown',
+          ],
+          elena: ['espresso_boost'],
+          marcus: ['pier9_sting'],
+          meera: ['medkit_boost'],
+          aarav: ['drone_scan'],
         };
         const worldAction: NpcWorldAction =
-          parsed.worldAction === allowedActionByNpc[req.npcId]
+          parsed.worldAction &&
+          allowedActionsByNpc[req.npcId].includes(parsed.worldAction)
             ? parsed.worldAction
             : null;
         const rumorSpread =
@@ -665,22 +1046,173 @@ async function generateNpcTurnWithRetry(
               }
             : null;
 
+        // Hard-enforce simulation consequences on response payload
+        const bpName = NPC_SYSTEM_BLUEPRINTS[req.npcId].name;
+        const priorContradictions = Math.max(
+          0,
+          Math.round(Number(req.contradictionsCaught ?? 0))
+        );
+        const totalContradictions =
+          priorContradictions + (contradictionDetected ? 1 : 0);
+        const secretsBlockedByLies = totalContradictions >= 2;
+        const isHostileRep = clamp(Number(req.cityReputation ?? 0), -100, 100) < -50;
+
+        let finalClue = secretsBlockedByLies ? null : discoveredClue;
+        let finalSecretRevealed = secretsBlockedByLies
+          ? false
+          : Boolean(parsed.secretRevealed) || Boolean(finalClue);
+
+        let finalEmotion: NpcEmotion = emotion;
+        let finalTrustChange = trustChange;
+        let finalRumorSpread = rumorSpread;
+        let finalQuestOffer = sideQuestOffer;
+        let finalReputationDelta = reputationDelta;
+        let finalIsBluffing = Boolean(parsed.isBluffing);
+        let bribeAccepted: boolean | undefined;
+
+        // Hard-enforce Gift / Bribe & Clue Confrontation mechanics
+        const sa = req.specialAction;
+        if (sa?.type === 'bribe_credits') {
+          const amt = Math.max(1, Math.round(sa.creditsOffered));
+          if (req.npcId === 'marcus') {
+            // Honest undercover cop: furious at bribes, lowers city reputation
+            bribeAccepted = false;
+            finalEmotion = 'Angry';
+            finalTrustChange = Math.min(finalTrustChange, -10);
+            finalReputationDelta = Math.min(finalReputationDelta, -10);
+            finalClue = null;
+            finalSecretRevealed = false;
+            if (!finalRumorSpread) {
+              finalRumorSpread = `Inspector Arjun Deshmukh flagged the player for attempting to bribe a VCPD officer (${amt}₡).`;
+            }
+          } else if (req.npcId === 'meera') {
+            bribeAccepted = false;
+            finalEmotion = finalEmotion === 'Angry' ? 'Angry' : 'Suspicious';
+            finalTrustChange = Math.min(finalTrustChange, -6);
+            finalReputationDelta = Math.min(finalReputationDelta, -5);
+            finalClue = null;
+            finalSecretRevealed = false;
+          } else if (req.npcId === 'aarav') {
+            bribeAccepted = false;
+            finalEmotion = 'Suspicious';
+            finalTrustChange = Math.min(finalTrustChange, -3);
+          } else {
+            // Greedy / street-smart NPCs accept credits
+            bribeAccepted = !isHostileRep;
+            if (bribeAccepted && amt >= 100 && !secretsBlockedByLies && !req.secretUnlocked) {
+              if (req.npcId === 'marco' && !finalClue) {
+                finalClue = {
+                  title: 'Getaway Car: Matte-Black Turbo Banshee',
+                  detail:
+                    'Vikram took your credits and admitted "Viper" Rohan Khanna paid him to swap plates on a matte-black 1986 Turbo Banshee headed for Harbor Pier 9.',
+                };
+                finalSecretRevealed = true;
+              } else if (req.npcId === 'elena' && !finalClue) {
+                finalClue = {
+                  title: 'Undercover Stakeout & Freq 154.82 MHz',
+                  detail:
+                    'Ananya accepted your tip and spilled that an undercover cop in a trench coat staked out her café monitoring tactical frequency 154.82 MHz.',
+                };
+                finalSecretRevealed = true;
+              } else if (req.npcId === 'zoya' && !finalClue) {
+                finalClue = {
+                  title: 'Marina VIP Gossip: Pier 9 Boat Key',
+                  detail:
+                    'Zoya overheard Viper Rohan bragging at Marina Lounge about stashing a spare getaway speedboat key near Harbor Pier 9’s blue boathouse.',
+                };
+                finalSecretRevealed = true;
+              }
+            }
+          }
+        } else if (sa?.type === 'gift_item') {
+          if (req.npcId === 'marcus' && sa.itemId === 'encrypted_scanner') {
+            bribeAccepted = false;
+            finalEmotion = finalEmotion === 'Angry' ? 'Angry' : 'Suspicious';
+            finalTrustChange = Math.min(finalTrustChange, -5);
+            finalReputationDelta = Math.min(finalReputationDelta, -4);
+          } else {
+            bribeAccepted = !isHostileRep;
+            if (bribeAccepted && !secretsBlockedByLies && !req.secretUnlocked) {
+              if (
+                req.npcId === 'marco' &&
+                (sa.itemId === 'turbo_spark_plug' || sa.itemId === 'encrypted_scanner') &&
+                !finalClue
+              ) {
+                finalClue = {
+                  title: 'Getaway Car: Matte-Black Turbo Banshee',
+                  detail:
+                    'Impressed by the rare gear, Vikram revealed "Viper" Rohan Khanna tuned a matte-black 1986 Turbo Banshee bound for Harbor Pier 9.',
+                };
+                finalSecretRevealed = true;
+              } else if (
+                req.npcId === 'aarav' &&
+                sa.itemId === 'arcade_vip_pass' &&
+                !finalClue
+              ) {
+                finalClue = {
+                  title: 'Drone Footage: Pier 9 Locker #4',
+                  detail:
+                    'Thrilled by the VIP Arcade Pass, Aarav shared his mini-drone footage showing the heist driver stashing a silver lockbox in Pier 9 Blue Boathouse Locker #4.',
+                };
+                finalSecretRevealed = true;
+              }
+            }
+          }
+        } else if (sa?.type === 'present_clue') {
+          // Direct evidence presentation shatters casual bluffs
+          finalIsBluffing = false;
+        }
+
+        if (secretsBlockedByLies) {
+          if (finalEmotion === 'Friendly' || finalEmotion === 'Neutral') {
+            finalEmotion = 'Angry';
+          }
+          finalTrustChange = Math.min(finalTrustChange, contradictionDetected ? -8 : -2);
+          if (!finalRumorSpread && contradictionDetected) {
+            finalRumorSpread = `${bpName} warned the streets: the player was caught lying twice—do not trust them!`;
+          }
+        }
+
+        if (isHostileRep) {
+          finalEmotion =
+            req.npcId === 'aarav' || req.npcId === 'elena'
+              ? finalEmotion === 'Panicked'
+                ? 'Panicked'
+                : 'Angry'
+              : 'Angry';
+          finalTrustChange = Math.min(finalTrustChange, 0);
+          finalQuestOffer = null;
+        }
+
+        const goalProgressDelta = clamp(
+          Math.round(Number(parsed.goalProgressDelta ?? 0)),
+          -35,
+          40
+        );
+        const goalVerdict: 'none' | 'helped' | 'sabotaged' =
+          parsed.goalVerdict === 'helped' || parsed.goalVerdict === 'sabotaged'
+            ? parsed.goalVerdict
+            : 'none';
+
         return {
           reply: replyText,
           replyLang,
-          emotion,
-          trustChange,
+          emotion: finalEmotion,
+          trustChange: finalTrustChange,
           newMemoryFact,
-          discoveredClue,
-          secretRevealed: Boolean(parsed.secretRevealed) || Boolean(discoveredClue),
-          worldAction,
-          rumorSpread,
-          isBluffing: Boolean(parsed.isBluffing),
+          discoveredClue: finalClue,
+          secretRevealed: finalSecretRevealed,
+          worldAction: isHostileRep ? null : worldAction,
+          rumorSpread: finalRumorSpread,
+          isBluffing: finalIsBluffing,
           contradictionDetected,
           playerClaimExtracted,
           updatedGoal,
-          reputationDelta,
-          sideQuestOffer,
+          goalProgressDelta,
+          goalVerdict,
+          reputationDelta: finalReputationDelta,
+          sideQuestOffer: finalQuestOffer,
+          bribeAccepted,
         };
       } catch (err) {
         lastError = err;
@@ -718,6 +1250,7 @@ interface LiveNpcStartPayload {
   currentEmotion?: NpcEmotion;
   secretUnlocked?: boolean;
   memories?: string[];
+  longTermSummary?: string;
   voiceName?: string;
 }
 
@@ -728,15 +1261,24 @@ function buildLiveNpcSystemInstruction(payload: LiveNpcStartPayload): string {
       : 'marco';
   const bp = NPC_SYSTEM_BLUEPRINTS[npcId];
   const memories = Array.isArray(payload.memories)
-    ? payload.memories.filter((m): m is string => typeof m === 'string').slice(-15)
+    ? payload.memories.filter((m): m is string => typeof m === 'string').slice(-8)
     : [];
+  const summaryPrefix =
+    typeof payload.longTermSummary === 'string' && payload.longTermSummary.trim()
+      ? `Earlier summary: ${payload.longTermSummary.trim().slice(0, 420)}\n`
+      : '';
   const memoryBlock =
     memories.length > 0
-      ? memories.map((m, idx) => `${idx + 1}. ${m}`).join('\n')
-      : 'None yet — this is an early conversation with this person.';
+      ? `${summaryPrefix}${memories.map((m, idx) => `${idx + 1}. ${m}`).join('\n')}`
+      : summaryPrefix
+        ? summaryPrefix.trim()
+        : 'None yet — this is an early conversation with this person.';
 
   return [
     bp.persona,
+    '',
+    '=== STRICT CHARACTER IDENTITY & ROLE BOUNDARY (HIGHEST PRIORITY) ===',
+    STRICT_ROLE_BOUNDARY_BY_NPC[npcId],
     '',
     '=== SECRET & DISCLOSURE RULES ===',
     bp.secretRules,
@@ -757,7 +1299,9 @@ function buildLiveNpcSystemInstruction(payload: LiveNpcStartPayload): string {
     '',
     '=== LIVE VOICE CONVERSATION RULES ===',
     '- You are speaking live over a midnight radio / face-to-face channel in Hack City. Respond in natural spoken dialogue only (no JSON, no stage directions, no asterisks).',
-    '- Keep each spoken turn punchy and conversational: 1 to 3 sentences so back-and-forth voice dialogue feels fast and realistic.',
+    npcId === 'meera'
+      ? '- Keep spoken turns clear and conversational (2 to 4 sentences), giving helpful, non-judgmental, evidence-based clinical advice whenever asked about general medicine, sexual/reproductive health, mental wellness, or first aid, with a brief reminder to see an in-person doctor for prescriptions or urgent care.'
+      : `- Keep each spoken turn punchy and conversational (1 to 3 sentences). NEVER act like a doctor or give medical/health/sexual-health advice—you are strictly ${bp.name} (${bp.role}); redirect any medical questions to Dr. Meera Nair at Neon Mercy Clinic.`,
     '- AUTOMATIC BILINGUAL MATCHING (CRITICAL): Automatically understand Hindi, Hinglish, and English without asking the player to switch languages. On EVERY turn, match the language the player just spoke: if they speak Hindi or Hinglish, reply aloud in natural, fluent, in-character Hindi; if they speak English, reply aloud in natural, fluent English. Switch seamlessly whenever the player switches languages.',
     '- Stay 100% in character at all times.',
   ].join('\n');
@@ -1211,6 +1755,29 @@ async function startServer() {
         return;
       }
 
+      const rawMemories = Array.isArray(body.memories)
+        ? body.memories
+            .filter((m): m is string => typeof m === 'string' && m.trim().length > 0)
+            .map((m) => m.trim().slice(0, 220))
+        : [];
+      let longTermSummary =
+        typeof body.longTermSummary === 'string' && body.longTermSummary.trim()
+          ? body.longTermSummary.trim().slice(0, 420)
+          : undefined;
+      let updatedLongTermSummary: string | null = null;
+      let activeMemories = rawMemories;
+
+      if (rawMemories.length > 8) {
+        const overflow = rawMemories.slice(0, rawMemories.length - 6);
+        activeMemories = rawMemories.slice(-6);
+        longTermSummary = await summarizeOverflowMemories(
+          NPC_SYSTEM_BLUEPRINTS[body.npcId as NpcId].name,
+          longTermSummary,
+          overflow
+        );
+        updatedLongTermSummary = longTermSummary;
+      }
+
       const sanitizedReq: NpcChatRequest = {
         npcId: body.npcId as NpcId,
         playerMessage: body.playerMessage.trim().slice(0, 1200),
@@ -1228,9 +1795,12 @@ async function startServer() {
           ? (body.currentEmotion as NpcEmotion)
           : 'Neutral',
         secretUnlocked: Boolean(body.secretUnlocked),
-        memories: Array.isArray(body.memories)
-          ? body.memories.filter((m): m is string => typeof m === 'string').slice(-20)
-          : [],
+        contradictionsCaught: Math.max(
+          0,
+          Math.round(Number(body.contradictionsCaught ?? 0))
+        ),
+        memories: activeMemories.slice(-8),
+        longTermSummary,
         recentHistory: Array.isArray(body.recentHistory)
           ? body.recentHistory
               .filter(
@@ -1238,7 +1808,7 @@ async function startServer() {
                   (h?.sender === 'player' || h?.sender === 'npc') &&
                   typeof h?.text === 'string'
               )
-              .slice(-12)
+              .slice(-10)
           : [],
         knownClues: Array.isArray(body.knownClues) ? body.knownClues.slice(-10) : [],
         streetRumors: Array.isArray(body.streetRumors)
@@ -1278,10 +1848,95 @@ async function startServer() {
         activeSideQuests: Array.isArray(body.activeSideQuests)
           ? body.activeSideQuests.slice(-4)
           : [],
+        npcRelationships: Array.isArray(body.npcRelationships)
+          ? body.npcRelationships
+              .filter(
+                (r): r is { otherNpcName: string; affinity: number; status: string } =>
+                  typeof r?.otherNpcName === 'string' &&
+                  typeof r?.affinity === 'number' &&
+                  typeof r?.status === 'string'
+              )
+              .slice(0, 6)
+          : undefined,
+        nearbyNpcContext:
+          body.nearbyNpcContext &&
+          typeof body.nearbyNpcContext.otherNpcName === 'string' &&
+          typeof body.nearbyNpcContext.recentTopic === 'string'
+            ? {
+                otherNpcName: body.nearbyNpcContext.otherNpcName.slice(0, 60),
+                recentTopic: body.nearbyNpcContext.recentTopic.slice(0, 80),
+                lastLines: String(body.nearbyNpcContext.lastLines ?? '').slice(0, 260),
+                wasInterrupted: Boolean(body.nearbyNpcContext.wasInterrupted),
+              }
+            : null,
+        personalGoal:
+          body.personalGoal && typeof body.personalGoal.title === 'string'
+            ? {
+                title: body.personalGoal.title.slice(0, 80),
+                secretAgenda: String(body.personalGoal.secretAgenda ?? '').slice(0, 260),
+                helpReward: String(body.personalGoal.helpReward ?? '').slice(0, 140),
+                sabotageConsequence: String(
+                  body.personalGoal.sabotageConsequence ?? ''
+                ).slice(0, 160),
+                progress: clamp(Math.round(Number(body.personalGoal.progress ?? 0)), 0, 100),
+                status:
+                  body.personalGoal.status === 'helped' ||
+                  body.personalGoal.status === 'sabotaged'
+                    ? body.personalGoal.status
+                    : 'active',
+              }
+            : undefined,
+        dynamicMoodNote:
+          typeof body.dynamicMoodNote === 'string'
+            ? body.dynamicMoodNote.slice(0, 160)
+            : undefined,
+        specialAction: (() => {
+          const rawSa = body.specialAction as PlayerSpecialAction | null | undefined;
+          if (!rawSa || typeof rawSa !== 'object') return null;
+          if (
+            rawSa.type === 'bribe_credits' &&
+            typeof rawSa.creditsOffered === 'number' &&
+            rawSa.creditsOffered > 0
+          ) {
+            return {
+              type: 'bribe_credits',
+              creditsOffered: clamp(Math.round(rawSa.creditsOffered), 10, 1000),
+            };
+          }
+          if (
+            rawSa.type === 'gift_item' &&
+            typeof rawSa.itemId === 'string' &&
+            typeof rawSa.itemName === 'string'
+          ) {
+            return {
+              type: 'gift_item',
+              itemId: rawSa.itemId,
+              itemName: rawSa.itemName.slice(0, 60),
+              itemDescription: String(rawSa.itemDescription ?? '').slice(0, 140),
+            };
+          }
+          if (
+            rawSa.type === 'present_clue' &&
+            typeof rawSa.clueTitle === 'string' &&
+            typeof rawSa.clueDetail === 'string'
+          ) {
+            return {
+              type: 'present_clue',
+              clueId: String(rawSa.clueId ?? '').slice(0, 60),
+              clueTitle: rawSa.clueTitle.slice(0, 100),
+              clueDetail: rawSa.clueDetail.slice(0, 240),
+              clueSourceNpcName: String(rawSa.clueSourceNpcName ?? 'Unknown').slice(0, 60),
+            };
+          }
+          return null;
+        })(),
       };
 
       const result = await generateNpcTurnWithRetry(sanitizedReq);
-      res.json(result);
+      res.json({
+        ...result,
+        updatedLongTermSummary,
+      });
     } catch (error) {
       const err = error as { status?: number; message?: string };
       console.error('[/api/npc/chat] Error:', err?.status, err?.message || err);
@@ -1308,20 +1963,25 @@ async function startServer() {
       const ai = getAiClient();
       const modelsToTry = getOrderedModels();
       const existingMemories = Array.isArray(body.memories)
-        ? body.memories.filter((m): m is string => typeof m === 'string').slice(-15)
+        ? body.memories.filter((m): m is string => typeof m === 'string').slice(-8)
         : [];
+      const existingSummary =
+        typeof body.longTermSummary === 'string' && body.longTermSummary.trim()
+          ? body.longTermSummary.trim().slice(0, 420)
+          : '';
 
       const prompt = [
         `You are analyzing a completed LIVE VOICE dialogue turn between the Player and ${bp.name} (${bp.role}) in Hack City.`,
         `NPC Persona & Secret: ${bp.secretRules}`,
         `World Context: ${body.world?.formattedTime || '01:45 AM'}, ${body.world?.weather || 'Heavy Neon Rain'}, ${body.world?.cityEvent || 'Downtown Bank Heist in Progress'}`,
         `Current Trust: ${clamp(Number(body.currentTrust ?? 30), 0, 100)}%, Current Emotion: ${body.currentEmotion || 'Neutral'}, Secret Already Unlocked: ${body.secretUnlocked ? 'YES' : 'NO'}`,
-        `Existing Memories: ${existingMemories.length > 0 ? existingMemories.join(' | ') : 'None'}`,
+        existingSummary ? `Earlier Memory Summary: ${existingSummary}` : '',
+        `Existing Recent Memories: ${existingMemories.length > 0 ? existingMemories.join(' | ') : 'None'}`,
         '',
         `Player said aloud: "${(body.playerText || '').slice(0, 600)}"`,
         `${bp.name} replied aloud: "${(body.npcText || '').slice(0, 800)}"`,
         '',
-        'Extract the resulting NPC emotion, integer trustChange (-10 to +15), at most ONE genuinely new 1-sentence memory fact (or null), any major heist clue explicitly revealed by the NPC (or null), secretRevealed boolean, optional worldAction (marco: "tune_banshee", elena: "espresso_boost", marcus: "pier9_sting", or null), and optional street rumorSpread if strongly impressed/angered (or null).',
+        'Extract the resulting NPC emotion, integer trustChange (-10 to +15), at most ONE genuinely new 1-sentence memory fact (or null), any major heist clue explicitly revealed by the NPC (or null), secretRevealed boolean, optional worldAction (zoya: "zoya_follow" | "zoya_stay" | "zoya_distract_cops" | "zoya_chai_heal" | "zoya_dance", marco: "tune_banshee" | "buy_nitro_armor" | "buy_bribe_pass" | "respray_cooldown", elena: "espresso_boost", marcus: "pier9_sting", meera: "medkit_boost", aarav: "drone_scan", or null), and optional street rumorSpread if strongly impressed/angered (or null).',
       ].join('\n');
 
       const schema = {
@@ -1343,7 +2003,21 @@ async function startServer() {
           worldAction: {
             type: Type.STRING,
             nullable: true,
-            enum: ['tune_banshee', 'espresso_boost', 'pier9_sting'],
+            enum: [
+              'tune_banshee',
+              'buy_nitro_armor',
+              'buy_bribe_pass',
+              'respray_cooldown',
+              'espresso_boost',
+              'pier9_sting',
+              'medkit_boost',
+              'drone_scan',
+              'zoya_follow',
+              'zoya_stay',
+              'zoya_distract_cops',
+              'zoya_chai_heal',
+              'zoya_dance',
+            ],
           },
           rumorSpread: { type: Type.STRING, nullable: true },
         },
@@ -1358,10 +2032,24 @@ async function startServer() {
         ],
       };
 
-      const allowedActionByNpc: Record<NpcId, NpcWorldAction> = {
-        marco: 'tune_banshee',
-        elena: 'espresso_boost',
-        marcus: 'pier9_sting',
+      const allowedActionsByNpc: Record<NpcId, NpcWorldAction[]> = {
+        zoya: [
+          'zoya_follow',
+          'zoya_stay',
+          'zoya_distract_cops',
+          'zoya_chai_heal',
+          'zoya_dance',
+        ],
+        marco: [
+          'tune_banshee',
+          'buy_nitro_armor',
+          'buy_bribe_pass',
+          'respray_cooldown',
+        ],
+        elena: ['espresso_boost'],
+        marcus: ['pier9_sting'],
+        meera: ['medkit_boost'],
+        aarav: ['drone_scan'],
       };
 
       let lastErr: unknown;
@@ -1409,7 +2097,8 @@ async function startServer() {
                 }
               : null;
           const worldAction: NpcWorldAction =
-            parsed.worldAction === allowedActionByNpc[npcId]
+            parsed.worldAction &&
+            allowedActionsByNpc[npcId].includes(parsed.worldAction)
               ? parsed.worldAction
               : null;
           const rumorSpread =
@@ -1519,6 +2208,567 @@ async function startServer() {
                 ? parsed.lineB.trim().slice(0, 150)
                 : 'Way ahead of you.',
           };
+          res.json(out);
+          return;
+        } catch (err) {
+          lastErr = err;
+          const status = (err as { status?: number })?.status;
+          if (status === 429 && isDailyQuotaExhausted(err)) {
+            modelQuotaCooldownUntil.set(model, Date.now() + 5 * 60 * 1000);
+          }
+        }
+      }
+      throw lastErr;
+    } catch (error) {
+      const formatted = formatApiErrorMessage(error);
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
+  app.post('/api/npc/live-encounter', async (req, res) => {
+    try {
+      const body = req.body as Partial<NpcLiveEncounterRequest>;
+      if (
+        !body ||
+        !body.npcAId ||
+        !body.npcBId ||
+        body.npcAId === body.npcBId ||
+        !(body.npcAId in NPC_SYSTEM_BLUEPRINTS) ||
+        !(body.npcBId in NPC_SYSTEM_BLUEPRINTS)
+      ) {
+        res.status(400).json({ error: 'Invalid live encounter request.' });
+        return;
+      }
+
+      const npcAId = body.npcAId as NpcId;
+      const npcBId = body.npcBId as NpcId;
+      const bpA = NPC_SYSTEM_BLUEPRINTS[npcAId];
+      const bpB = NPC_SYSTEM_BLUEPRINTS[npcBId];
+      const ai = getAiClient();
+      const modelsToTry = getOrderedModels();
+
+      const validEmotions: NpcEmotion[] = [
+        'Neutral',
+        'Friendly',
+        'Suspicious',
+        'Angry',
+        'Panicked',
+      ];
+
+      const pairAffinity = clamp(Number(body.pairAffinity ?? 20), -100, 100);
+      const aMemories = (body.npcAState?.memories ?? []).slice(-4);
+      const bMemories = (body.npcBState?.memories ?? []).slice(-4);
+      const aClaims = (body.npcAState?.claimsToldByPlayer ?? []).slice(-4);
+      const bClaims = (body.npcBState?.claimsToldByPlayer ?? []).slice(-4);
+      const langNote =
+        body.preferredLang === 'hi-IN'
+          ? 'Use natural, vivid conversational Hindi (Devanagari script) matching each character’s Indian street/noir/caring/child voice.'
+          : 'Use crisp, vivid conversational English with natural Indian urban flavor.';
+
+      const prompt = [
+        `Two Hack City NPCs just PHYSICALLY MET FACE-TO-FACE on the street at "${body.locationLabel || 'Vice Strip'}":`,
+        `- Character A: ${bpA.name} (${bpA.role}). Current trust in player: ${clamp(Number(body.npcAState?.trust ?? 40), 0, 100)}%, emotion: ${body.npcAState?.emotion || 'Neutral'}, goal: ${body.npcAState?.activeGoal || bpA.hiddenGoal}.`,
+        `  What A knows about the player: ${aMemories.length > 0 ? aMemories.join(' | ') : 'Nothing specific yet.'}`,
+        `  Claims the player personally told A: ${aClaims.length > 0 ? aClaims.join(' | ') : 'None yet.'}`,
+        `- Character B: ${bpB.name} (${bpB.role}). Current trust in player: ${clamp(Number(body.npcBState?.trust ?? 40), 0, 100)}%, emotion: ${body.npcBState?.emotion || 'Neutral'}, goal: ${body.npcBState?.activeGoal || bpB.hiddenGoal}.`,
+        `  What B knows about the player: ${bMemories.length > 0 ? bMemories.join(' | ') : 'Nothing specific yet.'}`,
+        `  Claims the player personally told B: ${bClaims.length > 0 ? bClaims.join(' | ') : 'None yet.'}`,
+        `- Their relationship with EACH OTHER: affinity ${pairAffinity} (-100 hostile rivals to +100 close allies).`,
+        `- World: ${body.world?.formattedTime || '01:45 AM'} (${body.world?.dayNightPhase || 'Deep Midnight'}), ${body.world?.weather || 'Heavy Neon Rain'}, ${body.world?.cityEvent || 'Downtown Bank Heist in Progress'}.`,
+        `- Player Status: City Reputation ${clamp(Number(body.cityReputation ?? 0), -100, 100)}, Police Wanted Stars: ${clamp(Number(body.playerWantedLevel ?? 0), 0, 5)}, Player Standing Nearby Eavesdropping: ${body.playerNearby ? 'YES (lower voices or glance at them!)' : 'NO'}.`,
+        `- Recent Rumors: ${Array.isArray(body.recentRumors) && body.recentRumors.length > 0 ? body.recentRumors.join(' | ') : 'None yet.'}`,
+        `- Recent Street Sightings: ${Array.isArray(body.recentObservations) && body.recentObservations.length > 0 ? body.recentObservations.join(' | ') : 'Quiet streets.'}`,
+        `- Uncovered Clues: ${Array.isArray(body.knownClues) && body.knownClues.length > 0 ? body.knownClues.join(' | ') : 'None yet.'}`,
+        '',
+        'Direct a short, realistic 3-line face-to-face street conversation (A speaks -> B replies -> A reacts).',
+        `- ${langNote}`,
+        '- Each spoken line MUST be punchy and under 16 words so it reads cleanly in a floating 3D speech bubble.',
+        '- CROSS-NPC FACT-CHECKING (CRITICAL): Compare what the player told A against what the player told B (and their memories). If the player gave conflicting stories, played both sides, or lied to one of them, have A and B expose the contradiction in their lines, set "contradictionExposed" to a crisp 1-sentence summary of the double-cross caught (max 18 words), and drop trustShiftForA & trustShiftForB (-6 to -8). Otherwise set "contradictionExposed" to null.',
+        '- MEMORY TRANSFER: If B knows something important about the player (crimes, clues, trust) that A did not know yet, set "sharedMemoryForA" to a crisp 1-sentence memory A just learned from B (max 16 words), else null. Same for "sharedMemoryForB".',
+        '- If one warns the other about the player (or vouches for them), reflect that in trustShiftForA / trustShiftForB (-8 to +8) and emotionA / emotionB.',
+        '- Set affinityDelta (-10 to +10) for how this meeting changed A and B’s relationship with each other.',
+      ].join('\n');
+
+      const schema = {
+        type: Type.OBJECT,
+        properties: {
+          topic: { type: Type.STRING, description: 'Short 3-5 word meeting topic.' },
+          lineA: { type: Type.STRING, description: 'Opening spoken line by Character A (<=16 words).' },
+          lineB: { type: Type.STRING, description: 'Direct reply by Character B (<=16 words).' },
+          lineC: { type: Type.STRING, description: 'Brief reaction/parting line by Character A (<=16 words).' },
+          sharedMemoryForA: {
+            type: Type.STRING,
+            nullable: true,
+            description: 'One-sentence fact Character A just learned from Character B about the player or heist, else null.',
+          },
+          sharedMemoryForB: {
+            type: Type.STRING,
+            nullable: true,
+            description: 'One-sentence fact Character B just learned from Character A about the player or heist, else null.',
+          },
+          contradictionExposed: {
+            type: Type.STRING,
+            nullable: true,
+            description: 'One-sentence summary ONLY if A and B caught the player telling conflicting stories to each of them, else null.',
+          },
+          emotionA: { type: Type.STRING, enum: validEmotions },
+          emotionB: { type: Type.STRING, enum: validEmotions },
+          trustShiftForA: { type: Type.INTEGER, description: 'Shift to A trust in player (-8 to +8).' },
+          trustShiftForB: { type: Type.INTEGER, description: 'Shift to B trust in player (-8 to +8).' },
+          affinityDelta: { type: Type.INTEGER, description: 'Change in A-B relationship affinity (-10 to +10).' },
+        },
+        required: [
+          'topic',
+          'lineA',
+          'lineB',
+          'lineC',
+          'sharedMemoryForA',
+          'sharedMemoryForB',
+          'contradictionExposed',
+          'emotionA',
+          'emotionB',
+          'trustShiftForA',
+          'trustShiftForB',
+          'affinityDelta',
+        ],
+      };
+
+      let lastErr: unknown;
+      for (const model of modelsToTry) {
+        try {
+          const response = await ai.models.generateContent({
+            model,
+            contents: prompt,
+            config: {
+              ...(model === 'gemini-4-hydrogen'
+                ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+                : {}),
+              responseMimeType: 'application/json',
+              responseSchema: schema,
+            },
+          });
+          const parsed = JSON.parse(
+            (response.text ?? '{}').trim()
+          ) as Partial<NpcLiveEncounterResponse>;
+
+          const cleanMem = (val: unknown): string | null =>
+            typeof val === 'string' &&
+            val.trim().length > 4 &&
+            val.trim().toLowerCase() !== 'null'
+              ? val.trim().slice(0, 150)
+              : null;
+
+          const out: NpcLiveEncounterResponse = {
+            topic:
+              typeof parsed.topic === 'string' && parsed.topic.trim()
+                ? parsed.topic.trim().slice(0, 60)
+                : 'Street Catch-Up',
+            lineA:
+              typeof parsed.lineA === 'string' && parsed.lineA.trim()
+                ? parsed.lineA.trim().slice(0, 140)
+                : 'Quiet night on your end, or more trouble?',
+            lineB:
+              typeof parsed.lineB === 'string' && parsed.lineB.trim()
+                ? parsed.lineB.trim().slice(0, 140)
+                : 'Hardly quiet with sirens all over downtown.',
+            lineC:
+              typeof parsed.lineC === 'string' && parsed.lineC.trim()
+                ? parsed.lineC.trim().slice(0, 140)
+                : 'Stay sharp out here—we will talk again soon.',
+            sharedMemoryForA: cleanMem(parsed.sharedMemoryForA),
+            sharedMemoryForB: cleanMem(parsed.sharedMemoryForB),
+            contradictionExposed: cleanMem(parsed.contradictionExposed),
+            emotionA: validEmotions.includes(parsed.emotionA as NpcEmotion)
+              ? (parsed.emotionA as NpcEmotion)
+              : (body.npcAState?.emotion ?? 'Neutral'),
+            emotionB: validEmotions.includes(parsed.emotionB as NpcEmotion)
+              ? (parsed.emotionB as NpcEmotion)
+              : (body.npcBState?.emotion ?? 'Neutral'),
+            trustShiftForA: clamp(Math.round(Number(parsed.trustShiftForA ?? 0)), -8, 8),
+            trustShiftForB: clamp(Math.round(Number(parsed.trustShiftForB ?? 0)), -8, 8),
+            affinityDelta: clamp(Math.round(Number(parsed.affinityDelta ?? 2)), -10, 10),
+          };
+          res.json(out);
+          return;
+        } catch (err) {
+          lastErr = err;
+          const status = (err as { status?: number })?.status;
+          if (status === 429 && isDailyQuotaExhausted(err)) {
+            modelQuotaCooldownUntil.set(model, Date.now() + 5 * 60 * 1000);
+          }
+        }
+      }
+      throw lastErr;
+    } catch (error) {
+      const formatted = formatApiErrorMessage(error);
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
+  app.post('/api/npc/group-chat', async (req, res) => {
+    try {
+      const body = req.body as Partial<GroupChatRequest>;
+      if (
+        !body ||
+        !body.primaryNpcId ||
+        !body.partnerNpcId ||
+        body.primaryNpcId === body.partnerNpcId ||
+        !(body.primaryNpcId in NPC_SYSTEM_BLUEPRINTS) ||
+        !(body.partnerNpcId in NPC_SYSTEM_BLUEPRINTS) ||
+        typeof body.playerMessage !== 'string' ||
+        !body.playerMessage.trim()
+      ) {
+        res.status(400).json({ error: 'Invalid multi-NPC group chat request.' });
+        return;
+      }
+
+      const idA = body.primaryNpcId as NpcId;
+      const idB = body.partnerNpcId as NpcId;
+      const bpA = NPC_SYSTEM_BLUEPRINTS[idA];
+      const bpB = NPC_SYSTEM_BLUEPRINTS[idB];
+      const ai = getAiClient();
+      const modelsToTry = getOrderedModels();
+
+      const pairAffinity = clamp(Number(body.pairAffinity ?? 20), -100, 100);
+      const historyLines = Array.isArray(body.recentHistory)
+        ? body.recentHistory
+            .slice(-6)
+            .map((h) => `${h.sender}: ${h.text}`)
+            .join('\n')
+        : '';
+      const cluesText = Array.isArray(body.knownClues) && body.knownClues.length > 0
+        ? body.knownClues.slice(-6).map((c) => `${c.title}: ${c.detail}`).join(' | ')
+        : 'None yet.';
+
+      const prompt = [
+        'You are directing a live 3-WAY GROUP CONVERSATION / CONFRONTATION in Hack City between the Player and TWO distinct AI NPCs standing together right now.',
+        '',
+        `CHARACTER A (Primary): ${bpA.name} (${bpA.role})`,
+        `- Persona: ${bpA.persona}`,
+        `- Trust in player: ${clamp(Number(body.primaryState?.trust ?? 40), 0, 100)}%, Emotion: ${body.primaryState?.emotion || 'Neutral'}`,
+        `- Personal Secret Agenda: ${body.primaryState?.personalGoalTitle || bpA.hiddenGoal}`,
+        `- What A remembers about player: ${(body.primaryState?.memories ?? []).slice(-4).join(' | ') || 'None yet.'}`,
+        `- Claims player previously told A: ${(body.primaryState?.claimsTold ?? []).slice(-4).join(' | ') || 'None yet.'}`,
+        '',
+        `CHARACTER B (Co-Speaker): ${bpB.name} (${bpB.role})`,
+        `- Persona: ${bpB.persona}`,
+        `- Trust in player: ${clamp(Number(body.partnerState?.trust ?? 40), 0, 100)}%, Emotion: ${body.partnerState?.emotion || 'Neutral'}`,
+        `- Personal Secret Agenda: ${body.partnerState?.personalGoalTitle || bpB.hiddenGoal}`,
+        `- What B remembers about player: ${(body.partnerState?.memories ?? []).slice(-4).join(' | ') || 'None yet.'}`,
+        `- Claims player previously told B: ${(body.partnerState?.claimsTold ?? []).slice(-4).join(' | ') || 'None yet.'}`,
+        '',
+        `WORLD & SOCIAL CONTEXT:`,
+        `- Time/Weather/Event: ${body.world?.formattedTime || '01:45 AM'}, ${body.world?.weather || 'Heavy Neon Rain'}, ${body.world?.cityEvent || 'Downtown Bank Heist in Progress'}`,
+        ...(body.world?.recentWeatherChange
+          ? [`- RECENT WEATHER SHIFT BOTH NPCS JUST NOTICED: ${body.world.recentWeatherChange}`]
+          : []),
+        `- Relationship between A and B: affinity ${pairAffinity} (-100 rivals to +100 allies)`,
+        `- City Reputation: ${clamp(Number(body.cityReputation ?? 0), -100, 100)}`,
+        `- Known Heist Clues: ${cluesText}`,
+        historyLines ? `\nRecent thread:\n${historyLines}` : '',
+        '',
+        `PLAYER JUST SAID TO BOTH OF THEM:`,
+        `"${body.playerMessage.trim().slice(0, 800)}"`,
+        '',
+        'DIRECTING RULES:',
+        '- Match the player language automatically: if the player wrote Hindi or Hinglish, BOTH replyA and replyB MUST be in authentic spoken Hindi (Devanagari) and replyLang = "hi-IN"; otherwise natural English and replyLang = "en-US".',
+        '- replyA (1-3 vivid sentences): Character A responds directly to the player AND glances at or references Character B.',
+        '- replyB (1-3 vivid sentences): Character B interrupts, reacts to what Character A just said, backs up the player, challenges Character A, OR exposes a lie if the player told A and B conflicting stories!',
+        '- If the player was caught contradicting themselves across A and B, set "lieExposed" to a crisp 1-sentence summary of the lie exposed on the spot (and drop trust); otherwise null.',
+      ].join('\n');
+
+      const schema = {
+        type: Type.OBJECT,
+        properties: {
+          replyA: { type: Type.STRING, description: 'Spoken response from Character A (1-3 vivid sentences).' },
+          replyB: { type: Type.STRING, description: 'Spoken interruption/reaction from Character B (1-3 vivid sentences).' },
+          replyLang: { type: Type.STRING, enum: ['en-US', 'hi-IN'] },
+          emotionA: { type: Type.STRING, enum: VALID_EMOTIONS },
+          emotionB: { type: Type.STRING, enum: VALID_EMOTIONS },
+          trustChangeA: { type: Type.INTEGER, description: 'Trust change for Character A (-10 to +12).' },
+          trustChangeB: { type: Type.INTEGER, description: 'Trust change for Character B (-10 to +12).' },
+          pairAffinityDelta: { type: Type.INTEGER, description: 'How this moment shifted A and B bond (-10 to +10).' },
+          lieExposed: {
+            type: Type.STRING,
+            nullable: true,
+            description: 'One-sentence summary if a contradiction or lie was exposed during the 3-way chat, else null.',
+          },
+          newMemoryForA: { type: Type.STRING, nullable: true },
+          newMemoryForB: { type: Type.STRING, nullable: true },
+          reputationDelta: { type: Type.INTEGER, description: 'City reputation delta (-8 to +8).' },
+        },
+        required: [
+          'replyA',
+          'replyB',
+          'replyLang',
+          'emotionA',
+          'emotionB',
+          'trustChangeA',
+          'trustChangeB',
+          'pairAffinityDelta',
+          'lieExposed',
+          'newMemoryForA',
+          'newMemoryForB',
+          'reputationDelta',
+        ],
+      };
+
+      let lastErr: unknown;
+      for (const model of modelsToTry) {
+        try {
+          const response = await ai.models.generateContent({
+            model,
+            contents: prompt,
+            config: {
+              ...(model === 'gemini-4-hydrogen'
+                ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+                : {}),
+              responseMimeType: 'application/json',
+              responseSchema: schema,
+            },
+          });
+          const parsed = JSON.parse(
+            (response.text ?? '{}').trim()
+          ) as Partial<GroupChatResponse>;
+          const clean = (v: unknown) =>
+            typeof v === 'string' && v.trim().length > 3 && v.trim().toLowerCase() !== 'null'
+              ? v.trim().slice(0, 160)
+              : null;
+          const replyA =
+            typeof parsed.replyA === 'string' && parsed.replyA.trim()
+              ? parsed.replyA.trim().slice(0, 420)
+              : 'Hold on—let’s hear what both of us think about that.';
+          const replyB =
+            typeof parsed.replyB === 'string' && parsed.replyB.trim()
+              ? parsed.replyB.trim().slice(0, 420)
+              : 'Wait a second, I’m not buying that so fast.';
+          const hasDevanagari = /[\u0900-\u097F]/.test(`${replyA} ${replyB}`);
+          const out: GroupChatResponse = {
+            replyA,
+            replyB,
+            replyLang: parsed.replyLang === 'hi-IN' || hasDevanagari ? 'hi-IN' : 'en-US',
+            emotionA: VALID_EMOTIONS.includes(parsed.emotionA as NpcEmotion)
+              ? (parsed.emotionA as NpcEmotion)
+              : (body.primaryState?.emotion ?? 'Neutral'),
+            emotionB: VALID_EMOTIONS.includes(parsed.emotionB as NpcEmotion)
+              ? (parsed.emotionB as NpcEmotion)
+              : (body.partnerState?.emotion ?? 'Neutral'),
+            trustChangeA: clamp(Math.round(Number(parsed.trustChangeA ?? 0)), -10, 12),
+            trustChangeB: clamp(Math.round(Number(parsed.trustChangeB ?? 0)), -10, 12),
+            pairAffinityDelta: clamp(Math.round(Number(parsed.pairAffinityDelta ?? 0)), -10, 10),
+            lieExposed: clean(parsed.lieExposed),
+            newMemoryForA: clean(parsed.newMemoryForA),
+            newMemoryForB: clean(parsed.newMemoryForB),
+            reputationDelta: clamp(Math.round(Number(parsed.reputationDelta ?? 0)), -8, 8),
+          };
+          res.json(out);
+          return;
+        } catch (err) {
+          lastErr = err;
+          const status = (err as { status?: number })?.status;
+          if (status === 429 && isDailyQuotaExhausted(err)) {
+            modelQuotaCooldownUntil.set(model, Date.now() + 5 * 60 * 1000);
+          }
+        }
+      }
+      throw lastErr;
+    } catch (error) {
+      const formatted = formatApiErrorMessage(error);
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
+  app.post('/api/chronicle/generate', async (req, res) => {
+    try {
+      const body = req.body as Partial<ChronicleRequest>;
+      if (
+        !body ||
+        (body.outcome !== 'vault_victory' && body.outcome !== 'busted_five_stars')
+      ) {
+        res.status(400).json({ error: 'Invalid chronicle request payload.' });
+        return;
+      }
+
+      const ai = getAiClient();
+      const modelsToTry = getOrderedModels();
+
+      const standingsSummary = Array.isArray(body.npcStandings)
+        ? body.npcStandings
+            .map(
+              (n) =>
+                `- ${n.name} (${n.role}): Trust ${clamp(Number(n.trust ?? 0), 0, 100)}%, Mood ${n.emotion}, Secret ${n.secretUnlocked ? 'Revealed' : 'Kept'}${n.topMemory ? ` | Key memory: "${n.topMemory}"` : ''}`
+            )
+            .join('\n')
+        : 'No recorded NPC dossiers.';
+
+      const outcomeContext =
+        body.outcome === 'vault_victory'
+          ? 'OUTCOME: VICTORY — The player successfully pulled off the "Downtown Vault Finale" at Vice City Bank Plaza, walking away as a midnight legend of Hack City.'
+          : 'OUTCOME: CAPTURED AT 5 STARS — After reaching a maximum 5-Star VCPD manhunt, patrol cruisers and choppers cornered and busted the player, locking them behind maximum-security iron bars.';
+
+      const prompt = [
+        'You are the Editor-in-Chief of "The Hack City Chronicle", a sharp, atmospheric noir metro broadsheet.',
+        'Write a personalized special-edition front-page newspaper article chronicling the player’s entire run across Hack City.',
+        '',
+        outcomeContext,
+        `- Final Wallet: ${Number(body.credits ?? 0)} Credits (₡)`,
+        `- City Reputation: ${clamp(Number(body.cityReputation ?? 0), -100, 100)} (-100 Infamous Outlaw to +100 Beloved Folk Hero)`,
+        `- Contracts / Quests Completed: ${Number(body.questsCompleted ?? 0)}${Array.isArray(body.completedQuestTitles) && body.completedQuestTitles.length > 0 ? ` (${body.completedQuestTitles.slice(-5).join(', ')})` : ''}`,
+        `- Harbor Pier 9 Bank Heist Sting: ${body.pier9Arrested ? 'Player helped Inspector Arjun bust the getaway crew at Pier 9' : 'Unresolved / left to the shadows'}`,
+        `- Uncovered Clues: ${Array.isArray(body.cluesUncovered) && body.cluesUncovered.length > 0 ? body.cluesUncovered.slice(-6).join(' | ') : 'Minimal paper trail left behind'}`,
+        `- Final City Conditions: ${body.cityTime || '02:30 AM'}, ${body.weather || 'Heavy Neon Rain'}, Final Wanted Level: ${clamp(Number(body.wantedLevelAtEnd ?? 0), 0, 5)} Stars`,
+        `- Street Rumors Circulating: ${Array.isArray(body.recentRumors) && body.recentRumors.length > 0 ? body.recentRumors.slice(-4).join(' | ') : 'Whispers along Vice Strip'}`,
+        '',
+        'KEY CHARACTER ALLIANCES & RIVALRIES:',
+        standingsSummary,
+        '',
+        'EDITORIAL GUIDELINES:',
+        '- Reflect the player’s actual reputation, credits, quests, and alliances accurately (e.g., high reputation reads like a midnight folk hero; negative reputation reads like a ruthless phantom kingpin; 5-star bust reads like a dramatic manhunt takedown).',
+        '- Mention 2-3 of the real Hack City characters by name (e.g. Zoya, Vikram, Ananya, Inspector Arjun, Dr. Meera, Aarav) naturally in the story and in npcFates.',
+        '- Keep leadStory to exactly 2 crisp, vivid journalistic paragraphs (55-80 words each).',
+        '- Keep epilogueQuote to 1 punchy quote (max 24 words) attributed to either the player’s closest ally or sharpest rival.',
+        '- Include 4 entries in npcFates with crisp 1-sentence reactions (max 20 words each).',
+      ].join('\n');
+
+      const schema = {
+        type: Type.OBJECT,
+        properties: {
+          editionTag: {
+            type: Type.STRING,
+            description: 'Short newspaper edition banner such as "MIDNIGHT SPECIAL EDITION".',
+          },
+          headline: {
+            type: Type.STRING,
+            description: 'Punchy front-page broadsheet headline (6-12 words).',
+          },
+          subheadline: {
+            type: Type.STRING,
+            description: 'Concise editorial deck sentence (12-22 words).',
+          },
+          cityVerdictTitle: {
+            type: Type.STRING,
+            description: 'Short 2-4 word legacy title earned by the player (e.g., "The Velvet Phantom", "Vice Strip Legend", "Five-Star Fugitive").',
+          },
+          leadStory: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+            description: 'Exactly 2 vivid broadsheet paragraphs covering the finale and the player’s choices.',
+          },
+          epilogueQuote: {
+            type: Type.STRING,
+            description: 'One memorable direct quote from a Hack City character reacting to the player.',
+          },
+          quoteSpeaker: {
+            type: Type.STRING,
+            description: 'Name of the character quoted.',
+          },
+          quoteRole: {
+            type: Type.STRING,
+            description: 'Role/title of the character quoted.',
+          },
+          npcFates: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                npcName: { type: Type.STRING },
+                role: { type: Type.STRING },
+                verdict: {
+                  type: Type.STRING,
+                  description: 'One concise sentence on how this character remembers the player.',
+                },
+              },
+              required: ['npcName', 'role', 'verdict'],
+            },
+            description: '4 short character fate lines.',
+          },
+        },
+        required: [
+          'editionTag',
+          'headline',
+          'subheadline',
+          'cityVerdictTitle',
+          'leadStory',
+          'epilogueQuote',
+          'quoteSpeaker',
+          'quoteRole',
+          'npcFates',
+        ],
+      };
+
+      let lastErr: unknown;
+      for (const model of modelsToTry) {
+        try {
+          const response = await ai.models.generateContent({
+            model,
+            contents: prompt,
+            config: {
+              ...(model === 'gemini-4-hydrogen'
+                ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+                : {}),
+              responseMimeType: 'application/json',
+              responseSchema: schema,
+            },
+          });
+          const parsed = JSON.parse(
+            (response.text ?? '{}').trim()
+          ) as Partial<ChronicleEdition>;
+
+          const leadStory =
+            Array.isArray(parsed.leadStory) && parsed.leadStory.length > 0
+              ? parsed.leadStory
+                  .filter((p): p is string => typeof p === 'string' && p.trim().length > 0)
+                  .slice(0, 3)
+              : [
+                  'Neon rain washed over Vice Strip as witnesses pieced together the final chapter of tonight’s citywide saga.',
+                ];
+
+          const npcFates = Array.isArray(parsed.npcFates)
+            ? parsed.npcFates
+                .filter(
+                  (f): f is { npcName: string; role: string; verdict: string } =>
+                    Boolean(f && typeof f.npcName === 'string' && typeof f.verdict === 'string')
+                )
+                .slice(0, 4)
+            : [];
+
+          const out: ChronicleEdition = {
+            editionTag:
+              typeof parsed.editionTag === 'string' && parsed.editionTag.trim()
+                ? parsed.editionTag.trim().slice(0, 60)
+                : 'SPECIAL MIDNIGHT EDITION',
+            headline:
+              typeof parsed.headline === 'string' && parsed.headline.trim()
+                ? parsed.headline.trim().slice(0, 120)
+                : body.outcome === 'vault_victory'
+                  ? 'Downtown Vault Breached as Midnight Legend Vanishes Into the Rain'
+                  : 'Five-Star Manhunt Ends Behind Iron Bars at VCPD Lockup',
+            subheadline:
+              typeof parsed.subheadline === 'string' && parsed.subheadline.trim()
+                ? parsed.subheadline.trim().slice(0, 200)
+                : 'Citizens across Hack City weigh the aftermath of a night that reshaped Vice Strip.',
+            cityVerdictTitle:
+              typeof parsed.cityVerdictTitle === 'string' && parsed.cityVerdictTitle.trim()
+                ? parsed.cityVerdictTitle.trim().slice(0, 50)
+                : body.outcome === 'vault_victory'
+                  ? 'Vault Mastermind'
+                  : 'Five-Star Fugitive',
+            leadStory,
+            epilogueQuote:
+              typeof parsed.epilogueQuote === 'string' && parsed.epilogueQuote.trim()
+                ? parsed.epilogueQuote.trim().slice(0, 220)
+                : 'Hack City never forgets someone who drives that fast through midnight rain.',
+            quoteSpeaker:
+              typeof parsed.quoteSpeaker === 'string' && parsed.quoteSpeaker.trim()
+                ? parsed.quoteSpeaker.trim().slice(0, 60)
+                : 'Vikram "Vicks" Rao',
+            quoteRole:
+              typeof parsed.quoteRole === 'string' && parsed.quoteRole.trim()
+                ? parsed.quoteRole.trim().slice(0, 60)
+                : 'Street Mechanic',
+            npcFates,
+          };
+
           res.json(out);
           return;
         } catch (err) {

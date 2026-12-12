@@ -19,7 +19,7 @@ function NpcAvatar({
 }: {
   src: string;
   name: string;
-  accent: 'cyan' | 'amber' | 'magenta';
+  accent: 'cyan' | 'amber' | 'magenta' | 'emerald' | 'sky' | 'rose';
 }) {
   const [failed, setFailed] = useState(false);
   const initials = name
@@ -34,7 +34,13 @@ function NpcAvatar({
       ? 'from-cyan-950 to-slate-900 text-cyan-300'
       : accent === 'amber'
         ? 'from-amber-950 to-slate-900 text-amber-300'
-        : 'from-fuchsia-950 to-slate-900 text-fuchsia-300';
+        : accent === 'emerald'
+          ? 'from-emerald-950 to-slate-900 text-emerald-300'
+          : accent === 'sky'
+            ? 'from-sky-950 to-slate-900 text-sky-300'
+            : accent === 'rose'
+              ? 'from-rose-950 to-slate-900 text-rose-300'
+              : 'from-fuchsia-950 to-slate-900 text-fuchsia-300';
 
   if (failed) {
     return (
@@ -106,14 +112,26 @@ export function NpcSidebar({
                 ? 'border-cyan-400/55 bg-[#1B1633]'
                 : profile.accent === 'amber'
                   ? 'border-amber-400/55 bg-[#1D162E]'
-                  : 'border-fuchsia-400/55 bg-[#1E1432]';
+                  : profile.accent === 'emerald'
+                    ? 'border-emerald-400/55 bg-[#12262A]'
+                    : profile.accent === 'sky'
+                      ? 'border-sky-400/55 bg-[#132236]'
+                      : profile.accent === 'rose'
+                        ? 'border-rose-400/55 bg-[#26142A]'
+                        : 'border-fuchsia-400/55 bg-[#1E1432]';
 
             const barColor =
               profile.accent === 'cyan'
                 ? 'bg-cyan-400'
                 : profile.accent === 'amber'
                   ? 'bg-amber-400'
-                  : 'bg-fuchsia-400';
+                  : profile.accent === 'emerald'
+                    ? 'bg-emerald-400'
+                    : profile.accent === 'sky'
+                      ? 'bg-sky-400'
+                      : profile.accent === 'rose'
+                        ? 'bg-rose-400'
+                        : 'bg-fuchsia-400';
 
             return (
               <button

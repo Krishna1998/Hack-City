@@ -125,3 +125,22 @@
     );
 }
 
+@keyframes hc-ticker-scroll {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.hc-radio-marquee {
+  width: max-content;
+  animation: hc-ticker-scroll 48s linear infinite;
+}
+
+.hc-radio-marquee:hover {
+  animation-play-state: paused;
+}
+
+

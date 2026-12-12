@@ -1,32 +1,68 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
+  BriefcaseMedical,
+  Coffee,
+  Coins,
+  FileSearch,
+  Flame,
+  Gift,
+  Heart,
   Loader2,
   MapPin,
   Mic,
   MicOff,
+  Music,
+  Navigation,
+  Package,
+  Paintbrush,
   Send,
+  Shield,
+  ShieldAlert,
   Sparkles,
+  UserPlus,
+  Users,
   Volume2,
   VolumeX,
+  Wrench,
+  X,
+  Zap,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import {
+  COMPANION_SKILLS,
   EMOTION_STYLES,
+  ESPRESSO_BOOST_COST,
+  MAX_MEDICAL_KITS,
+  MAX_POLICE_BRIBE_PASSES,
+  NITRO_ARMOR_COST,
+  NPC_ORDER,
+  NPC_PROFILES,
+  POLICE_BRIBE_PASS_COST,
+  RESPRAY_COOLDOWN_COST,
   getContextualQuickPrompts,
+  getMedicalKitPrice,
 } from '../data/npcs';
 import type {
+  InventoryItem,
+  NpcId,
   NpcProfile,
   NpcRuntimeState,
+  PlayerState,
   SharedClue,
   SpeechInputLang,
   SpeechLang,
+  WorldEffectsState,
+  ZoyaCompanionAction,
 } from '../types/simulation';
 
 interface DialogueHubProps {
   profile: NpcProfile;
   runtime: NpcRuntimeState;
   clues: SharedClue[];
+  player: PlayerState;
+  worldEffects?: WorldEffectsState;
+  meeraTrust: number;
   isSending: boolean;
   apiError: string | null;
   autoSpeak: boolean;
@@ -35,6 +71,24 @@ interface DialogueHubProps {
   interimTranscript: string;
   speechError: string | null;
   speakingMessageId: string | null;
+  zoyaFollowing?: boolean;
+  activeCompanionId?: NpcId | null;
+  companionSkillCooldownSec?: number;
+  groupPartnerId?: NpcId | null;
+  onSetGroupPartner?: (partnerId: NpcId | null) => void;
+  onRecruitCompanion?: (npcId: NpcId | null) => void;
+  onTriggerCompanionSkill?: (npcId: NpcId) => void;
+  onZoyaCommand?: (action: ZoyaCompanionAction) => void;
+  onBuyMedicalKit: () => void;
+  onUseMedicalKit: () => void;
+  onBuyNitroArmor?: () => void;
+  onBuyEspressoBoost?: () => void;
+  onBuyBribePass?: () => void;
+  onUseBribePass?: () => void;
+  onResprayCoolDown?: () => void;
+  onBribeCredits: (amount: number) => void;
+  onGiftItem: (item: InventoryItem) => void;
+  onPresentClue: (clue: SharedClue) => void;
   onSendMessage: (text: string) => void;
   onRetryLast: () => void;
   onDismissError: () => void;
@@ -49,6 +103,9 @@ export function DialogueHub({
   profile,
   runtime,
   clues,
+  player,
+  worldEffects,
+  meeraTrust,
   isSending,
   apiError,
   autoSpeak,
@@ -57,6 +114,24 @@ export function DialogueHub({
   interimTranscript,
   speechError,
   speakingMessageId,
+  zoyaFollowing = false,
+  activeCompanionId = null,
+  companionSkillCooldownSec = 0,
+  groupPartnerId = null,
+  onSetGroupPartner,
+  onRecruitCompanion,
+  onTriggerCompanionSkill,
+  onZoyaCommand,
+  onBuyMedicalKit,
+  onUseMedicalKit,
+  onBuyNitroArmor,
+  onBuyEspressoBoost,
+  onBuyBribePass,
+  onUseBribePass,
+  onResprayCoolDown,
+  onBribeCredits,
+  onGiftItem,
+  onPresentClue,
   onSendMessage,
   onRetryLast,
   onDismissError,
@@ -67,6 +142,8 @@ export function DialogueHub({
   onStopSpeaking,
 }: DialogueHubProps) {
   const [input, setInput] = useState('');
+  const [activeActionTray, setActiveActionTray] = useState<'gift' | 'clue' | null>(null);
+  const [showGroupPicker, setShowGroupPicker] = useState(false);
   const [sceneFailed, setSceneFailed] = useState(false);
   const [portraitFailed, setPortraitFailed] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
@@ -74,7 +151,24 @@ export function DialogueHub({
   useEffect(() => {
     setSceneFailed(false);
     setPortraitFailed(false);
+    setActiveActionTray(null);
+    setShowGroupPicker(false);
   }, [profile.id]);
+
+  const giftableItems: InventoryItem[] = [
+    ...(player.inventory ?? []).filter((item) => item.quantity > 0),
+    ...(player.medicalKits > 0
+      ? [
+          {
+            id: 'trauma_medkit' as const,
+            name: 'Trauma Medical Kit',
+            description: 'Sealed clinic-grade emergency medkit.',
+            quantity: player.medicalKits,
+            category: 'medical' as const,
+          },
+        ]
+      : []),
+  ];
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -102,10 +196,16 @@ export function DialogueHub({
       ? 'from-cyan-500 to-teal-300'
       : profile.accent === 'amber'
         ? 'from-amber-500 to-yellow-300'
-        : 'from-fuchsia-500 to-pink-300';
+        : profile.accent === 'emerald'
+          ? 'from-emerald-500 to-teal-300'
+          : profile.accent === 'sky'
+            ? 'from-sky-500 to-cyan-300'
+            : profile.accent === 'rose'
+              ? 'from-rose-500 to-pink-300'
+              : 'from-fuchsia-500 to-pink-300';
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col bg-[#0B0917]">
+    <div className="flex-1 min-h-0 flex flex-col bg-[#0B0917] overflow-hidden">
       {/* Compact Active NPC Header Banner */}
       <section className="relative shrink-0 border-b border-slate-400/15 overflow-hidden">
         {!sceneFailed ? (
@@ -202,11 +302,397 @@ export function DialogueHub({
               />
             </div>
           </div>
+
+          {/* Multi-NPC 3-Way Group Chat & Universal Companion Recruitment Row */}
+          {(() => {
+            const skill = COMPANION_SKILLS[profile.id];
+            const isThisCompanion = activeCompanionId === profile.id;
+            const canRecruit = runtime.trust >= skill.requiredTrust || isThisCompanion;
+            const partnerProfile =
+              groupPartnerId && groupPartnerId !== profile.id
+                ? NPC_PROFILES[groupPartnerId]
+                : null;
+            return (
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-1.5">
+                  {onSetGroupPartner && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (partnerProfile) {
+                          onSetGroupPartner(null);
+                          setShowGroupPicker(false);
+                        } else {
+                          setShowGroupPicker((v) => !v);
+                        }
+                      }}
+                      className={`flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors whitespace-nowrap ${
+                        partnerProfile
+                          ? 'bg-fuchsia-500/20 border-fuchsia-400/50 text-fuchsia-200 hover:bg-fuchsia-500/30'
+                          : 'bg-[#100D20]/90 border-slate-400/20 text-slate-200 hover:border-cyan-400/45 hover:text-cyan-200'
+                      }`}
+                    >
+                      <Users className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">
+                        {partnerProfile
+                          ? `3-Way: +${partnerProfile.shortName.split(' ')[0]} ×`
+                          : 'Add 2nd NPC'}
+                      </span>
+                    </button>
+                  )}
+
+                  {onRecruitCompanion && (
+                    <button
+                      type="button"
+                      disabled={!canRecruit}
+                      onClick={() =>
+                        onRecruitCompanion(isThisCompanion ? null : profile.id)
+                      }
+                      title={
+                        canRecruit
+                          ? `${skill.skillName}: ${skill.passiveDesc}`
+                          : `Reach ${skill.requiredTrust}% Trust to recruit ${profile.shortName}`
+                      }
+                      className={`flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors whitespace-nowrap ${
+                        isThisCompanion
+                          ? 'bg-emerald-500 text-slate-950 border-emerald-400 hover:bg-emerald-400'
+                          : canRecruit
+                            ? 'bg-[#100D20]/90 border-emerald-400/40 text-emerald-200 hover:bg-emerald-500/20'
+                            : 'bg-[#100D20]/60 border-slate-600/30 text-slate-500 cursor-not-allowed'
+                      }`}
+                    >
+                      <UserPlus className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">
+                        {isThisCompanion
+                          ? 'Dismiss Crew'
+                          : canRecruit
+                            ? 'Recruit Crew'
+                            : `Crew (${skill.requiredTrust}%)`}
+                      </span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Group Chat Partner Picker */}
+                {showGroupPicker && onSetGroupPartner && !partnerProfile && (
+                  <div className="bg-[#100D20]/95 border border-fuchsia-400/35 rounded-lg p-2 space-y-1.5">
+                    <div className="text-[10px] text-fuchsia-200 font-medium">
+                      Bring a 2nd NPC into this conversation to confront or cross-check:
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {NPC_ORDER.filter((id) => id !== profile.id).map((id) => (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => {
+                            onSetGroupPartner(id);
+                            setShowGroupPicker(false);
+                          }}
+                          className="px-2 py-1 rounded-md bg-[#1B1633] hover:bg-fuchsia-500/25 border border-slate-400/20 text-[10px] font-medium text-slate-200 transition-colors"
+                        >
+                          + {NPC_PROFILES[id].shortName.split(' ')[0]}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Active Companion Unique Skill Bar (for non-Zoya companions; Zoya has her dedicated bar below) */}
+                {isThisCompanion && profile.id !== 'zoya' && onTriggerCompanionSkill && (
+                  <div className="bg-emerald-950/50 border border-emerald-400/35 rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-semibold text-emerald-200 truncate">
+                        {skill.skillName}
+                      </div>
+                      <div className="text-[10px] text-slate-300 truncate">
+                        {skill.passiveDesc}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={companionSkillCooldownSec > 0}
+                      onClick={() => onTriggerCompanionSkill(profile.id)}
+                      className="px-2.5 py-1 rounded-md bg-emerald-400 hover:bg-emerald-300 disabled:bg-slate-800 disabled:text-slate-400 text-slate-950 font-semibold text-[10px] transition-colors shrink-0 whitespace-nowrap font-mono tabular-nums"
+                    >
+                      {companionSkillCooldownSec > 0
+                        ? `${companionSkillCooldownSec}s`
+                        : skill.activeLabel}
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          {/* Zoya Kapoor Ride-or-Die Companion Quick Actions */}
+          {profile.id === 'zoya' && onZoyaCommand && (
+            <div className="bg-rose-950/55 border border-rose-400/35 rounded-lg px-2.5 py-2 space-y-1.5">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-semibold text-rose-200 inline-flex items-center gap-1.5">
+                  <Heart className="w-3.5 h-3.5 text-rose-400" />
+                  <span>Ride-or-Die Commands</span>
+                </span>
+                <span className="font-mono text-[10px] text-rose-300/90">
+                  {zoyaFollowing ? 'Following You' : 'At Marina'}
+                </span>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onZoyaCommand(zoyaFollowing ? 'zoya_stay' : 'zoya_follow')
+                  }
+                  className={`flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-md text-[10px] font-semibold transition-colors whitespace-nowrap ${
+                    zoyaFollowing
+                      ? 'bg-rose-500 text-slate-950 hover:bg-rose-400'
+                      : 'bg-[#100D20] text-rose-200 border border-rose-400/35 hover:bg-rose-500/20'
+                  }`}
+                >
+                  <Navigation className="w-3 h-3 shrink-0" />
+                  <span>{zoyaFollowing ? 'Stay' : 'Follow'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onZoyaCommand('zoya_dance')}
+                  className="flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-md bg-[#100D20] hover:bg-fuchsia-500/20 border border-fuchsia-400/35 text-[10px] font-semibold text-fuchsia-200 transition-colors whitespace-nowrap"
+                >
+                  <Music className="w-3 h-3 shrink-0" />
+                  <span>Dance</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onZoyaCommand('zoya_chai_heal')}
+                  className="flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-md bg-[#100D20] hover:bg-emerald-500/20 border border-emerald-400/35 text-[10px] font-semibold text-emerald-200 transition-colors whitespace-nowrap"
+                >
+                  <Coffee className="w-3 h-3 shrink-0" />
+                  <span>Chai</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onZoyaCommand('zoya_distract_cops')}
+                  className={`flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-md text-[10px] font-semibold transition-colors whitespace-nowrap ${
+                    player.wantedLevel > 0
+                      ? 'bg-amber-500 text-slate-950 hover:bg-amber-400'
+                      : 'bg-[#100D20] text-amber-200 border border-amber-400/35 hover:bg-amber-500/20'
+                  }`}
+                >
+                  <ShieldAlert className="w-3 h-3 shrink-0" />
+                  <span>Cops</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Vikram / Marco Garage Upgrades & Heat Counter */}
+          {profile.id === 'marco' && (
+            <div className="bg-cyan-950/55 border border-cyan-400/35 rounded-lg px-2.5 py-2 space-y-2">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-semibold text-cyan-200 inline-flex items-center gap-1.5">
+                  <Wrench className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>Garage Upgrades &amp; Heat Bay</span>
+                </span>
+                <span className="inline-flex items-center gap-0.5 font-mono text-[10px] text-amber-300 tabular-nums">
+                  <Coins className="w-2.5 h-2.5" />
+                  {player.credits}₡
+                </span>
+              </div>
+              <div className="grid grid-cols-1 gap-1.5">
+                {onBuyNitroArmor && (
+                  <div className="flex items-center justify-between gap-2 bg-[#100D20]/80 border border-slate-400/15 rounded-md px-2 py-1.5">
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-semibold text-fuchsia-200 flex items-center gap-1 truncate">
+                        <Flame className="w-3 h-3 text-amber-400 shrink-0" />
+                        <span>Nitro &amp; Armor (Banshee)</span>
+                      </div>
+                      <div className="text-[10px] text-slate-400 truncate">
+                        +50% top speed &amp; -60% crash damage
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={
+                        Boolean(worldEffects?.bansheeNitroArmor) ||
+                        player.credits < NITRO_ARMOR_COST
+                      }
+                      onClick={onBuyNitroArmor}
+                      className="px-2 py-1 rounded-md bg-fuchsia-500 hover:bg-fuchsia-400 disabled:bg-slate-800 disabled:text-slate-400 text-slate-950 font-semibold text-[10px] transition-colors shrink-0 whitespace-nowrap"
+                    >
+                      {worldEffects?.bansheeNitroArmor
+                        ? 'Equipped'
+                        : `${NITRO_ARMOR_COST}₡`}
+                    </button>
+                  </div>
+                )}
+
+                {onBuyBribePass && (
+                  <div className="flex items-center justify-between gap-2 bg-[#100D20]/80 border border-slate-400/15 rounded-md px-2 py-1.5">
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-semibold text-amber-200 flex items-center gap-1 truncate">
+                        <Shield className="w-3 h-3 text-amber-400 shrink-0" />
+                        <span>
+                          Police Bribe Pass ({player.policeBribePasses ?? 0}/
+                          {MAX_POLICE_BRIBE_PASSES})
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-slate-400 truncate">
+                        Instantly clears 2 Wanted Stars anytime
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {player.wantedLevel > 0 &&
+                        (player.policeBribePasses ?? 0) > 0 &&
+                        onUseBribePass && (
+                          <button
+                            type="button"
+                            onClick={onUseBribePass}
+                            className="px-2 py-1 rounded-md bg-amber-400 hover:bg-amber-300 text-slate-950 font-semibold text-[10px] transition-colors whitespace-nowrap"
+                          >
+                            Use -2★
+                          </button>
+                        )}
+                      <button
+                        type="button"
+                        disabled={
+                          (player.policeBribePasses ?? 0) >=
+                            MAX_POLICE_BRIBE_PASSES ||
+                          player.credits < POLICE_BRIBE_PASS_COST
+                        }
+                        onClick={onBuyBribePass}
+                        className="px-2 py-1 rounded-md bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-400 text-slate-950 font-semibold text-[10px] transition-colors whitespace-nowrap"
+                      >
+                        {(player.policeBribePasses ?? 0) >=
+                        MAX_POLICE_BRIBE_PASSES
+                          ? 'Full'
+                          : `${POLICE_BRIBE_PASS_COST}₡`}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {onResprayCoolDown && (
+                  <div className="flex items-center justify-between gap-2 bg-[#100D20]/80 border border-slate-400/15 rounded-md px-2 py-1.5">
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-semibold text-teal-200 flex items-center gap-1 truncate">
+                        <Paintbrush className="w-3 h-3 text-teal-400 shrink-0" />
+                        <span>Respray &amp; Cool Down</span>
+                      </div>
+                      <div className="text-[10px] text-slate-400 truncate">
+                        {player.wantedLevel > 0
+                          ? `Wipe all ${player.wantedLevel}★ Police Heat immediately`
+                          : 'No active Police Heat right now'}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={
+                        player.wantedLevel <= 0 ||
+                        player.credits < RESPRAY_COOLDOWN_COST
+                      }
+                      onClick={onResprayCoolDown}
+                      className="px-2 py-1 rounded-md bg-teal-400 hover:bg-teal-300 disabled:bg-slate-800 disabled:text-slate-400 text-slate-950 font-semibold text-[10px] transition-colors shrink-0 whitespace-nowrap"
+                    >
+                      {RESPRAY_COOLDOWN_COST}₡
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Ananya Midnight Synth Café Stamina Boost Counter */}
+          {profile.id === 'elena' && onBuyEspressoBoost && (
+            <div className="bg-amber-950/55 border border-amber-400/35 rounded-lg px-2.5 py-2 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[11px] font-semibold text-amber-200 flex items-center gap-1.5">
+                  <Zap className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span className="truncate">Espresso Stamina Boost</span>
+                </div>
+                <div className="text-[10px] text-slate-300 flex items-center gap-1.5 mt-0.5">
+                  <span>100% Stamina + 90s Sprint Surge</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-0.5 font-mono text-amber-300">
+                    <Coins className="w-2.5 h-2.5" />
+                    {player.credits}₡
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={player.credits < ESPRESSO_BOOST_COST}
+                onClick={onBuyEspressoBoost}
+                className="px-2.5 py-1 rounded-md bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-[11px] transition-colors shrink-0 whitespace-nowrap"
+              >
+                Buy {ESPRESSO_BOOST_COST}₡
+              </button>
+            </div>
+          )}
+
+          {/* Neon Mercy Clinic Pharmacy Counter (Dr. Meera Nair only) */}
+          {profile.id === 'meera' && (() => {
+            const kitPrice = getMedicalKitPrice(meeraTrust);
+            const isFull = player.medicalKits >= MAX_MEDICAL_KITS;
+            const canAfford = player.credits >= kitPrice;
+            return (
+              <div className="bg-emerald-950/60 border border-emerald-400/35 rounded-lg px-2.5 py-2 space-y-1.5">
+                <div className="text-[10px] text-emerald-200/90 leading-snug border-b border-emerald-400/20 pb-1.5">
+                  Private Doctor Consult · General Medicine · Sexual &amp; Reproductive Health · Mental Wellness · First Aid
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[11px] font-semibold text-emerald-200 flex items-center gap-1.5">
+                    <BriefcaseMedical className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <span className="truncate">Trauma Medical Kit</span>
+                    <span className="font-mono text-[10px] text-emerald-300/90">
+                      ({player.medicalKits}/{MAX_MEDICAL_KITS})
+                    </span>
+                  </div>
+                  <div className="text-[10px] text-slate-300 flex items-center gap-1.5 mt-0.5">
+                    <span>100% Heal + 60s Surge</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="inline-flex items-center gap-0.5 font-mono text-amber-300">
+                      <Coins className="w-2.5 h-2.5" />
+                      {player.credits}₡
+                    </span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {player.medicalKits > 0 && (
+                    <button
+                      type="button"
+                      onClick={onUseMedicalKit}
+                      title="Use Medical Kit now [H]"
+                      className="px-2 py-1 rounded-md bg-[#100D20] hover:bg-emerald-500/20 border border-emerald-400/45 text-[11px] font-semibold text-emerald-200 transition-colors"
+                    >
+                      Use
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={isFull || !canAfford}
+                    onClick={onBuyMedicalKit}
+                    title={
+                      isFull
+                        ? 'Medical Kit pouch is full'
+                        : !canAfford
+                          ? `Need ${kitPrice}₡`
+                          : meeraTrust >= 60
+                            ? 'Ally trust discount applied!'
+                            : 'Buy Trauma Medical Kit'
+                    }
+                    className="px-2.5 py-1 rounded-md bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold text-[11px] transition-colors whitespace-nowrap"
+                  >
+                    {isFull ? 'Full' : `Buy ${kitPrice}₡`}
+                  </button>
+                </div>
+                </div>
+              </div>
+            );
+          })()}
         </div>
       </section>
 
-      {/* Scrollable Compact Chat Transcript */}
-      <div className="flex-1 overflow-y-auto px-3.5 py-3.5 space-y-3">
+      {/* Auto-sized Scrollable Chat Transcript */}
+      <div className="min-h-0 overflow-y-auto px-3.5 py-3 space-y-3">
         {runtime.messages.map((msg) => {
           if (msg.sender === 'system') {
             return (
@@ -223,6 +709,11 @@ export function DialogueHub({
 
           const isPlayer = msg.sender === 'player';
           const isSpeaking = speakingMessageId === msg.id;
+          const speakerProfile =
+            !isPlayer && msg.speakerNpcId && msg.speakerNpcId !== profile.id
+              ? NPC_PROFILES[msg.speakerNpcId]
+              : profile;
+          const isCoSpeaker = !isPlayer && msg.speakerNpcId && msg.speakerNpcId !== profile.id;
 
           return (
             <motion.div
@@ -236,16 +727,30 @@ export function DialogueHub({
                 className={`max-w-[90%] rounded-xl px-3 py-2.5 ${
                   isPlayer
                     ? 'bg-cyan-500/15 border border-cyan-400/35 text-slate-100 rounded-br-xs'
-                    : 'bg-[#17132B] border border-slate-400/15 text-slate-100 rounded-bl-xs'
+                    : isCoSpeaker
+                      ? 'bg-fuchsia-950/45 border border-fuchsia-400/35 text-slate-100 rounded-bl-xs'
+                      : 'bg-[#17132B] border border-slate-400/15 text-slate-100 rounded-bl-xs'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 mb-1 text-[11px]">
                   <span
-                    className={`font-medium ${
-                      isPlayer ? 'text-cyan-300' : 'text-slate-300'
+                    className={`font-medium inline-flex items-center gap-1.5 ${
+                      isPlayer
+                        ? 'text-cyan-300'
+                        : isCoSpeaker
+                          ? 'text-fuchsia-300'
+                          : 'text-slate-300'
                     }`}
                   >
-                    {isPlayer ? 'You' : profile.shortName}
+                    {isCoSpeaker && (
+                      <img
+                        src={speakerProfile.portraitUrl}
+                        alt={speakerProfile.shortName}
+                        referrerPolicy="no-referrer"
+                        className="w-4 h-4 rounded-sm object-cover border border-fuchsia-400/40"
+                      />
+                    )}
+                    <span>{isPlayer ? 'You' : speakerProfile.shortName}</span>
                   </span>
                   <div className="flex items-center gap-1.5 text-slate-400 font-mono text-[10px] tabular-nums">
                     {!isPlayer && msg.trustDelta !== undefined && msg.trustDelta !== 0 && (
@@ -287,6 +792,23 @@ export function DialogueHub({
                     )}
                   </div>
                 </div>
+
+                {msg.actionTag && (
+                  <div
+                    className={`mb-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-semibold uppercase tracking-wide border ${
+                      msg.actionTag.kind === 'bribe_rejected'
+                        ? 'bg-rose-500/15 border-rose-400/40 text-rose-200'
+                        : msg.actionTag.kind === 'bribe_accepted'
+                          ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200'
+                          : msg.actionTag.kind === 'clue' ||
+                              msg.actionTag.kind === 'confrontation'
+                            ? 'bg-fuchsia-500/15 border-fuchsia-400/40 text-fuchsia-200'
+                            : 'bg-amber-500/15 border-amber-400/40 text-amber-200'
+                    }`}
+                  >
+                    <span>{msg.actionTag.label}</span>
+                  </div>
+                )}
 
                 <p className="text-[13px] leading-relaxed text-slate-100 whitespace-pre-wrap">
                   {msg.text}
@@ -372,8 +894,179 @@ export function DialogueHub({
         </div>
       )}
 
-      {/* Compact Quick Prompts & Composer */}
-      <div className="shrink-0 border-t border-slate-400/15 bg-[#100D20] p-3 space-y-2.5">
+      {/* Compact Quick Prompts, Interactive Mechanics & Composer */}
+      <div className="shrink-0 border-t border-slate-400/15 bg-[#100D20] p-3 space-y-2">
+        {/* Gift / Bribe & Present Clue Action Triggers */}
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            disabled={isSending}
+            onClick={() =>
+              setActiveActionTray((prev) => (prev === 'gift' ? null : 'gift'))
+            }
+            className={`flex-1 flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors whitespace-nowrap disabled:opacity-50 ${
+              activeActionTray === 'gift'
+                ? 'bg-amber-500/20 border-amber-400/60 text-amber-200'
+                : 'bg-[#17132B] border-slate-400/20 text-amber-200/90 hover:border-amber-400/45 hover:bg-amber-500/10'
+            }`}
+          >
+            <Gift className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+            <span>Gift / Bribe</span>
+            <span className="font-mono text-[10px] text-amber-300/90 tabular-nums">
+              ({player.credits}₡)
+            </span>
+          </button>
+
+          <button
+            type="button"
+            disabled={isSending}
+            onClick={() =>
+              setActiveActionTray((prev) => (prev === 'clue' ? null : 'clue'))
+            }
+            className={`flex-1 flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors whitespace-nowrap disabled:opacity-50 ${
+              activeActionTray === 'clue'
+                ? 'bg-fuchsia-500/20 border-fuchsia-400/60 text-fuchsia-200'
+                : 'bg-[#17132B] border-slate-400/20 text-fuchsia-200/90 hover:border-fuchsia-400/45 hover:bg-fuchsia-500/10'
+            }`}
+          >
+            <FileSearch className="w-3.5 h-3.5 shrink-0 text-fuchsia-400" />
+            <span>Present Clue</span>
+            <span className="font-mono text-[10px] text-fuchsia-300/90 tabular-nums">
+              ({clues.length})
+            </span>
+          </button>
+        </div>
+
+        {/* Inline Gift / Bribe Drawer */}
+        {activeActionTray === 'gift' && (
+          <div className="rounded-xl bg-[#151128] border border-amber-400/35 p-2.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-amber-200 flex items-center gap-1.5">
+                <Coins className="w-3.5 h-3.5 text-amber-400" />
+                <span>Offer Credits to {profile.shortName.split(' ')[0]}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setActiveActionTray(null)}
+                aria-label="Close Gift or Bribe tray"
+                className="text-slate-400 hover:text-white p-0.5"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {[50, 100, 200].map((amount) => {
+                const canAfford = player.credits >= amount;
+                return (
+                  <button
+                    key={amount}
+                    type="button"
+                    disabled={isSending || !canAfford}
+                    onClick={() => {
+                      setActiveActionTray(null);
+                      onBribeCredits(amount);
+                    }}
+                    className="py-1.5 px-2 rounded-lg bg-amber-500/15 hover:bg-amber-500/30 disabled:bg-slate-800/70 disabled:text-slate-500 border border-amber-400/40 disabled:border-slate-700 text-xs font-mono font-semibold text-amber-200 transition-colors tabular-nums"
+                  >
+                    {amount}₡
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="pt-1.5 border-t border-slate-400/15 space-y-1.5">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                <Package className="w-3 h-3 text-cyan-400" />
+                <span>Or Gift Inventory Item</span>
+              </div>
+              {giftableItems.length === 0 ? (
+                <p className="text-[11px] text-slate-400">
+                  Your item pouch is empty. Complete quests or visit Dr. Meera&apos;s clinic to stock up.
+                </p>
+              ) : (
+                <div className="max-h-28 overflow-y-auto space-y-1 pr-0.5">
+                  {giftableItems.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      disabled={isSending}
+                      onClick={() => {
+                        setActiveActionTray(null);
+                        onGiftItem(item);
+                      }}
+                      className="w-full text-left flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-[#0E0B1D] hover:bg-cyan-500/15 border border-slate-400/15 hover:border-cyan-400/45 transition-colors disabled:opacity-50"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[11px] font-medium text-slate-100 truncate">
+                          {item.name}
+                        </div>
+                        <div className="text-[10px] text-slate-400 truncate">
+                          {item.description}
+                        </div>
+                      </div>
+                      <span className="font-mono text-[10px] text-cyan-300 shrink-0 tabular-nums">
+                        ×{item.quantity}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Inline Present Clue Confrontation Drawer */}
+        {activeActionTray === 'clue' && (
+          <div className="rounded-xl bg-[#151128] border border-fuchsia-400/35 p-2.5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-fuchsia-200 flex items-center gap-1.5">
+                <FileSearch className="w-3.5 h-3.5 text-fuchsia-400" />
+                <span>Confront {profile.shortName.split(' ')[0]} with Evidence</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setActiveActionTray(null)}
+                aria-label="Close Present Clue tray"
+                className="text-slate-400 hover:text-white p-0.5"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            {clues.length === 0 ? (
+              <p className="text-[11px] text-slate-400 leading-snug">
+                No clues collected yet. Talk to contacts or offer bribes/gifts to uncover heist leads, then present them here to force confessions!
+              </p>
+            ) : (
+              <div className="max-h-32 overflow-y-auto space-y-1.5 pr-0.5">
+                {clues.map((clue) => (
+                  <button
+                    key={clue.id}
+                    type="button"
+                    disabled={isSending}
+                    onClick={() => {
+                      setActiveActionTray(null);
+                      onPresentClue(clue);
+                    }}
+                    className="w-full text-left px-2.5 py-2 rounded-lg bg-[#0E0B1D] hover:bg-fuchsia-500/15 border border-fuchsia-400/25 hover:border-fuchsia-400/60 transition-colors disabled:opacity-50 space-y-0.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-fuchsia-200 truncate">
+                        {clue.title}
+                      </span>
+                      <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                        {clue.sourceNpcName.split(' ')[0]}
+                      </span>
+                    </div>
+                    <p className="text-[10px] text-slate-300 line-clamp-2 leading-snug">
+                      {clue.detail}
+                    </p>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
           <Sparkles className="w-3 h-3 text-amber-400 shrink-0" />
           {quickPrompts.map((promptText, idx) => (
