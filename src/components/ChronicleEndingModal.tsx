@@ -44,7 +44,7 @@ export function ChronicleEndingModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="chronicle-masthead"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-3 sm:p-6 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 sm:p-6 overflow-y-auto"
     >
       <article className="relative w-full max-w-4xl my-auto bg-[#F7F3EA] text-[#1C1917] border border-[#C8BFA8] shadow-[0_28px_80px_rgba(0,0,0,0.65)] rounded-sm overflow-hidden">
         {/* Archival Masthead */}

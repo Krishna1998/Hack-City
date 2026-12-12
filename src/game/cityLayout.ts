@@ -18,8 +18,100 @@ export interface CityBuilding extends Rect {
   wallColor: string;
   heightOffset: number;
   isLandmark?: boolean;
-  landmarkType?: 'garage' | 'cafe' | 'rooftop' | 'bank' | 'clinic' | 'arcade';
+  landmarkType?: 'garage' | 'cafe' | 'rooftop' | 'bank' | 'clinic' | 'arcade' | 'office';
 }
+
+/** Dedicated walk-in outdoor Office Plaza & Workspace carved beside Apex Corp Office for Sid Sharma */
+export const SID_OFFICE_PLAZA = {
+  x: 3238,
+  y: 40,
+  w: 122,
+  h: 170,
+  pavilionX: 3300,
+  pavilionY: 72,
+  pavilionHalfW: 40,
+  pavilionHalfD: 22,
+  chaiStationX: 3336,
+  chaiStationY: 112,
+} as const;
+
+/** Walk-in Apex Corp Office Building interior (replaces solid box for apex-tower) */
+export const APEX_OFFICE_INTERIOR = {
+  x: 3365,
+  y: 40,
+  w: 185,
+  h: 165,
+  centerX: 3457.5,
+  centerY: 122.5,
+  /** South grand sliding glass entrance (x: 3434..3482) */
+  southDoorX: 3458,
+  southDoorY: 201,
+  /** West sliding glass patio entrance connecting to Sid's Plaza (y: 124..166) */
+  westDoorX: 3369,
+  westDoorY: 145,
+  /** Interactive 10 Gbps Fiber Internet Terminal station inside the East Wing */
+  internetHubX: 3480,
+  internetHubY: 131,
+  /** Perimeter walls (with open doorways) + interior furniture colliders */
+  colliders: [
+    // Perimeter walls
+    { id: 'apex-wall-n', x: 3365, y: 40, w: 185, h: 7 },
+    { id: 'apex-wall-e', x: 3543, y: 40, w: 7, h: 165 },
+    { id: 'apex-wall-s-left', x: 3365, y: 198, w: 69, h: 7 },
+    { id: 'apex-wall-s-right', x: 3482, y: 198, w: 68, h: 7 },
+    { id: 'apex-wall-w-north', x: 3365, y: 40, w: 7, h: 84 },
+    { id: 'apex-wall-w-south', x: 3365, y: 166, w: 7, h: 39 },
+    // Interior furniture & redesigned 10G Fiber Internet Zone
+    { id: 'apex-reception-desk', x: 3386, y: 169, w: 36, h: 15 },
+    { id: 'apex-workstation-pod', x: 3392, y: 109, w: 42, h: 22 },
+    { id: 'apex-exec-desk', x: 3390, y: 58, w: 42, h: 18 },
+    { id: 'apex-fiber-racks', x: 3490, y: 49, w: 46, h: 15 },
+    { id: 'apex-internet-bar', x: 3496, y: 108, w: 32, h: 46 },
+    { id: 'apex-lounge-table', x: 3504, y: 176, w: 26, h: 14 },
+  ] as ReadonlyArray<{ id: string; x: number; y: number; w: number; h: number }>,
+} as const;
+
+/** Walk-in Palm Grand Hotel interior (replaces solid box for ocean-motel) */
+export const PALM_GRAND_INTERIOR = {
+  x: 1975,
+  y: 460,
+  w: 375,
+  h: 265,
+  centerX: 2162.5,
+  centerY: 592.5,
+  /** South grand red-carpet brass-glass entrance (x: 2062..2118) — clear of sidewalk flowerbeds */
+  southDoorX: 2090,
+  southDoorY: 721,
+  /** North garden patio sliding doors (x: 2186..2234) */
+  northDoorX: 2210,
+  northDoorY: 464,
+  /** Interactive Candlelit Dinner & Mocktails spot */
+  dinnerX: 2088,
+  dinnerY: 522,
+  /** Interactive Neon Lounge Dance Floor center */
+  danceX: 2202,
+  danceY: 536,
+  /** Interactive Luxury Rest & Recovery Suite spot */
+  restX: 2266,
+  restY: 662,
+  colliders: [
+    // Perimeter walls (leaving South Main Entrance x: 2062..2118 & North Patio Door x: 2186..2234 open)
+    { id: 'palm-wall-w', x: 1975, y: 460, w: 8, h: 265 },
+    { id: 'palm-wall-e', x: 2342, y: 460, w: 8, h: 265 },
+    { id: 'palm-wall-s-left', x: 1975, y: 717, w: 87, h: 8 },
+    { id: 'palm-wall-s-right', x: 2118, y: 717, w: 232, h: 8 },
+    { id: 'palm-wall-n-left', x: 1975, y: 460, w: 211, h: 8 },
+    { id: 'palm-wall-n-right', x: 2234, y: 460, w: 116, h: 8 },
+    // Interior luxury furniture & lounge zones
+    { id: 'palm-concierge-desk', x: 2000, y: 642, w: 46, h: 18 },
+    { id: 'palm-atrium-fountain', x: 2118, y: 584, w: 32, h: 32 },
+    { id: 'palm-mocktail-bar', x: 1998, y: 476, w: 54, h: 16 },
+    { id: 'palm-dining-tables', x: 2004, y: 514, w: 62, h: 34 },
+    { id: 'palm-dj-booth', x: 2268, y: 486, w: 28, h: 48 },
+    { id: 'palm-suite-divider-s', x: 2246, y: 676, w: 8, h: 41 },
+    { id: 'palm-suite-bed', x: 2292, y: 636, w: 42, h: 52 },
+  ] as ReadonlyArray<{ id: string; x: number; y: number; w: number; h: number }>,
+} as const;
 
 export interface NpcWorldPlacement {
   id: NpcId;
@@ -166,17 +258,20 @@ export const BUILDINGS: CityBuilding[] = [
     wallColor: '#0B1424',
     heightOffset: 48,
   },
+  // Leaves x: 3218..3360 clear for Sid Sharma's dedicated Apex Corp Office Courtyard & Walk-In Workspace!
   {
     id: 'apex-tower',
-    label: 'APEX FINANCIAL',
-    x: 3260,
+    label: 'APEX CORP OFFICE',
+    x: 3365,
     y: 40,
-    w: 270,
+    w: 185,
     h: 165,
-    neonColor: '#F59E0B',
-    roofColor: '#261D18',
-    wallColor: '#151018',
-    heightOffset: 56,
+    neonColor: '#38BDF8',
+    roofColor: '#192638',
+    wallColor: '#0E1726',
+    heightOffset: 48,
+    isLandmark: true,
+    landmarkType: 'office',
   },
 
   // ==================== ROW 1: MIDTOWN STRIP & CASINO ROW ====================
@@ -470,6 +565,76 @@ export const NPC_PLACEMENTS: Record<NpcId, NpcWorldPlacement> = {
     spawnPlayerY: 1244,
     zoneLabel: 'Marina Lounge Promenade',
     accentHex: '#FB7185',
+  },
+  rohan: {
+    id: 'rohan',
+    x: 2810,
+    y: 745,
+    facing: Math.PI / 2,
+    spawnPlayerX: 2810,
+    spawnPlayerY: 820,
+    zoneLabel: 'Starlight Casino',
+    accentHex: '#10B981',
+  },
+  nisha: {
+    id: 'nisha',
+    x: 2810,
+    y: 222,
+    facing: Math.PI / 2,
+    spawnPlayerX: 2810,
+    spawnPlayerY: 295,
+    zoneLabel: 'Cybertech HQ',
+    accentHex: '#22D3EE',
+  },
+  kabir: {
+    id: 'kabir',
+    x: 2810,
+    y: 1256,
+    facing: Math.PI / 2,
+    spawnPlayerX: 2810,
+    spawnPlayerY: 1330,
+    zoneLabel: 'Neon Night Market',
+    accentHex: '#F59E0B',
+  },
+  maya: {
+    id: 'maya',
+    x: 895,
+    y: 1796,
+    facing: Math.PI / 2,
+    spawnPlayerX: 895,
+    spawnPlayerY: 1868,
+    zoneLabel: 'Sunset Cinema',
+    accentHex: '#E879F9',
+  },
+  devika: {
+    id: 'devika',
+    x: 2810,
+    y: 2012,
+    facing: -Math.PI / 2,
+    spawnPlayerX: 2740,
+    spawnPlayerY: 2012,
+    zoneLabel: 'East Bay Resort',
+    accentHex: '#F43F8E',
+  },
+  tariq: {
+    id: 'tariq',
+    x: 275,
+    y: 2010,
+    facing: -Math.PI / 2,
+    spawnPlayerX: 345,
+    spawnPlayerY: 2010,
+    zoneLabel: 'Harbor Pier 9',
+    accentHex: '#38BDF8',
+  },
+  sid: {
+    id: 'sid',
+    x: 3295,
+    y: 148,
+    facing: Math.PI / 2,
+    spawnPlayerX: 3295,
+    spawnPlayerY: 206,
+    zoneLabel: 'Apex Corp Office Plaza',
+    accentHex: '#38BDF8',
   },
 };
 

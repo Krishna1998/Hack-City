@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BUILDINGS, INITIAL_VEHICLES, NPC_PLACEMENTS, PALM_TREES, ROAD_RECTS, STREET_LIGHTS, WATER_RECT, WORLD_WIDTH, type Rect } from './cityLayout';
+import { BUILDINGS, INITIAL_VEHICLES, NPC_PLACEMENTS, PALM_TREES, ROAD_RECTS, SID_OFFICE_PLAZA, STREET_LIGHTS, WATER_RECT, WORLD_WIDTH, type Rect } from './cityLayout.ts';
 
 const seeded=(seed:number)=>()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
 const UP=new THREE.Vector3(0,1,0);
@@ -124,7 +124,8 @@ export function getStreetDecorations(scale:number):StreetDecoration[] {
     const w=alongX?len:dep,d=alongX?dep:len;
     const shape={x:x-w/2,y:z-d/2,w,h:d};
     if(shape.x<1.2||shape.y<1.2||shape.x+w>WORLD_WIDTH/scale-1.2||shape.y+d>WATER_RECT.y/scale-1.2) return;
-    if(road.some(r=>overlap(shape,r,.26))||buildings.some(r=>overlap(shape,r,1.65))) return;
+    const officePlaza={x:SID_OFFICE_PLAZA.x/scale,y:SID_OFFICE_PLAZA.y/scale,w:SID_OFFICE_PLAZA.w/scale,h:SID_OFFICE_PLAZA.h/scale};
+    if(road.some(r=>overlap(shape,r,.26))||buildings.some(r=>overlap(shape,r,1.65))||overlap(shape,officePlaza,.8)) return;
     if(reserved.some(p=>Math.hypot(x-p.x,z-p.z)<p.r+Math.max(w,d)*.5)) return;
     if(spots.some(p=>Math.hypot(x-p.x,z-p.z)<3.7)) return;
     spots.push({kind,x,z,yaw,color:palettes[spots.length%palettes.length]});

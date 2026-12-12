@@ -1,5 +1,5 @@
 import { policeUnits, type Position, type Strategy, type WorldCommand } from '../game/hackathon';
-import { useEffect, useRef, useState, type CSSProperties, type MutableRefObject, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
@@ -16,24 +16,22 @@ import {
   EyeOff,
   Flame,
   Heart,
+  Keyboard,
   Lock,
+  MapPin,
   MessageSquare,
-  Moon,
   Music,
   Navigation,
   Paintbrush,
   Shield,
   ShieldAlert,
-  Settings,
-  X,
-  Smartphone,
   Sparkles,
   Star,
-  Sunset,
   Timer,
   UserCheck,
   Volume2,
   VolumeX,
+  Wifi,
   Zap,
 } from 'lucide-react';
 import { computeDayNightTheme } from '../game/dayNightTheme';
@@ -44,9 +42,10 @@ import { behindYaw, cameraClearance, cameraElevation, createFollowCamera, orbitC
   updateCameraClearance, updateFollowCamera, walkInput, wrapAngle } from '../game/followCamera';
 import { createPalmTree3D, createStreetLandscaping } from '../game/landscaping';
 import {
-  PLAYER_RADIUS, NPC_RADIUS, advanceTraffic, circle, clearSegment, createAmbientTraffic, createCollisionWorld, createDynamicCollisionIndex,
-  findVehicleExit, moveVehicle, moveWalker, nearestClear, overlaps, planWalk, vehicleShape,
-  type Body, type Point, type TrafficVehicle, type VehiclePose,
+  AMBIENT_TRAFFIC_PRIORITY, PLAYER_RADIUS, NPC_RADIUS, advanceTraffic, circle, clearSegment, createAmbientTraffic,
+  createCollisionWorld, createDynamicCollisionIndex, findVehicleExit, getAmbientTrafficLimit, moveVehicle, moveWalker,
+  nearestClear, overlaps, planWalk, vehicleShape,
+  type Body, type DynamicCollisionIndex, type Point, type TrafficVehicle, type VehiclePose,
 } from '../game/collision';
 import {
   ALLEY_HIDE_SECONDS,
@@ -64,14 +63,17 @@ import {
   getWeatherChangeReaction,
 } from '../data/npcs';
 import {
+  APEX_OFFICE_INTERIOR,
   BUILDINGS,
   CHECKPOINT_BARRICADES,
   EAST_PIER_RECT,
   INITIAL_VEHICLES,
   NPC_PLACEMENTS,
+  PALM_GRAND_INTERIOR,
   PALM_TREES,
   PIER_RECT,
   ROAD_RECTS,
+  SID_OFFICE_PLAZA,
   STREET_LIGHTS,
   WATER_RECT,
   WORLD_HEIGHT,
@@ -79,11 +81,14 @@ import {
   type ParkedVehicle,
 } from '../game/cityLayout';
 import {
+  createApexOfficeInterior3D,
   createCharacterModel,
   createContactShadowTexture,
   createGetawayBoat3D,
   createLightFalloff,
   createImpactBurst3D,
+  createOfficeWorkspace3D,
+  createPalmGrandHotel3D,
   createPoliceChopper3D,
   createPoliceLockupCell3D,
   createQuestBeacon3D,
@@ -196,6 +201,62 @@ const NPC_PATROL_ROUTES: Record<
     ],
     shelter: { x: 1525, y: 214 },
   },
+  rohan: {
+    patrol: [
+      { x: 2810, y: 745 },
+      { x: 2850, y: 750 },
+      { x: 2770, y: 742 },
+    ],
+    shelter: { x: 2810, y: 734 },
+  },
+  nisha: {
+    patrol: [
+      { x: 2810, y: 222 },
+      { x: 2848, y: 228 },
+      { x: 2772, y: 224 },
+    ],
+    shelter: { x: 2810, y: 214 },
+  },
+  kabir: {
+    patrol: [
+      { x: 2810, y: 1256 },
+      { x: 2846, y: 1262 },
+      { x: 2774, y: 1258 },
+    ],
+    shelter: { x: 2810, y: 1244 },
+  },
+  maya: {
+    patrol: [
+      { x: 895, y: 1796 },
+      { x: 935, y: 1802 },
+      { x: 855, y: 1798 },
+    ],
+    shelter: { x: 895, y: 1784 },
+  },
+  devika: {
+    patrol: [
+      { x: 2810, y: 2012 },
+      { x: 2848, y: 2014 },
+      { x: 2772, y: 2010 },
+    ],
+    shelter: { x: 2810, y: 2004 },
+  },
+  tariq: {
+    patrol: [
+      { x: 275, y: 2010 },
+      { x: 312, y: 2014 },
+      { x: 238, y: 2010 },
+    ],
+    shelter: { x: 275, y: 2002 },
+  },
+  sid: {
+    patrol: [
+      { x: 3295, y: 148 },
+      { x: 3322, y: 132 },
+      { x: 3272, y: 156 },
+    ],
+    shelter: { x: 3295, y: 118 },
+  },
 };
 
 function getAmbientBark(
@@ -212,10 +273,19 @@ function getAmbientBark(
     if (id === 'elena') return 'Whoa, watch the wet curb! Want an espresso to-go?';
     if (id === 'meera') return 'Please drive carefully on these wet roads—my ER is already full!';
     if (id === 'aarav') return `WHOA!! Cool ${inCarName.split(' ').pop()}!! Rev it once, Bhaiya!`;
+    if (id === 'rohan') return `Valet’s right out front, high roller—slick ${inCarName.split(' ').pop()}!`;
+    if (id === 'nisha') return 'Nice ride, though your license plate is broadcasting to five CyberTech cameras.';
+    if (id === 'kabir') return 'Park that beauty by the lanterns and grab a hot midnight bowl, dost!';
+    if (id === 'maya') return `OH YES!! Drift that ${inCarName.split(' ').pop()} under the marquee—pure cinema!`;
+    if (id === 'devika') return 'Respectable taste in horsepower, darling—my brother would actually approve.';
+    if (id === 'tariq') return 'Fast steel on dry road—just don’t rev it into my harbor pier planks.';
+    if (id === 'sid') return `Wah! Fancy ${inCarName.split(' ').pop()}—way better than my 08:15 commuter shuttle!`;
     return 'Nice wheels. Hope those plates are clean tonight.';
   }
-  if (pier9Active && id === 'marcus') {
-    return 'Getaway boat is at Harbor Pier 9 — move in now!';
+  if (pier9Active && (id === 'marcus' || id === 'tariq')) {
+    return id === 'tariq'
+      ? 'That getaway speedboat just cut its lamps at the tip of Pier 9—move!'
+      : 'Getaway boat is at Harbor Pier 9 — move in now!';
   }
   if (emotion === 'Angry') {
     if (id === 'zoya') return 'Excuse me?! Drama mat kar—apologize with hot chai right now!';
@@ -223,6 +293,13 @@ function getAmbientBark(
     if (id === 'elena') return 'Please leave my café alone!';
     if (id === 'meera') return 'This is a medical sanctuary—step back right now.';
     if (id === 'aarav') return "Hey, that's not fair! Leave me alone!";
+    if (id === 'rohan') return 'Security’s watching, pal—you’re banned from Starlight’s velvet.';
+    if (id === 'nisha') return 'Keep walking before I brick your burner phone.';
+    if (id === 'kabir') return 'My wok feeds friends, not bullies—move along!';
+    if (id === 'maya') return 'Cut! That attitude is totally ruining my shot!';
+    if (id === 'devika') return 'How dreadfully rude. Step off my promenade immediately.';
+    if (id === 'tariq') return 'Cross my pier again and you’ll be swimming back to shore.';
+    if (id === 'sid') return 'Yaar, I already survived three HR meetings today—please don’t ruin my shift!';
     return 'Watch yourself. You are one step from cuffs.';
   }
   if (emotion === 'Panicked') {
@@ -231,6 +308,13 @@ function getAmbientBark(
     if (id === 'marco') return 'Too much heat on the docks tonight…';
     if (id === 'meera') return 'Stay calm—are there more injured people downtown?!';
     if (id === 'aarav') return 'Whoa, those sirens are scary… I hope Mom doesn’t see me!';
+    if (id === 'rohan') return 'VCPD scanners near Casino Row—everybody stay cool!';
+    if (id === 'nisha') return 'Corporate sweep drones incoming—kill your signal now!';
+    if (id === 'kabir') return 'Everyone behind the stalls—keep the market safe!';
+    if (id === 'maya') return 'Whoa—okay, this shoot just got WAY too real!';
+    if (id === 'devika') return 'Chopper spotlights over East Bay—this is horribly sloppy.';
+    if (id === 'tariq') return 'Patrol boats sweeping the harbor mouth—douse the lights!';
+    if (id === 'sid') return 'Arre baap re! Sirens outside Apex Corp—I’m just an accountant, yaar!';
     return 'My cover might be blown. Keep moving.';
   }
   if (weather === 'Heavy Neon Rain') {
@@ -239,6 +323,13 @@ function getAmbientBark(
     if (id === 'elena') return 'Brutal downpour — hot oat espresso inside!';
     if (id === 'meera') return 'Come under the clinic awning—you will catch a chill out here.';
     if (id === 'aarav') return 'My mini-drone hates this rain—look at all the neon puddles!';
+    if (id === 'rohan') return 'Rain packs Starlight’s baccarat tables—care to test the odds?';
+    if (id === 'nisha') return 'Love this storm—rain blinds half of CyberTech’s street optics.';
+    if (id === 'kabir') return 'Neon rain calls for steaming garlic broth—pull up a stool, dost!';
+    if (id === 'maya') return 'Wet asphalt + neon magenta reflections—this is my favorite shot all year!';
+    if (id === 'devika') return 'Rain clears the noisy crowds off East Bay. Quietly civilized.';
+    if (id === 'tariq') return 'Heavy squall off the bay—good night for honest sailors to stay sharp.';
+    if (id === 'sid') return 'Heavy rain + traffic jam—good thing our office pavilion has fresh filter chai!';
     return 'Rain washes away tracks, not motives.';
   }
   if (weather === 'Heatwave') {
@@ -247,6 +338,13 @@ function getAmbientBark(
     if (id === 'elena') return 'Sweltering night out there—step in for iced midnight espresso!';
     if (id === 'meera') return 'Stay hydrated in this heatwave—dehydration hits fast while sprinting.';
     if (id === 'aarav') return 'This heatwave is crazy, but my mini-drone loves the warm updrafts!';
+    if (id === 'rohan') return 'Sweaty players always blink first in a Casino Row heatwave.';
+    if (id === 'nisha') return 'CyberTech’s server cooling towers are humming loud in this heat.';
+    if (id === 'kabir') return 'Chilled lime-mint coolers on the house for anyone surviving this heat!';
+    if (id === 'maya') return 'Look at that neon heat shimmer—feels like a vintage fever dream!';
+    if (id === 'devika') return 'Thank goodness for East Bay’s ocean breeze and chilled champagne.';
+    if (id === 'tariq') return 'Hot, flat sea before midnight always means trouble’s drifting in.';
+    if (id === 'sid') return 'AC in Apex Tower is blasting at 18°C—step into my plaza and grab water!';
     return 'Humid heatwave keeps tempers short across Downtown.';
   }
   if (weather === 'Clear Night' && cityEvent === 'Quiet Night') {
@@ -255,6 +353,13 @@ function getAmbientBark(
     if (id === 'elena') return 'Love a clear breeze over Café Neon after all those storms.';
     if (id === 'meera') return 'Calm, clear night—the clinic can finally catch its breath.';
     if (id === 'aarav') return 'Clear skies mean maximum signal range for my mini-drone!';
+    if (id === 'rohan') return 'Clear sky, velvet carpet, fresh deck—step up to Starlight!';
+    if (id === 'nisha') return 'Clear skies mean crisp surveillance optics—stay sharp.';
+    if (id === 'kabir') return 'Cool night market breeze and warm wok smoke—bliss, dost!';
+    if (id === 'maya') return 'Perfect clear night for a rooftop screening at Sunset Cinema!';
+    if (id === 'devika') return 'A rare peaceful midnight over East Bay—enjoy it while it lasts.';
+    if (id === 'tariq') return 'Stars over calm harbor water—this is how Pier 9 ought to be.';
+    if (id === 'sid') return 'Peaceful evening at Apex Plaza—spreadsheets finally balanced to the paisa!';
     return 'Clear skyline tonight—every movement on the docks is visible.';
   }
   if (cityEvent === 'Police Checkpoint Lockdown') {
@@ -263,6 +368,13 @@ function getAmbientBark(
     if (id === 'elena') return 'Checkpoint lights everywhere tonight…';
     if (id === 'meera') return 'Ambulances can barely get through these checkpoints…';
     if (id === 'aarav') return 'Police barricades everywhere! Feels like an arcade level!';
+    if (id === 'rohan') return 'Checkpoints slow down my high rollers—bad for business.';
+    if (id === 'nisha') return 'VCPD plate-scanners at every intersection—I can spoof them if you ask.';
+    if (id === 'kabir') return 'Barricades won’t stop hungry folks from finding good street noodles.';
+    if (id === 'maya') return 'Flashing blue barricades against pink neon—insane cinematic tension!';
+    if (id === 'devika') return 'Checkpoints are terribly inconvenient for private deliveries.';
+    if (id === 'tariq') return 'They can lock the roads, but nobody locks the open sea.';
+    if (id === 'sid') return 'Roadblocks again?! Half the office is texting "WFH tomorrow?" already!';
     return 'Lockdown holds the rat in the cage.';
   }
   if (emotion === 'Friendly') {
@@ -271,6 +383,13 @@ function getAmbientBark(
     if (id === 'elena') return 'Hey friend! Fresh midnight roast just finished.';
     if (id === 'meera') return 'Good to see you safe! Need a quick checkup or stamina tonic?';
     if (id === 'aarav') return 'Hey Bhaiya!! Wanna see what my mini-drone spotted?';
+    if (id === 'rohan') return 'Welcome back, high roller—the house always saves you a seat.';
+    if (id === 'nisha') return 'Good timing—I just decrypted something juicy from CyberTech’s grid.';
+    if (id === 'kabir') return 'Arre dost! Come sit, your favorite garlic wok bowl is hot!';
+    if (id === 'maya') return 'There’s my favorite star!! Ready to shoot tonight’s next scene?';
+    if (id === 'devika') return 'Ah, someone with actual poise arrives—care to talk strategy?';
+    if (id === 'tariq') return 'Fair winds, friend—glad to see an honest face on Pier 9.';
+    if (id === 'sid') return 'Arey dost! Pull up a chair at Apex Plaza—fresh chai is brewing!';
     return 'Good timing. Got fresh intel for the case?';
   }
   if (id === 'zoya') return 'Oye hero, vibe check! Need a ride-or-die partner tonight?';
@@ -278,6 +397,13 @@ function getAmbientBark(
   if (id === 'elena') return 'Late night in Hack City — rough shift out there?';
   if (id === 'meera') return 'Neon Mercy Clinic is open—everything alright?';
   if (id === 'aarav') return 'Psst! Did you see that super fast black car go by?';
+  if (id === 'rohan') return 'Evening, high roller. Feeling lucky on Casino Row?';
+  if (id === 'nisha') return 'Stay out of CyberTech’s camera cone if you want to talk.';
+  if (id === 'kabir') return 'Hungry, dost? Fresh street noodles and hot rumors right here.';
+  if (id === 'maya') return 'Ooh—great silhouette! Got a story for my midnight lens?';
+  if (id === 'devika') return 'East Bay twilight isn’t free, darling—what’s your pitch?';
+  if (id === 'tariq') return 'Tide turns at 02:30 sharp. What brings you down to Pier 9?';
+  if (id === 'sid') return 'Long 9-to-5 shift at Apex Corp! Need a chai break or tax tip?';
   return 'Step into the light. Let me see who you are.';
 }
 
@@ -285,7 +411,7 @@ function getAmbientBark(
 const _camTarget = new THREE.Vector3();
 const _camDesired = new THREE.Vector3();
 const _camAnchor = new THREE.Vector3();
-const CAMERA_OBSTACLES = BUILDINGS.map(b => ({
+const CAMERA_OBSTACLES = BUILDINGS.filter(b => b.id !== 'apex-tower' && b.id !== 'ocean-motel').map(b => ({
   min: { x: b.x / SCALE - .12, y: 0, z: b.y / SCALE - .12 },
   max: { x: (b.x + b.w) / SCALE + .12, y: cityBuildingHeight(b), z: (b.y + b.h) / SCALE + .12 },
 }));
@@ -306,11 +432,6 @@ interface HackCityWorldProps {
   directorStrategy?: Strategy;
   directorCommand?: WorldCommand|null;
   directorOpen?: boolean;
-  settingsOpen: boolean;
-  onOpenSettings: () => void;
-  onCloseSettings: () => void;
-  settingsContent: ReactNode;
-  missionSummary?: string;
   onDirectorPosition?: (position:Position)=>void;
   onDirectorInteract?: ()=>boolean;
   activeNpcId: NpcId;
@@ -384,6 +505,15 @@ interface HackCityWorldProps {
   finaleUnlocked?: boolean;
   finaleCompleted?: boolean;
   onLaunchFinale?: () => void;
+  onOfficeChaiBreak?: () => void;
+  onInternetTerminalUse?: () => void;
+  onPalmHotelActivity?: (kind: 'dinner' | 'dance' | 'rest') => void;
+  onCitizenInteract?: (info: {
+    citizenId: string;
+    citizenName: string;
+    role: string;
+    line: string;
+  }) => void;
 }
 
 interface PolicePursuitUnit {
@@ -400,6 +530,9 @@ interface PolicePursuitUnit {
 interface AmbientCitizen {
   id: string;
   name: string;
+  role: string;
+  isOfficeStaff?: boolean;
+  stationaryFacing?: number;
   x: number;
   y: number;
   route: Array<{ x: number; y: number }>;
@@ -414,8 +547,12 @@ interface AmbientCitizen {
   panicTimer: number;
   tumbleDir: number;
   hitCooldownUntil: number;
+  chatPauseUntil: number;
+  interactCooldownUntil: number;
+  lastAutoGreetAt: number;
   barkText: string | null;
   barkUntil: number;
+  barkKind: 'friendly' | 'panic';
   rig: CharacterRig;
 }
 
@@ -432,14 +569,20 @@ interface ProjectedNpcLabel {
 interface ProjectedCitizenBark {
   id: string;
   name: string;
+  role: string;
   x: number;
   y: number;
   text: string;
+  kind: 'friendly' | 'panic';
 }
 
 interface HudState {
   nearbyNpcId: NpcId | null;
   nearbyMeetingPartnerId: NpcId | null;
+  nearbyCitizen: { id: string; name: string; role: string } | null;
+  nearOfficeChai: boolean;
+  nearInternetHub: boolean;
+  nearHotelActivity: 'dinner' | 'dance' | 'rest' | null;
   nearbyVehicleName: string | null;
   inVehicleName: string | null;
   nearPier9Sting: boolean;
@@ -475,6 +618,10 @@ const CITIZEN_BARKS = [
 const CITIZEN_DEFS: Array<{
   id: string;
   name: string;
+  role: string;
+  isOfficeStaff?: boolean;
+  stationaryFacing?: number;
+  chatLines: string[];
   palette: {
     jacket: number;
     accent: number;
@@ -488,6 +635,12 @@ const CITIZEN_DEFS: Array<{
   {
     id: 'cit-rohan',
     name: 'Rohan',
+    role: 'Evening Jogger',
+    chatLines: [
+      'Hey! Trying to hit 10,000 steps before Café Neon closes!',
+      'Great energy tonight—watch out for the speedsters on Vice Strip!',
+      'If you need fresh coffee, Elena’s roast down the block never misses.',
+    ],
     palette: { jacket: 0x312e81, accent: 0x38bdf8, pants: 0x1e293b, skin: 0xdca884, hair: 0x111827 },
     speed: 44,
     route: [
@@ -500,6 +653,12 @@ const CITIZEN_DEFS: Array<{
   {
     id: 'cit-priya',
     name: 'Priya',
+    role: 'Graphic Designer',
+    chatLines: [
+      'Hiya! Finally escaped a 3-hour client call—Hack City looks prettier on foot.',
+      'Love the neon signs along Synth Strip! Instant color palette inspo.',
+      'Heard Sid over at Apex Corp Plaza makes the best filter chai on this side of town!',
+    ],
     palette: { jacket: 0x831843, accent: 0xf472b6, pants: 0x1f2937, skin: 0xe6b998, hair: 0x171419 },
     speed: 48,
     route: [
@@ -511,7 +670,13 @@ const CITIZEN_DEFS: Array<{
   },
   {
     id: 'cit-kabir',
-    name: 'Kabir',
+    name: 'Kunal',
+    role: 'Delivery Rider',
+    chatLines: [
+      'Arre bhai! Just dropped off six bowls of Kabir’s noodles—my bag still smells amazing.',
+      'Shortcuts through the Neon Docks save five minutes, just don’t scratch Vikram’s cars!',
+      'Stay hydrated out here, friend—long night ahead!',
+    ],
     palette: { jacket: 0x14532d, accent: 0x34d399, pants: 0x18181b, skin: 0xc99672, hair: 0x18181b },
     speed: 46,
     route: [
@@ -524,6 +689,12 @@ const CITIZEN_DEFS: Array<{
   {
     id: 'cit-neha',
     name: 'Neha',
+    role: 'College Student',
+    chatLines: [
+      'Hey! Walking back from the library—Downtown lights look like a movie set tonight.',
+      'Aarav showed me his mini-drone near the arcade earlier, that kid is a genius!',
+      'Have a safe walk around the plaza!',
+    ],
     palette: { jacket: 0x7c2d12, accent: 0xfb923c, pants: 0x1e1b4b, skin: 0xe8be9e, hair: 0x1c1917 },
     speed: 42,
     route: [
@@ -535,7 +706,13 @@ const CITIZEN_DEFS: Array<{
   },
   {
     id: 'cit-siddharth',
-    name: 'Siddharth',
+    name: 'Suresh',
+    role: 'Metro Commuter',
+    chatLines: [
+      'Namaste! Missed the 7:45 bus by ten seconds, so I’m strolling home.',
+      'Dr. Meera’s clinic kept my uncle on his feet last month—best doctor in Hack City.',
+      'Nice to meet a polite face on the boulevard!',
+    ],
     palette: { jacket: 0x1e3a5f, accent: 0x22d3ee, pants: 0x0f172a, skin: 0xd5a07a, hair: 0x11131d },
     speed: 50,
     route: [
@@ -548,6 +725,12 @@ const CITIZEN_DEFS: Array<{
   {
     id: 'cit-anjali',
     name: 'Anjali',
+    role: 'Bakery Regular',
+    chatLines: [
+      'Hello there! Just picked up cardamom buns—want to trade city gossip?',
+      'Everyone’s talking about Inspector Arjun’s sting down at Pier 9!',
+      'Hope your evening is going smoother than rush-hour traffic!',
+    ],
     palette: { jacket: 0x581c87, accent: 0xe879f9, pants: 0x1e293b, skin: 0xe4b592, hair: 0x171419 },
     speed: 45,
     route: [
@@ -560,6 +743,12 @@ const CITIZEN_DEFS: Array<{
   {
     id: 'cit-dev',
     name: 'Dev',
+    role: 'Street Musician',
+    chatLines: [
+      'Yo! Catching the synth hum off Palm Grand—best acoustic corner in town.',
+      'If you bump into Maya Lin at Sunset Cinema, tell her my new track is ready!',
+      'Keep grooving, friend!',
+    ],
     palette: { jacket: 0x3f3f46, accent: 0xfacc15, pants: 0x111827, skin: 0xcf9b76, hair: 0x18181b },
     speed: 47,
     route: [
@@ -572,6 +761,12 @@ const CITIZEN_DEFS: Array<{
   {
     id: 'cit-zoya',
     name: 'Meenakshi',
+    role: 'Bookshop Owner',
+    chatLines: [
+      'Good evening! Nothing beats a quiet walk under the neon palms.',
+      'People rush past all day—always lovely when someone actually stops to say hi!',
+      'Drop by the plaza anytime if you’re exploring Midtown.',
+    ],
     palette: { jacket: 0x155e75, accent: 0x67e8f9, pants: 0x1e1b4b, skin: 0xebc2a4, hair: 0x1c1917 },
     speed: 44,
     route: [
@@ -584,6 +779,12 @@ const CITIZEN_DEFS: Array<{
   {
     id: 'cit-vikrant',
     name: 'Vikrant',
+    role: 'Software Engineer',
+    chatLines: [
+      'Hey! Deploying on a Friday night—pray for my production servers, yaar.',
+      'Nisha over at CyberTech Plaza fixes bugs faster than our entire backend team.',
+      'Heading toward Apex Corp Plaza to grab filter chai with Sid!',
+    ],
     palette: { jacket: 0x1e293b, accent: 0x22d3ee, pants: 0x0f172a, skin: 0xd9a882, hair: 0x111827 },
     speed: 48,
     route: [
@@ -596,6 +797,12 @@ const CITIZEN_DEFS: Array<{
   {
     id: 'cit-tanya',
     name: 'Tanya',
+    role: 'Food Blogger',
+    chatLines: [
+      'Ooh hey! Rating every late-night snack from Casino Row to the Neon Night Market!',
+      'Chef Kabir’s midnight garlic wok bowl is an easy 10 out of 10!',
+      'Smile—you’re walking through Hack City’s tastiest neighborhood!',
+    ],
     palette: { jacket: 0x701a75, accent: 0xf43f8e, pants: 0x1f2937, skin: 0xe8be9e, hair: 0x1a111b },
     speed: 46,
     route: [
@@ -608,6 +815,12 @@ const CITIZEN_DEFS: Array<{
   {
     id: 'cit-arjun-k',
     name: 'Karan',
+    role: 'Cinema Fan',
+    chatLines: [
+      'Hey there! Just caught the retro sci-fi double feature at Sunset Cinema!',
+      'Zoya’s street style near Marina Lounge has the whole strip talking.',
+      'Enjoy the night breeze, dost!',
+    ],
     palette: { jacket: 0x1e3a8a, accent: 0xf59e0b, pants: 0x111827, skin: 0xcf9b76, hair: 0x18181b },
     speed: 45,
     route: [
@@ -620,6 +833,12 @@ const CITIZEN_DEFS: Array<{
   {
     id: 'cit-simran',
     name: 'Simran',
+    role: 'Bayfront Photographer',
+    chatLines: [
+      'Hi! The ocean reflections off East Bay boardwalk look unreal tonight.',
+      'Devika’s penthouse party lights up the whole pier—great bokeh shots!',
+      'Take care out along the promenade!',
+    ],
     palette: { jacket: 0x064e3b, accent: 0x34d399, pants: 0x18181b, skin: 0xe4b592, hair: 0x171419 },
     speed: 47,
     route: [
@@ -632,6 +851,12 @@ const CITIZEN_DEFS: Array<{
   {
     id: 'cit-rahul',
     name: 'Rahul',
+    role: 'Bank Clerk',
+    chatLines: [
+      'Hello! Long shift in Skyline Financial Heights—finally stretching my legs.',
+      'Sid Sharma up at Apex Corp is literally the only guy who keeps our quarterly audits sane!',
+      'Have a great one, neighbor!',
+    ],
     palette: { jacket: 0x3f1d38, accent: 0xfb7185, pants: 0x0f172a, skin: 0xd5a07a, hair: 0x11131d },
     speed: 49,
     route: [
@@ -644,6 +869,12 @@ const CITIZEN_DEFS: Array<{
   {
     id: 'cit-diya',
     name: 'Diya',
+    role: 'Harbor Artist',
+    chatLines: [
+      'Hey! Sketching the marina skyline before the fog rolls in.',
+      'Captain Tariq down at Pier 9 has the wildest stories about Hack City’s docks.',
+      'Stay awesome out there!',
+    ],
     palette: { jacket: 0x312e81, accent: 0xa855f7, pants: 0x1e1b4b, skin: 0xe6b998, hair: 0x1c1917 },
     speed: 44,
     route: [
@@ -653,9 +884,221 @@ const CITIZEN_DEFS: Array<{
       { x: 1330, y: 1498 },
     ],
   },
+  {
+    id: 'cit-amit',
+    name: 'Amit',
+    role: 'Apex IT Support',
+    chatLines: [
+      'Arey! Heading back to Apex Corp Office—Sid’s printer jammed right before Q4 audit!',
+      'Have you tried turning it off and on again? Works 90% of the time in Hack City!',
+      'Free filter chai at Sid’s outdoor office pavilion—grab a cup anytime!',
+    ],
+    palette: { jacket: 0x1d4ed8, accent: 0x38bdf8, pants: 0x1e293b, skin: 0xd5a07a, hair: 0x111827 },
+    speed: 45,
+    route: [
+      { x: 3010, y: 222 },
+      { x: 3228, y: 222 },
+      { x: 3480, y: 222 },
+      { x: 3228, y: 222 },
+    ],
+  },
+  {
+    id: 'cit-pooja',
+    name: 'Pooja',
+    role: 'Apex HR Coordinator',
+    chatLines: [
+      'Hi! Sid won Employee of the Month at Apex Corp again—check his courtyard plaque!',
+      'Please tell Sid to take his lunch break on time if you see him at his desk!',
+      'Lovely evening walk around Skyline Heights—stay safe!',
+    ],
+    palette: { jacket: 0x0f766e, accent: 0x5eead4, pants: 0x1f2937, skin: 0xe8be9e, hair: 0x171419 },
+    speed: 44,
+    route: [
+      { x: 3228, y: 222 },
+      { x: 3228, y: 746 },
+      { x: 3010, y: 746 },
+      { x: 3010, y: 222 },
+    ],
+  },
+  // ==================== PROPER INDOOR STAFF INSIDE APEX CORP OFFICE ====================
+  {
+    id: 'staff-ananya',
+    name: 'Ananya Verma',
+    role: 'Front Desk Receptionist',
+    isOfficeStaff: true,
+    stationaryFacing: 0,
+    chatLines: [
+      'Welcome to Apex Corp Office! Visitor Wi-Fi & 10G Fiber Internet Hub are open on the right wing!',
+      'Looking for Sid Sharma? He splits his shift between his Accounts desk and the outdoor Filter-Chai Plaza!',
+      'Feel free to walk right into our redesigned Fiber-Net Lounge—our IT team just finished upgrading every terminal!',
+    ],
+    palette: { jacket: 0x1e3a8a, accent: 0x7dd3fc, pants: 0x0f172a, skin: 0xe8be9e, hair: 0x171419 },
+    speed: 32,
+    route: [{ x: 3404, y: 158 }],
+  },
+  {
+    id: 'staff-sneha',
+    name: 'Sneha Kulkarni',
+    role: 'Senior Financial Analyst',
+    isOfficeStaff: true,
+    stationaryFacing: 0,
+    chatLines: [
+      'Hey! Reconciling Q4 balance sheets alongside Sid—he’s honestly the only reason we beat every deadline!',
+      'This new 10G Fiber link cut our audit upload time from twenty minutes to three seconds!',
+      'Grab a free cup of filter chai outside on the west patio if you need a break!',
+    ],
+    palette: { jacket: 0x334155, accent: 0x38bdf8, pants: 0x111827, skin: 0xe4b592, hair: 0x1a151c },
+    speed: 32,
+    route: [{ x: 3412, y: 98 }],
+  },
+  {
+    id: 'staff-raghav',
+    name: 'Raghav Menon',
+    role: 'Network & Fiber Admin',
+    isOfficeStaff: true,
+    stationaryFacing: Math.PI,
+    chatLines: [
+      'Check out these three new fiber server racks—9.84 Gbps symmetric with 1ms latency across Hack City!',
+      'We redesigned the entire East Wing Internet Area with overhead fiber conduits and Wi-Fi 7!',
+      'Step up to the glowing cyan floor ring by the Internet Bar and press E to run a live fiber diagnostic!',
+    ],
+    palette: { jacket: 0x0f172a, accent: 0x22d3ee, pants: 0x1e293b, skin: 0xcf9b76, hair: 0x111827 },
+    speed: 34,
+    route: [{ x: 3508, y: 76 }],
+  },
+  {
+    id: 'staff-karanbir',
+    name: 'Karanbir Gill',
+    role: '10G Internet & IT Lead',
+    isOfficeStaff: true,
+    stationaryFacing: Math.PI / 2,
+    chatLines: [
+      'Sat Sri Akal! Welcome to Apex Corp’s redesigned 10G Fiber Internet Bar—fastest screens in Skyline Heights!',
+      'Even Nisha from CyberTech Plaza respects our new optical switching stack!',
+      'Need a stamina recharge or quick city data sync? Tap E right at the glowing fiber terminal beside me!',
+    ],
+    palette: { jacket: 0x155e75, accent: 0x38bdf8, pants: 0x0f172a, skin: 0xd9a882, hair: 0x18181b },
+    speed: 34,
+    route: [{ x: 3484, y: 148 }],
+  },
+  {
+    id: 'staff-rajesh',
+    name: 'Rajesh Deshmukh',
+    role: 'Apex Branch Manager',
+    isOfficeStaff: true,
+    chatLines: [
+      'Good to see you inside Apex Corp HQ! Walk right through—our glass lobby & Fiber-Net Hub are open to guests!',
+      'Sid Sharma earned Employee of the Month three times running—steady, honest, and always first at his desk.',
+      'Proud of our team here: Ananya at Reception, Sneha in Finance, and Raghav & Karanbir running the 10G Internet Wing!',
+    ],
+    palette: { jacket: 0x1e293b, accent: 0xf59e0b, pants: 0x0f172a, skin: 0xd5a07a, hair: 0x334155 },
+    speed: 32,
+    route: [
+      { x: 3456, y: 74 },
+      { x: 3456, y: 158 },
+    ],
+  },
+  {
+    id: 'hotel-meghna',
+    name: 'Meghna Rao',
+    role: 'Palm Grand Concierge',
+    isOfficeStaff: true,
+    stationaryFacing: 0,
+    chatLines: [
+      'Warm welcome to Palm Grand Hotel! Whether it is date night with Zoya or a peaceful break, our lounge and suite are yours!',
+      'Our Sunset Dining Lounge has fresh mocktails and candlelit tables ready—just step up to the dining lounge and press E!',
+      'Need to recover after a wild night in Hack City? Our east-wing Luxury Suite restores full energy and health!',
+    ],
+    palette: { jacket: 0x4c1d95, accent: 0xf59e0b, pants: 0x1e1b4b, skin: 0xdca886, hair: 0x18181b },
+    speed: 32,
+    route: [{ x: 2022, y: 628 }],
+  },
+  {
+    id: 'hotel-rishi',
+    name: 'Rishi Malhotra',
+    role: 'Lounge Mixologist',
+    isOfficeStaff: true,
+    stationaryFacing: 0,
+    chatLines: [
+      'Evening! Tonight’s signature pour is Sunset Rose & Cardamom Mocktail—Zoya’s absolute favorite in Hack City!',
+      'Step right to the candlelit table and press E for dinner and mocktails—great for stamina and great company!',
+      'Good music, ocean breeze, zero police drama—Palm Grand is the best date spot on the Strip!',
+    ],
+    palette: { jacket: 0x1e293b, accent: 0xf472b6, pants: 0x0f172a, skin: 0xd5a07a, hair: 0x111827 },
+    speed: 32,
+    route: [{ x: 2068, y: 494 }],
+  },
+  {
+    id: 'hotel-ayaan',
+    name: 'DJ Ayaan',
+    role: 'Resident Lounge DJ',
+    isOfficeStaff: true,
+    stationaryFacing: -Math.PI / 2,
+    chatLines: [
+      'Yo! Welcome to Palm Grand Sunset Lounge! Bring Zoya onto the glowing floor and press E to hit a groove together!',
+      'Spinning smooth synth-pop and Mumbai midnight grooves all night—zero cover charge for VIP guests!',
+      'The neon floor lights up whenever you two dance—best way to unwind after a city run!',
+    ],
+    palette: { jacket: 0x312e81, accent: 0x38bdf8, pants: 0x0f172a, skin: 0xcf9772, hair: 0x18181b },
+    speed: 32,
+    route: [{ x: 2246, y: 510 }],
+  },
 ];
 
+function getFriendlyCitizenLine(
+  citId: string,
+  weather: WorldState['weather'],
+  cityEvent: WorldState['cityEvent'],
+  inCarName: string | null,
+  wantedLevel: number,
+  isDirectChat: boolean
+): string {
+  const def = CITIZEN_DEFS.find((d) => d.id === citId);
+  if (wantedLevel >= 2) {
+    return isDirectChat
+      ? 'Whoa—VCPD sirens are right on you! Stay safe and duck into a side alley!'
+      : 'Whoa, police sirens! Keep your head down!';
+  }
+  if (inCarName && !isDirectChat) {
+    return `Whoa, sweet ${inCarName.split(' ').pop()}! Smooth driving, friend!`;
+  }
+  if (!def?.isOfficeStaff && weather === 'Heavy Neon Rain' && (!isDirectChat || Math.random() < 0.35)) {
+    return 'Brutal neon rain tonight—hope you have a dry spot nearby!';
+  }
+  if (!def?.isOfficeStaff && weather === 'Heatwave' && (!isDirectChat || Math.random() < 0.35)) {
+    return 'Phew, this heatwave is wild! Grab cold water or iced chai soon!';
+  }
+  if (!def?.isOfficeStaff && cityEvent === 'Police Checkpoint Lockdown' && !isDirectChat) {
+    return 'Traffic is crazy with these checkpoints—walking is way faster!';
+  }
+  if (def && def.chatLines.length > 0) {
+    return def.chatLines[Math.floor(Math.random() * def.chatLines.length)];
+  }
+  return 'Hey there! Nice evening for a walk in Hack City!';
+}
+
 function getDistrictLabel(x: number, y: number): string {
+  if (
+    x >= PALM_GRAND_INTERIOR.x &&
+    x <= PALM_GRAND_INTERIOR.x + PALM_GRAND_INTERIOR.w &&
+    y >= PALM_GRAND_INTERIOR.y &&
+    y <= PALM_GRAND_INTERIOR.y + PALM_GRAND_INTERIOR.h
+  ) {
+    if (x >= 2250 && y >= 585) return 'Palm Grand Hotel · Luxury Suite';
+    if (x >= 2150 && y <= 575) return 'Palm Grand Hotel · Sunset Dance Lounge';
+    if (x <= 2100 && y <= 575) return 'Palm Grand Hotel · Candlelit Dining';
+    return 'Palm Grand Hotel · Grand Lobby';
+  }
+  if (
+    x >= APEX_OFFICE_INTERIOR.x &&
+    x <= APEX_OFFICE_INTERIOR.x + APEX_OFFICE_INTERIOR.w &&
+    y >= APEX_OFFICE_INTERIOR.y &&
+    y <= APEX_OFFICE_INTERIOR.y + APEX_OFFICE_INTERIOR.h
+  ) {
+    if (x >= 3470 && y <= 172) return 'Apex Corp · 10G Fiber Internet Hub';
+    return 'Apex Corp Office · Interior';
+  }
+  if (x >= 3210 && y < 240) return 'Apex Corp Office Plaza';
   if (x >= 3040 && y < 1470) return 'Skyline Financial Heights';
   if (x >= 3040) return 'Skyline Marina Club';
   if (x >= 2420 && y < 430) return 'Cybertech Plaza';
@@ -695,7 +1138,6 @@ function detectSoftwareWebGL(): boolean {
 export function HackCityWorld({
   world,
   directorTarget, directorStrategy, directorCommand, directorOpen, onDirectorPosition, onDirectorInteract,
-  settingsOpen, onOpenSettings, onCloseSettings, settingsContent, missionSummary,
   activeNpcId,
   npcs,
   worldEffects,
@@ -744,6 +1186,10 @@ export function HackCityWorld({
   finaleUnlocked = false,
   finaleCompleted = false,
   onLaunchFinale,
+  onOfficeChaiBreak,
+  onInternetTerminalUse,
+  onPalmHotelActivity,
+  onCitizenInteract,
 }: HackCityWorldProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const radarRef = useRef<HTMLCanvasElement | null>(null);
@@ -830,6 +1276,18 @@ export function HackCityWorld({
   const onNpcEmergencyActionRef = useRef(onNpcEmergencyAction);
   onNpcEmergencyActionRef.current = onNpcEmergencyAction;
 
+  const onOfficeChaiBreakRef = useRef(onOfficeChaiBreak);
+  onOfficeChaiBreakRef.current = onOfficeChaiBreak;
+
+  const onInternetTerminalUseRef = useRef(onInternetTerminalUse);
+  onInternetTerminalUseRef.current = onInternetTerminalUse;
+
+  const onPalmHotelActivityRef = useRef(onPalmHotelActivity);
+  onPalmHotelActivityRef.current = onPalmHotelActivity;
+
+  const onCitizenInteractRef = useRef(onCitizenInteract);
+  onCitizenInteractRef.current = onCitizenInteract;
+
   const onProximityBanterRef = useRef(onProximityBanter);
   onProximityBanterRef.current = onProximityBanter;
   const npcPositionsOutRef = useRef(npcPositionsRef);
@@ -861,8 +1319,36 @@ export function HackCityWorld({
 
   const [webglLost, setWebglLost] = useState(false);
   const [sfxMuted, setSfxMutedState] = useState<boolean>(() => isSfxMuted());
+  const [goMenuOpen, setGoMenuOpen] = useState(false);
+  const [controlsHelpOpen, setControlsHelpOpen] = useState(false);
+  const topRightControlsRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => subscribeSfxMute(setSfxMutedState), []);
+
+  useEffect(() => {
+    if (!goMenuOpen && !controlsHelpOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (
+        topRightControlsRef.current &&
+        !topRightControlsRef.current.contains(e.target as Node)
+      ) {
+        setGoMenuOpen(false);
+        setControlsHelpOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setGoMenuOpen(false);
+        setControlsHelpOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      window.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [goMenuOpen, controlsHelpOpen]);
 
   const keysRef = useRef<Set<string>>(new Set());
   const dpadRef = useRef({ up: false, down: false, left: false, right: false });
@@ -1090,6 +1576,223 @@ export function HackCityWorld({
       emergencyY: 0,
       emergencyTreatTimer: 0,
     },
+    rohan: {
+      x: NPC_PLACEMENTS.rohan.x,
+      y: NPC_PLACEMENTS.rohan.y,
+      waypointIdx: 0,
+      waitTimer: 1.8,
+      walkCycle: 0,
+      barkText: null,
+      barkUntil: 0,
+      lastBarkAt: 0,
+      knockVx: 0,
+      knockVy: 0,
+      airY: 0,
+      velY: 0,
+      stunTimer: 0,
+      tumbleDir: 1,
+      hitCooldownUntil: 0,
+      mode: 'roaming',
+      pathQueue: [],
+      destinationLabel: 'Starlight Casino',
+      activityLabel: 'Running High-Roller Floor',
+      routineTimer: 4.8,
+      visitNpcId: null,
+      meetingPartnerId: null,
+      meetingUntil: 0,
+      meetingCooldownUntil: 0,
+      emergencyKind: null,
+      emergencyCitizenId: null,
+      emergencyX: 0,
+      emergencyY: 0,
+      emergencyTreatTimer: 0,
+    },
+    nisha: {
+      x: NPC_PLACEMENTS.nisha.x,
+      y: NPC_PLACEMENTS.nisha.y,
+      waypointIdx: 0,
+      waitTimer: 1.4,
+      walkCycle: 0,
+      barkText: null,
+      barkUntil: 0,
+      lastBarkAt: 0,
+      knockVx: 0,
+      knockVy: 0,
+      airY: 0,
+      velY: 0,
+      stunTimer: 0,
+      tumbleDir: 1,
+      hitCooldownUntil: 0,
+      mode: 'roaming',
+      pathQueue: [],
+      destinationLabel: 'Cybertech HQ',
+      activityLabel: 'Sweeping Grid Telemetry',
+      routineTimer: 3.9,
+      visitNpcId: null,
+      meetingPartnerId: null,
+      meetingUntil: 0,
+      meetingCooldownUntil: 0,
+      emergencyKind: null,
+      emergencyCitizenId: null,
+      emergencyX: 0,
+      emergencyY: 0,
+      emergencyTreatTimer: 0,
+    },
+    kabir: {
+      x: NPC_PLACEMENTS.kabir.x,
+      y: NPC_PLACEMENTS.kabir.y,
+      waypointIdx: 0,
+      waitTimer: 2.2,
+      walkCycle: 0,
+      barkText: null,
+      barkUntil: 0,
+      lastBarkAt: 0,
+      knockVx: 0,
+      knockVy: 0,
+      airY: 0,
+      velY: 0,
+      stunTimer: 0,
+      tumbleDir: 1,
+      hitCooldownUntil: 0,
+      mode: 'roaming',
+      pathQueue: [],
+      destinationLabel: 'Neon Night Market',
+      activityLabel: 'Firing Up the Night Wok',
+      routineTimer: 5.4,
+      visitNpcId: null,
+      meetingPartnerId: null,
+      meetingUntil: 0,
+      meetingCooldownUntil: 0,
+      emergencyKind: null,
+      emergencyCitizenId: null,
+      emergencyX: 0,
+      emergencyY: 0,
+      emergencyTreatTimer: 0,
+    },
+    maya: {
+      x: NPC_PLACEMENTS.maya.x,
+      y: NPC_PLACEMENTS.maya.y,
+      waypointIdx: 0,
+      waitTimer: 1.6,
+      walkCycle: 0,
+      barkText: null,
+      barkUntil: 0,
+      lastBarkAt: 0,
+      knockVx: 0,
+      knockVy: 0,
+      airY: 0,
+      velY: 0,
+      stunTimer: 0,
+      tumbleDir: 1,
+      hitCooldownUntil: 0,
+      mode: 'roaming',
+      pathQueue: [],
+      destinationLabel: 'Sunset Cinema',
+      activityLabel: 'Framing Neon Street Reel',
+      routineTimer: 4.2,
+      visitNpcId: null,
+      meetingPartnerId: null,
+      meetingUntil: 0,
+      meetingCooldownUntil: 0,
+      emergencyKind: null,
+      emergencyCitizenId: null,
+      emergencyX: 0,
+      emergencyY: 0,
+      emergencyTreatTimer: 0,
+    },
+    devika: {
+      x: NPC_PLACEMENTS.devika.x,
+      y: NPC_PLACEMENTS.devika.y,
+      waypointIdx: 0,
+      waitTimer: 2.4,
+      walkCycle: 0,
+      barkText: null,
+      barkUntil: 0,
+      lastBarkAt: 0,
+      knockVx: 0,
+      knockVy: 0,
+      airY: 0,
+      velY: 0,
+      stunTimer: 0,
+      tumbleDir: 1,
+      hitCooldownUntil: 0,
+      mode: 'roaming',
+      pathQueue: [],
+      destinationLabel: 'East Bay Resort',
+      activityLabel: 'Hosting VIP Cabana Deck',
+      routineTimer: 6.0,
+      visitNpcId: null,
+      meetingPartnerId: null,
+      meetingUntil: 0,
+      meetingCooldownUntil: 0,
+      emergencyKind: null,
+      emergencyCitizenId: null,
+      emergencyX: 0,
+      emergencyY: 0,
+      emergencyTreatTimer: 0,
+    },
+    tariq: {
+      x: NPC_PLACEMENTS.tariq.x,
+      y: NPC_PLACEMENTS.tariq.y,
+      waypointIdx: 0,
+      waitTimer: 2.1,
+      walkCycle: 0,
+      barkText: null,
+      barkUntil: 0,
+      lastBarkAt: 0,
+      knockVx: 0,
+      knockVy: 0,
+      airY: 0,
+      velY: 0,
+      stunTimer: 0,
+      tumbleDir: 1,
+      hitCooldownUntil: 0,
+      mode: 'roaming',
+      pathQueue: [],
+      destinationLabel: 'Harbor Pier 9',
+      activityLabel: 'Checking Harbor Tides',
+      routineTimer: 5.8,
+      visitNpcId: null,
+      meetingPartnerId: null,
+      meetingUntil: 0,
+      meetingCooldownUntil: 0,
+      emergencyKind: null,
+      emergencyCitizenId: null,
+      emergencyX: 0,
+      emergencyY: 0,
+      emergencyTreatTimer: 0,
+    },
+    sid: {
+      x: NPC_PLACEMENTS.sid.x,
+      y: NPC_PLACEMENTS.sid.y,
+      waypointIdx: 0,
+      waitTimer: 2.0,
+      walkCycle: 0,
+      barkText: null,
+      barkUntil: 0,
+      lastBarkAt: 0,
+      knockVx: 0,
+      knockVy: 0,
+      airY: 0,
+      velY: 0,
+      stunTimer: 0,
+      tumbleDir: 1,
+      hitCooldownUntil: 0,
+      mode: 'roaming',
+      pathQueue: [],
+      destinationLabel: 'Apex Corp Office Plaza',
+      activityLabel: 'Crunching Q4 Spreadsheets',
+      routineTimer: 6.4,
+      visitNpcId: null,
+      meetingPartnerId: null,
+      meetingUntil: 0,
+      meetingCooldownUntil: 0,
+      emergencyKind: null,
+      emergencyCitizenId: null,
+      emergencyX: 0,
+      emergencyY: 0,
+      emergencyTreatTimer: 0,
+    },
   });
 
   // Immediate 3D NPC awareness whenever Hack City weather shifts (automatic or manual)
@@ -1160,7 +1863,7 @@ export function HackCityWorld({
       const id='vehicle:'+v.id;
       if(id!==ignore)bodies.push({id,shape:vehicleShape(v)});
     }
-    for(const v of trafficRef.current)if(v.id!==ignore)bodies.push({id:v.id,shape:vehicleShape(v,true)});
+    for(const v of trafficRef.current)if(v.active!==false&&v.id!==ignore)bodies.push({id:v.id,shape:vehicleShape(v,true)});
     for (const c of citizensRef.current) if (c.id !== ignore) bodies.push({id:c.id,shape:circle(c.x,c.y,NPC_RADIUS)});
     for (const cop of pursuitRef.current) if(cop.active && cop.id !== ignore) bodies.push({id:cop.id,shape:vehicleShape(cop,true)});
     for(const id of NPC_ORDER) {
@@ -1171,16 +1874,23 @@ export function HackCityWorld({
     if(ignore!=='player'&&!p.inVehicleId)bodies.push({id:'player',shape:circle(p.x,p.y,PLAYER_RADIUS)});
     return bodies;
   };
+  const frameDynamicIndexRef = useRef<DynamicCollisionIndex | null>(null);
   const checkpointActive=()=>worldRef.current.cityEvent==='Police Checkpoint Lockdown';
   const walkerBlocked=(id:string,radius:number,checkpoint=checkpointActive())=>{
+    const shared=frameDynamicIndexRef.current;
+    if(shared)return (pos:Point)=>cityPhysics.blocked(circle(pos.x,pos.y,radius),{checkpoint,allowPier:true,dynamicIndex:shared,ignoreId:id});
     const dynamicIndex=createDynamicCollisionIndex(dynamicBodies(id));
     return (pos:Point)=>cityPhysics.blocked(circle(pos.x,pos.y,radius),{checkpoint,allowPier:true,dynamicIndex});
   };
   const carBlocked=(id:string,ambient=false,checkpoint=checkpointActive())=>{
+    const shared=frameDynamicIndexRef.current;
+    if(shared)return (pos:VehiclePose)=>cityPhysics.blocked(vehicleShape(pos,ambient),{checkpoint,ambient,dynamicIndex:shared,ignoreId:id});
     const dynamicIndex=createDynamicCollisionIndex(dynamicBodies(id));
     return (pos:VehiclePose)=>cityPhysics.blocked(vehicleShape(pos,ambient),{checkpoint,ambient,dynamicIndex});
   };
   const doorCorridorBlocked=(carId:string,checkpoint=checkpointActive())=>{
+    const shared=frameDynamicIndexRef.current;
+    if(shared)return (pos:Point)=>cityPhysics.blocked(circle(pos.x,pos.y,PLAYER_RADIUS),{checkpoint,allowPier:true,dynamicIndex:shared,ignoreId:'player',ignoreId2:'vehicle:'+carId});
     const dynamicIndex=createDynamicCollisionIndex(dynamicBodies('player').filter(body=>body.id!=='vehicle:'+carId));
     return (pos:Point)=>cityPhysics.blocked(circle(pos.x,pos.y,PLAYER_RADIUS),{checkpoint,allowPier:true,dynamicIndex});
   };
@@ -1244,6 +1954,10 @@ export function HackCityWorld({
   const [hud, setHud] = useState<HudState>({
     nearbyNpcId: activeNpcId,
     nearbyMeetingPartnerId: null,
+    nearbyCitizen: null,
+    nearOfficeChai: false,
+    nearInternetHub: false,
+    nearHotelActivity: null,
     nearbyVehicleName: null,
     inVehicleName: null,
     nearPier9Sting: false,
@@ -1266,14 +1980,12 @@ export function HackCityWorld({
     activeQuestDistanceM: 0,
     lockupSecondsLeft: 0,
     activePoliceCount: 0,
-    labels: {
-      zoya: { id: 'zoya', x: 0, y: 0, visible: false, bubbleText: null, activityLabel: null, inMeeting: false },
-      marco: { id: 'marco', x: 0, y: 0, visible: false, bubbleText: null, activityLabel: null, inMeeting: false },
-      elena: { id: 'elena', x: 0, y: 0, visible: false, bubbleText: null, activityLabel: null, inMeeting: false },
-      marcus: { id: 'marcus', x: 0, y: 0, visible: false, bubbleText: null, activityLabel: null, inMeeting: false },
-      meera: { id: 'meera', x: 0, y: 0, visible: false, bubbleText: null, activityLabel: null, inMeeting: false },
-      aarav: { id: 'aarav', x: 0, y: 0, visible: false, bubbleText: null, activityLabel: null, inMeeting: false },
-    },
+    labels: Object.fromEntries(
+      NPC_ORDER.map((id) => [
+        id,
+        { id, x: 0, y: 0, visible: false, bubbleText: null, activityLabel: null, inMeeting: false },
+      ])
+    ) as Record<NpcId, ProjectedNpcLabel>,
     citizenBarks: [],
   });
 
@@ -1459,6 +2171,88 @@ export function HackCityWorld({
         });
       }
       onTalkRef.current(nearest);
+      return;
+    }
+
+    // Check Sid's Office Filter-Chai Station interaction
+    const chaiDist = Math.hypot(
+      SID_OFFICE_PLAZA.chaiStationX - p.x,
+      SID_OFFICE_PLAZA.chaiStationY - p.y
+    );
+    if (chaiDist < 76) {
+      onOfficeChaiBreakRef.current?.();
+      return;
+    }
+
+    // Check Apex Corp 10G Fiber Internet Hub Terminal interaction
+    const netDist = Math.hypot(
+      APEX_OFFICE_INTERIOR.internetHubX - p.x,
+      APEX_OFFICE_INTERIOR.internetHubY - p.y
+    );
+    if (netDist < 42) {
+      onInternetTerminalUseRef.current?.();
+      return;
+    }
+
+    // Check Palm Grand Hotel Date-Night & Recovery Activities (Dinner, Dance Floor, Luxury Suite Rest)
+    const dinnerDist = Math.hypot(
+      PALM_GRAND_INTERIOR.dinnerX - p.x,
+      PALM_GRAND_INTERIOR.dinnerY - p.y
+    );
+    if (dinnerDist < 48) {
+      onPalmHotelActivityRef.current?.('dinner');
+      return;
+    }
+    const danceDist = Math.hypot(
+      PALM_GRAND_INTERIOR.danceX - p.x,
+      PALM_GRAND_INTERIOR.danceY - p.y
+    );
+    if (danceDist < 48) {
+      onPalmHotelActivityRef.current?.('dance');
+      return;
+    }
+    const restDist = Math.hypot(
+      PALM_GRAND_INTERIOR.restX - p.x,
+      PALM_GRAND_INTERIOR.restY - p.y
+    );
+    if (restDist < 48) {
+      onPalmHotelActivityRef.current?.('rest');
+      return;
+    }
+
+    // Check nearby normal street citizen for friendly everyday interaction
+    let nearestCit: AmbientCitizen | null = null;
+    let bestCitDist = 96;
+    for (const cit of citizensRef.current) {
+      if (cit.stunTimer > 0 || cit.panicTimer > 0) continue;
+      const d = Math.hypot(cit.x - p.x, cit.y - p.y);
+      if (d < bestCitDist) {
+        bestCitDist = d;
+        nearestCit = cit;
+      }
+    }
+    if (nearestCit) {
+      const nowChat = Date.now();
+      const line = getFriendlyCitizenLine(
+        nearestCit.id,
+        worldRef.current.weather,
+        worldRef.current.cityEvent,
+        null,
+        playerStateRef.current.wantedLevel,
+        true
+      );
+      nearestCit.chatPauseUntil = nowChat + 4600;
+      nearestCit.interactCooldownUntil = nowChat + 2500;
+      nearestCit.lastAutoGreetAt = nowChat;
+      nearestCit.barkText = line;
+      nearestCit.barkUntil = nowChat + 5600;
+      nearestCit.barkKind = 'friendly';
+      onCitizenInteractRef.current?.({
+        citizenId: nearestCit.id,
+        citizenName: nearestCit.name,
+        role: nearestCit.role,
+        line,
+      });
     }
   };
 
@@ -1481,14 +2275,7 @@ export function HackCityWorld({
     else if(cmd.action==='camera')toggleCameraMode();
     else if(cmd.action==='medkit')onUseMedkitRef.current?.();
   },[directorCommand]);
-  const settingsDialogRef = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = settingsDialogRef.current;
-    if (!settingsOpen || !dialog) return;
-    dialog.showModal();
-    return () => { if (dialog.open) dialog.close(); };
-  }, [settingsOpen]);
-  useEffect(()=>{if(directorOpen){keysRef.current.clear();dpadRef.current={up:false,down:false,left:false,right:false};}},[directorOpen]);
+  useEffect(()=>{if(directorOpen){keysRef.current.clear();}},[directorOpen]);
 
   // Keyboard listener (ignores inputs/selects)
   useEffect(() => {
@@ -1574,7 +2361,7 @@ export function HackCityWorld({
     const quality=createRenderQuality(mobile,isSoftwareGl);
     let viewportWidth=200, viewportHeight=200;
     renderer.shadowMap.enabled = RENDER_TIERS[quality.tier].shadowMs!==Infinity;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = mobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
 
@@ -1644,18 +2431,15 @@ export function HackCityWorld({
     neonRimLight.position.set(-80, 45, 160);
     scene.add(neonRimLight);
 
-    // Dynamic landmark point lights (limited count for fast shaders)
+    // Dynamic landmark point lights (pooled to just 2 total PointLights for fast PBR fragment shaders)
     const bankStrobeLight = new THREE.PointLight(0xef4444, 0, 45, 1.5);
     bankStrobeLight.position.set(26, 7.5, 22);
     scene.add(bankStrobeLight);
 
-    const cafeGlow = new THREE.PointLight(0xf59e0b, 14, 34, 1.6);
-    cafeGlow.position.set(152.5, 5.5, 73.5);
-    scene.add(cafeGlow);
-
-    const garageGlow = new THREE.PointLight(0x22d3ee, 14, 34, 1.6);
-    garageGlow.position.set(45.5, 5.5, 108.5);
-    scene.add(garageGlow);
+    // Single pooled accent/interior light that smoothly tracks whichever interior or hero landmark is nearest
+    const localGlowLight = new THREE.PointLight(0xf59e0b, 14, 38, 1.5);
+    localGlowLight.position.set(152.5, 5.5, 73.5);
+    scene.add(localGlowLight);
 
     const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     const shadowTex = createContactShadowTexture();
@@ -1742,6 +2526,7 @@ export function HackCityWorld({
     const visibilityFrustum=new THREE.Frustum(), viewProjection=new THREE.Matrix4();
     const visibilitySphere=new THREE.Sphere();
     for (const b of BUILDINGS) {
+      if (b.id === 'apex-tower' || b.id === 'ocean-motel') continue; // Replaced by walkable 3D interiors below
       const building=createCityBuilding(b,SCALE,maxAniso);
       // Tall roofs and exterior decorations are included in the conservative sphere.
       const height=cityBuildingHeight(b);
@@ -1839,15 +2624,9 @@ export function HackCityWorld({
     playerRig.group.position.set(initX, 0, initZ);
     scene.add(playerRig.group);
 
-    const npcRigs: Record<NpcId, CharacterRig> = {
-      zoya: createCharacterModel('zoya', shadowTex),
-      marco: createCharacterModel('marco', shadowTex),
-      elena: createCharacterModel('elena', shadowTex),
-      marcus: createCharacterModel('marcus', shadowTex),
-      meera: createCharacterModel('meera', shadowTex),
-      aarav: createCharacterModel('aarav', shadowTex),
-    };
+    const npcRigs = {} as Record<NpcId, CharacterRig>;
     for (const id of NPC_ORDER) {
+      npcRigs[id] = createCharacterModel(id, shadowTex);
       const spot = NPC_PLACEMENTS[id];
       npcRigs[id].group.position.set(spot.x / SCALE, 0, spot.y / SCALE);
       npcRigs[id].group.rotation.y = Math.atan2(
@@ -1888,26 +2667,47 @@ export function HackCityWorld({
       drivableRigs.set(v.id, rig);
     }
 
-    const trafficList=trafficRef.current.map((car)=>{
-      const rig=createVehicleModel({
-        bodyHex:car.color,accentHex:car.isPolice?'#38BDF8':'#E2E8F0',isPolice:car.isPolice,shadowTex,
+    const initialTrafficLimit = getAmbientTrafficLimit(
+      worldRef.current.clockMinutes,
+      trafficRef.current.length
+    );
+    const trafficList = trafficRef.current.map((car, idx) => {
+      const rig = createVehicleModel({
+        bodyHex: car.color,
+        accentHex: car.isPolice ? '#38BDF8' : '#E2E8F0',
+        isPolice: car.isPolice,
+        shadowTex,
       });
-      rig.group.position.set(car.x/SCALE,0,car.y/SCALE);
-      rig.group.rotation.y=Math.atan2(Math.cos(car.angle),Math.sin(car.angle));
-      addCullable(rig.group,10,2);
-      return Object.assign(car, {rig, brakeTimer: 0});
+      const rankIdx = AMBIENT_TRAFFIC_PRIORITY.indexOf(idx);
+      const trafficRank = rankIdx >= 0 ? rankIdx : idx;
+      const startActive = trafficRank < initialTrafficLimit;
+      car.active = startActive;
+      rig.group.visible = startActive;
+      rig.group.position.set(car.x / SCALE, 0, car.y / SCALE);
+      rig.group.rotation.y = Math.atan2(Math.cos(car.angle), Math.sin(car.angle));
+      addCullable(rig.group, 10, 2);
+      return Object.assign(car, { rig, brakeTimer: 0, trafficRank });
     });
+    let prevTrafficClockMin = worldRef.current.clockMinutes;
 
-    // 14 Ambient Sidewalk & Crosswalk Citizens walking across the Big City
+    // Ambient Sidewalk Citizens + Proper Indoor Apex Corp Office Staff
     citizensRef.current = [];
     const citizenList: AmbientCitizen[] = CITIZEN_DEFS.map((def, idx) => {
       const rig = createCharacterModel('citizen', shadowTex, def.palette);
-      const startPt = nearestClear(def.route[0],walkerBlocked(def.id,NPC_RADIUS),130) ?? def.route[0];
+      const startPt = def.isOfficeStaff
+        ? def.route[0]
+        : (nearestClear(def.route[0],walkerBlocked(def.id,NPC_RADIUS),130) ?? def.route[0]);
       rig.group.position.set(startPt.x / SCALE, 0, startPt.y / SCALE);
+      if (typeof def.stationaryFacing === 'number') {
+        rig.group.rotation.y = def.stationaryFacing;
+      }
       addCullable(rig.group,10,2);
-      const citizen = {
+      const citizen: AmbientCitizen = {
         id: def.id,
         name: def.name,
+        role: def.role,
+        isOfficeStaff: def.isOfficeStaff,
+        stationaryFacing: def.stationaryFacing,
         x: startPt.x,
         y: startPt.y,
         route: def.route,
@@ -1922,18 +2722,49 @@ export function HackCityWorld({
         panicTimer: 0,
         tumbleDir: 1,
         hitCooldownUntil: 0,
+        chatPauseUntil: 0,
+        interactCooldownUntil: 0,
+        lastAutoGreetAt: 0,
         barkText: null,
         barkUntil: 0,
+        barkKind: 'friendly',
         rig,
       };
       citizensRef.current.push(citizen);
       return citizen;
     });
 
-    // 3D VCPD Precinct Lockup Holding Cell (East Waterfront Precinct Lot)
+    // 3D VCPD Precinct Lockup Holding Cell (East Waterfront Precinct Lot) — frustum-culled
     const policeLockup = createPoliceLockupCell3D(maxAniso);
     policeLockup.group.position.set(LOCKUP_POS.x / SCALE, 0, LOCKUP_POS.y / SCALE);
-    scene.add(policeLockup.group);
+    addCullable(policeLockup.group, 14, 3);
+
+    // 3D Apex Corp Outdoor Office Workspace & Filter-Chai Plaza for Siddharth "Sid" Sharma — frustum-culled
+    const officeWorkspace = createOfficeWorkspace3D(maxAniso);
+    officeWorkspace.group.position.set(
+      SID_OFFICE_PLAZA.pavilionX / SCALE,
+      0,
+      SID_OFFICE_PLAZA.pavilionY / SCALE
+    );
+    addCullable(officeWorkspace.group, 18, 3);
+
+    // 3D Walk-In Apex Corp Office Building Interior + Redesigned 10G Fiber Internet Hub — frustum-culled
+    const apexOfficeInterior = createApexOfficeInterior3D(maxAniso);
+    apexOfficeInterior.group.position.set(
+      APEX_OFFICE_INTERIOR.centerX / SCALE,
+      0,
+      APEX_OFFICE_INTERIOR.centerY / SCALE
+    );
+    addCullable(apexOfficeInterior.group, 28, 12);
+
+    // 3D Walk-In Palm Grand Luxury Hotel Interior + Sunset Lounge & Suite — frustum-culled
+    const palmGrandHotel = createPalmGrandHotel3D(maxAniso);
+    palmGrandHotel.group.position.set(
+      PALM_GRAND_INTERIOR.centerX / SCALE,
+      0,
+      PALM_GRAND_INTERIOR.centerY / SCALE
+    );
+    addCullable(palmGrandHotel.group, 34, 8);
 
     // 4 Dedicated 3D VCPD Police Pursuit Cruisers (scale dynamically across 1-5 Wanted Stars!)
     const pursuitList: PolicePursuitUnit[] = [0, 1, 2, 3].map((idx) => {
@@ -2243,15 +3074,50 @@ export function HackCityWorld({
     const ro = new ResizeObserver(handleResize);
     ro.observe(container);
 
+    // Pre-warm shaders once on hardware GPUs so turning toward buildings never hitches
+    if (!isSoftwareGl) {
+      renderer.compile(scene, camera);
+    }
+
     // ==================== MAIN ANIMATION LOOP ====================
     const clock = new THREE.Clock();
     let frameId = 0;
+    let softwareTimerId = 0;
     let disposed = false;
     let hudTimer = .1;
+    let radarTimer = .2;
     let lastNearbyNpcId: NpcId | null = null;
     let sampleFrames=0, sampleStart=performance.now(), lastShadowAt=-Infinity;
     let elapsed=0;
     let lastFrameAt=performance.now();
+    // WebGL2 fence-sync pacing for software WebGL so CPU rendering never starves the main thread
+    const scheduleNextFrame = () => {
+      if (disposed) return;
+      if (!isSoftwareGl) {
+        frameId = requestAnimationFrame(tick);
+        return;
+      }
+      const gl = renderer.getContext() as WebGL2RenderingContext;
+      const sync = typeof gl.fenceSync === 'function'
+        ? gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+        : null;
+      if (sync) {
+        gl.flush();
+        const poll = () => {
+          if (disposed) { gl.deleteSync(sync); return; }
+          const state = gl.getSyncParameter(sync, gl.SYNC_STATUS);
+          if (state === gl.UNSIGNALED) {
+            softwareTimerId = window.setTimeout(poll, 5);
+          } else {
+            gl.deleteSync(sync);
+            softwareTimerId = window.setTimeout(tick, 32);
+          }
+        };
+        softwareTimerId = window.setTimeout(poll, 5);
+      } else {
+        softwareTimerId = window.setTimeout(tick, 34);
+      }
+    };
     const updateQuality=(now:number)=>{
       sampleFrames++;
       const duration=now-sampleStart;
@@ -2282,7 +3148,7 @@ export function HackCityWorld({
         if(rig)rig.group.position.set(car.x/SCALE,0,car.y/SCALE);
       }
       for(const car of trafficRef.current) {
-        if(!touches(vehicleShape(car,true)))continue;
+        if(car.active===false||!touches(vehicleShape(car,true)))continue;
         const blocked=carBlocked(car.id,true,true);
         // Retreat to a clear point on the same lane, like a car waiting behind the barricade.
         let safe:Point|null=null;
@@ -2319,15 +3185,15 @@ export function HackCityWorld({
         sampleStart=frameNow;sampleFrames=0;lastFrameAt=frameNow;quality.reset();
         frameId=requestAnimationFrame(tick);return;
       }
-      // Software rendering cannot sustain high refresh rates; avoid GPU fence stalls.
-      if(isSoftwareGl&&frameNow-lastFrameAt<1000/30-1) {
-        frameId=requestAnimationFrame(tick);return;
-      }
       const dt=Math.min(.05,clock.getDelta());
       elapsed+=dt;
       if(frameNow-lastFrameAt>1500){sampleStart=frameNow;sampleFrames=0;quality.reset();}
       lastFrameAt=frameNow;
       updateQuality(frameNow);
+
+      // Build ONE shared dynamic collision index per frame (43x fewer allocations than per-actor rebuilds)
+      const frameDyn = createDynamicCollisionIndex(dynamicBodies(''));
+      frameDynamicIndexRef.current = frameDyn;
 
       const wState = worldRef.current;
       const isRain = wState.weather === 'Heavy Neon Rain';
@@ -2411,19 +3277,6 @@ export function HackCityWorld({
       for(const glow of lampGlowMaterials.values()) glow.opacity=.26*dayNight.neonGlowMult;
       waterTex.offset.set(elapsed*.026%1,elapsed*.019%1);
 
-      cafeGlow.intensity = THREE.MathUtils.damp(
-        cafeGlow.intensity,
-        14 * dayNight.neonGlowMult,
-        2.6,
-        dt
-      );
-      garageGlow.intensity = THREE.MathUtils.damp(
-        garageGlow.intensity,
-        14 * dayNight.neonGlowMult,
-        2.6,
-        dt
-      );
-
       renderer.toneMappingExposure = THREE.MathUtils.damp(
         renderer.toneMappingExposure,
         dayNight.exposure,
@@ -2485,13 +3338,151 @@ export function HackCityWorld({
         }
       }
 
-      // Flash VCPD Lockup Precinct Roof Beacons
+      // Flash VCPD Lockup Precinct Roof Beacons & pulse Apex Corp Office Plaza monitors + Chai ring
       {
         const lockFlash = Math.floor(elapsed * (isLockedUp || wantedLevel > 0 ? 8 : 2.5)) % 2 === 0;
         (policeLockup.redBeacon.material as THREE.MeshStandardMaterial).emissiveIntensity =
           lockFlash ? 3.2 : 0.4;
         (policeLockup.blueBeacon.material as THREE.MeshStandardMaterial).emissiveIntensity =
           lockFlash ? 0.4 : 3.2;
+
+        officeWorkspace.screenMat.emissiveIntensity = 1.05 + Math.sin(elapsed * 2.2) * 0.14;
+        officeWorkspace.lampGlowMat.emissiveIntensity = 1.5 + Math.sin(elapsed * 1.4) * 0.12;
+        const chaiPulse = 1 + Math.sin(elapsed * 3.4) * 0.08;
+        officeWorkspace.chaiRing.scale.set(chaiPulse, chaiPulse, 1);
+
+        // Walk-In Apex Corp Office Building: Distance LOD, Cutaway Upper Floors, Automatic Sliding Glass Doors & 10G Fiber Hub FX
+        const pNow = playerRef.current;
+        const apexDistSq =
+          (pNow.x - APEX_OFFICE_INTERIOR.centerX) ** 2 +
+          (pNow.y - APEX_OFFICE_INTERIOR.centerY) ** 2;
+        const playerInsideApex =
+          pNow.x >= APEX_OFFICE_INTERIOR.x - 10 &&
+          pNow.x <= APEX_OFFICE_INTERIOR.x + APEX_OFFICE_INTERIOR.w + 10 &&
+          pNow.y >= APEX_OFFICE_INTERIOR.y - 10 &&
+          pNow.y <= APEX_OFFICE_INTERIOR.y + APEX_OFFICE_INTERIOR.h + 14;
+        const apexNear = playerInsideApex || apexDistSq < 420 * 420;
+        apexOfficeInterior.upperFloorsGroup.visible = !playerInsideApex;
+        apexOfficeInterior.interiorGroup.visible = apexNear;
+
+        if (apexNear) {
+          const southDoorOpen =
+            Math.hypot(pNow.x - APEX_OFFICE_INTERIOR.southDoorX, pNow.y - APEX_OFFICE_INTERIOR.southDoorY) < 58 ||
+            Math.hypot(npcAgentsRef.current.sid.x - APEX_OFFICE_INTERIOR.southDoorX, npcAgentsRef.current.sid.y - APEX_OFFICE_INTERIOR.southDoorY) < 52;
+          apexOfficeInterior.southDoorLeft.position.x = THREE.MathUtils.damp(
+            apexOfficeInterior.southDoorLeft.position.x,
+            southDoorOpen ? -3.15 : -1.15,
+            8,
+            dt
+          );
+          apexOfficeInterior.southDoorRight.position.x = THREE.MathUtils.damp(
+            apexOfficeInterior.southDoorRight.position.x,
+            southDoorOpen ? 3.25 : 1.25,
+            8,
+            dt
+          );
+
+          const westDoorOpen =
+            Math.hypot(pNow.x - APEX_OFFICE_INTERIOR.westDoorX, pNow.y - APEX_OFFICE_INTERIOR.westDoorY) < 58 ||
+            Math.hypot(npcAgentsRef.current.sid.x - APEX_OFFICE_INTERIOR.westDoorX, npcAgentsRef.current.sid.y - APEX_OFFICE_INTERIOR.westDoorY) < 52;
+          apexOfficeInterior.westDoorNorth.position.z = THREE.MathUtils.damp(
+            apexOfficeInterior.westDoorNorth.position.z,
+            westDoorOpen ? -0.55 : 1.2,
+            8,
+            dt
+          );
+          apexOfficeInterior.westDoorSouth.position.z = THREE.MathUtils.damp(
+            apexOfficeInterior.westDoorSouth.position.z,
+            westDoorOpen ? 5.05 : 3.3,
+            8,
+            dt
+          );
+
+          apexOfficeInterior.serverLedMat.emissiveIntensity = 1.65 + Math.sin(elapsed * 7.2) * 0.75;
+          apexOfficeInterior.fiberCableMat.emissiveIntensity = 1.35 + Math.sin(elapsed * 3.8) * 0.45;
+          apexOfficeInterior.wifiHalo.rotation.z = elapsed * 1.4;
+          apexOfficeInterior.wifiHalo.position.y = 1.88 + Math.sin(elapsed * 3.0) * 0.06;
+          const netRingPulse = 1 + Math.sin(elapsed * 3.6) * 0.1;
+          apexOfficeInterior.internetRing.scale.set(netRingPulse, netRingPulse, 1);
+        }
+
+        // Walk-In Palm Grand Hotel: Distance LOD, Cutaway Upper Floors, Automatic Brass-and-Glass Doors & Lounge FX
+        const palmDistSq =
+          (pNow.x - PALM_GRAND_INTERIOR.centerX) ** 2 +
+          (pNow.y - PALM_GRAND_INTERIOR.centerY) ** 2;
+        const playerInsidePalm =
+          pNow.x >= PALM_GRAND_INTERIOR.x - 10 &&
+          pNow.x <= PALM_GRAND_INTERIOR.x + PALM_GRAND_INTERIOR.w + 10 &&
+          pNow.y >= PALM_GRAND_INTERIOR.y - 10 &&
+          pNow.y <= PALM_GRAND_INTERIOR.y + PALM_GRAND_INTERIOR.h + 14;
+        const palmNear = playerInsidePalm || palmDistSq < 460 * 460;
+        palmGrandHotel.upperFloorsGroup.visible = !playerInsidePalm;
+        palmGrandHotel.interiorGroup.visible = palmNear;
+
+        if (palmNear) {
+          const zoyaNow = npcAgentsRef.current.zoya;
+          const palmSouthOpen =
+            Math.hypot(pNow.x - PALM_GRAND_INTERIOR.southDoorX, pNow.y - PALM_GRAND_INTERIOR.southDoorY) < 64 ||
+            Math.hypot(zoyaNow.x - PALM_GRAND_INTERIOR.southDoorX, zoyaNow.y - PALM_GRAND_INTERIOR.southDoorY) < 58;
+          palmGrandHotel.southDoorLeft.position.x = THREE.MathUtils.damp(
+            palmGrandHotel.southDoorLeft.position.x,
+            palmSouthOpen ? -10.85 : -8.62,
+            8,
+            dt
+          );
+          palmGrandHotel.southDoorRight.position.x = THREE.MathUtils.damp(
+            palmGrandHotel.southDoorRight.position.x,
+            palmSouthOpen ? -3.65 : -5.88,
+            8,
+            dt
+          );
+
+          const palmNorthOpen =
+            Math.hypot(pNow.x - PALM_GRAND_INTERIOR.northDoorX, pNow.y - PALM_GRAND_INTERIOR.northDoorY) < 64 ||
+            Math.hypot(zoyaNow.x - PALM_GRAND_INTERIOR.northDoorX, zoyaNow.y - PALM_GRAND_INTERIOR.northDoorY) < 58;
+          palmGrandHotel.northDoorLeft.position.x = THREE.MathUtils.damp(
+            palmGrandHotel.northDoorLeft.position.x,
+            palmNorthOpen ? 1.55 : 3.57,
+            8,
+            dt
+          );
+          palmGrandHotel.northDoorRight.position.x = THREE.MathUtils.damp(
+            palmGrandHotel.northDoorRight.position.x,
+            palmNorthOpen ? 7.95 : 5.93,
+            8,
+            dt
+          );
+
+          palmGrandHotel.danceFloorMat.emissiveIntensity = 1.2 + Math.sin(elapsed * 4.4) * 0.45;
+          palmGrandHotel.candleMat.emissiveIntensity = 2.0 + Math.sin(elapsed * 9.5) * 0.35;
+          const dinnerPulse = 1 + Math.sin(elapsed * 3.1) * 0.09;
+          const dancePulse = 1 + Math.sin(elapsed * 4.2 + 1.0) * 0.11;
+          const restPulse = 1 + Math.sin(elapsed * 2.5 + 2.0) * 0.08;
+          palmGrandHotel.dinnerRing.scale.set(dinnerPulse, dinnerPulse, 1);
+          palmGrandHotel.danceRing.scale.set(dancePulse, dancePulse, 1);
+          palmGrandHotel.restRing.scale.set(restPulse, restPulse, 1);
+        }
+
+        // Route single pooled localGlowLight to nearest interior or hero landmark (saves 3 full-screen PointLights!)
+        const cafeDistSq = (pNow.x - 1525) ** 2 + (pNow.y - 735) ** 2;
+        const garageDistSq = (pNow.x - 455) ** 2 + (pNow.y - 1085) ** 2;
+        if (playerInsidePalm || (palmDistSq < apexDistSq && palmDistSq < cafeDistSq && palmDistSq < garageDistSq)) {
+          localGlowLight.position.set(PALM_GRAND_INTERIOR.centerX / SCALE, 4.4, PALM_GRAND_INTERIOR.centerY / SCALE);
+          localGlowLight.color.setHex(0xfde68a);
+          localGlowLight.intensity = THREE.MathUtils.damp(localGlowLight.intensity, playerInsidePalm ? 28 : 14, 7, dt);
+        } else if (playerInsideApex || (apexDistSq < cafeDistSq && apexDistSq < garageDistSq)) {
+          localGlowLight.position.set(APEX_OFFICE_INTERIOR.centerX / SCALE + 0.5, 4.1, APEX_OFFICE_INTERIOR.centerY / SCALE);
+          localGlowLight.color.setHex(0xdbeafe);
+          localGlowLight.intensity = THREE.MathUtils.damp(localGlowLight.intensity, playerInsideApex ? 26 : 12, 7, dt);
+        } else if (garageDistSq < cafeDistSq) {
+          localGlowLight.position.set(45.5, 5.5, 108.5);
+          localGlowLight.color.setHex(0x22d3ee);
+          localGlowLight.intensity = THREE.MathUtils.damp(localGlowLight.intensity, 14 * dayNight.neonGlowMult, 4, dt);
+        } else {
+          localGlowLight.position.set(152.5, 5.5, 73.5);
+          localGlowLight.color.setHex(0xf59e0b);
+          localGlowLight.intensity = THREE.MathUtils.damp(localGlowLight.intensity, 14 * dayNight.neonGlowMult, 4, dt);
+        }
       }
 
       // Bank Heist Emergency Strobes & Helicopter (tracks player at Wanted 3, or Pier 9 during Sting!)
@@ -2605,6 +3596,7 @@ export function HackCityWorld({
           const movement=moveVehicle(car,car.speed*dt,turn,blocked);
           for(const tc of trafficList)if(hitActors.has(tc.id))tc.brakeTimer=Math.max(tc.brakeTimer,1.2);
           car.x=movement.x;car.y=movement.y;car.angle=movement.angle;
+          frameDyn.update('vehicle:'+car.id,vehicleShape(car));
           const crashed=movement.hit&&preImpactSpeed>95;
           if(movement.hit)car.speed=0;
 
@@ -2677,7 +3669,9 @@ export function HackCityWorld({
                         ? 'Ahh! Watch out! You just hit a doctor outside her own ER!'
                         : id === 'aarav'
                           ? 'Whoa!! Ouch! Careful Bhaiya, you bumped into me!'
-                          : 'Assault with a vehicle! Step out of that car RIGHT NOW!';
+                          : id === 'sid'
+                            ? 'Arre yaar!! Watch my laptop bag—I didn’t save my Q4 Excel sheet yet!!'
+                            : 'Assault with a vehicle! Step out of that car RIGHT NOW!';
               agent.barkUntil = obsNow + 6500;
               agent.lastBarkAt = obsNow;
 
@@ -2824,6 +3818,8 @@ export function HackCityWorld({
                     Math.floor(Math.random() * CITIZEN_BARKS.length)
                   ];
                 cit.barkUntil = obsNow + 4200;
+                cit.barkKind = 'panic';
+                cit.chatPauseUntil = 0;
 
                 car.speed *= 0.64;
                 cameraShakeRef.current = Math.max(
@@ -3017,6 +4013,7 @@ export function HackCityWorld({
             } else {
               const movement = moveWalker(p, dx, dy, blocked);
               p.x = movement.x; p.y = movement.y;
+              frameDyn.update('player', circle(p.x, p.y, PLAYER_RADIUS));
               if (movement.hit && movement.distance < step * .45) replanIfBlocked('player', nowMs);
             }
             if (Math.hypot(p.x-frameStartX,p.y-frameStartY) > .01) p.angle = Math.atan2(p.y-frameStartY,p.x-frameStartX);
@@ -3149,14 +4146,12 @@ export function HackCityWorld({
         }
       }
 
-      const npcPosSnapshot = {
-        zoya: { x: npcAgentsRef.current.zoya.x, y: npcAgentsRef.current.zoya.y },
-        marco: { x: npcAgentsRef.current.marco.x, y: npcAgentsRef.current.marco.y },
-        elena: { x: npcAgentsRef.current.elena.x, y: npcAgentsRef.current.elena.y },
-        marcus: { x: npcAgentsRef.current.marcus.x, y: npcAgentsRef.current.marcus.y },
-        meera: { x: npcAgentsRef.current.meera.x, y: npcAgentsRef.current.meera.y },
-        aarav: { x: npcAgentsRef.current.aarav.x, y: npcAgentsRef.current.aarav.y },
-      };
+      const npcPosSnapshot = Object.fromEntries(
+        NPC_ORDER.map((id) => [
+          id,
+          { x: npcAgentsRef.current[id].x, y: npcAgentsRef.current[id].y },
+        ])
+      ) as Record<NpcId, { x: number; y: number }>;
 
       for (const id of NPC_ORDER) {
         const agent = npcAgentsRef.current[id];
@@ -3258,7 +4253,21 @@ export function HackCityWorld({
                   ? 'Watch out—police chase! Everybody clear the sidewalk!'
                   : id === 'elena'
                     ? 'Oh no—VCPD is right behind you! Stay away from the café!'
-                    : 'Too much VCPD heat! Get that chase away from my garage!';
+                    : id === 'rohan'
+                      ? 'Keep those sirens off Starlight’s velvet carpet, high roller!'
+                      : id === 'nisha'
+                        ? 'VCPD’s pinging your plates—duck into a blind spot!'
+                        : id === 'kabir'
+                          ? 'Whoa! Watch the spice stalls, dost—shake those cruisers!'
+                          : id === 'maya'
+                            ? 'HOLD ON—keep rolling, this police chase is insane footage!!'
+                            : id === 'devika'
+                              ? 'Sirens on East Bay? Dreadfully loud—lose them immediately.'
+                              : id === 'tariq'
+                                ? 'Don’t drag VCPD heat onto Harbor Pier 9, sailor!'
+                                : id === 'sid'
+                                  ? 'Arre bhai! Don’t park VCPD sirens outside Apex Corp—HR is watching!'
+                                  : 'Too much VCPD heat! Get that chase away from my garage!';
           agent.barkUntil = nowMs + 4800;
           agent.lastBarkAt = nowMs;
         } else if (
@@ -3366,6 +4375,7 @@ export function HackCityWorld({
           const step=Math.min(d,speed*dt);
           const m=moveWalker(agent,dx/d*step,dy/d*step,npcBlocked);
           agent.x=m.x;agent.y=m.y;
+          frameDyn.update(npcRouteId,circle(agent.x,agent.y,NPC_RADIUS));
           if(m.hit&&m.distance<step*.45)replanIfBlocked(npcRouteId,nowMs);
           return m.distance>.01;
         };
@@ -3466,6 +4476,7 @@ export function HackCityWorld({
                     victim.panicTimer = 0;
                     victim.barkText = 'Thank you, Dr. Meera!! I feel much better!';
                     victim.barkUntil = nowMs + 4200;
+                    victim.barkKind = 'friendly';
                   }
                 }
                 triggerImpactBurst(agent.emergencyX, agent.emergencyY, false);
@@ -3707,6 +4718,31 @@ export function HackCityWorld({
             targetRightArmX = -0.78 + Math.sin(elapsed * 4.2) * 0.12;
             targetLeftArmX = -0.72 - Math.sin(elapsed * 4.2) * 0.1;
             targetHeadY = Math.sin(elapsed * 2.6) * 0.36;
+          } else if (id === 'rohan') {
+            targetRightArmX = -0.62 + Math.sin(elapsed * 3.8) * 0.16;
+            targetHeadY = Math.sin(elapsed * 1.4) * 0.22;
+          } else if (id === 'nisha') {
+            targetRightArmX = -0.84 + Math.sin(elapsed * 5.2) * 0.08;
+            targetLeftArmX = -0.68 + Math.cos(elapsed * 5.2) * 0.08;
+            targetHeadX = 0.16;
+          } else if (id === 'kabir') {
+            targetRightArmX = -0.74 + Math.sin(elapsed * 4.6) * 0.22;
+            targetHeadY = Math.sin(elapsed * 1.9) * 0.18;
+          } else if (id === 'maya') {
+            targetRightArmX = -1.15 + Math.sin(elapsed * 2.4) * 0.14;
+            targetHeadY = Math.sin(elapsed * 2.2) * 0.32;
+          } else if (id === 'devika') {
+            targetRightArmX = -0.48;
+            targetHeadZ = 0.06;
+            targetHeadY = Math.sin(elapsed * 1.1) * 0.2;
+          } else if (id === 'tariq') {
+            targetRightArmX = -0.52 + Math.sin(elapsed * 1.7) * 0.1;
+            targetHeadY = Math.sin(elapsed * 1.0) * 0.3;
+          } else if (id === 'sid') {
+            // Holding laptop briefcase in right hand while sipping filter-chai mug with left
+            targetLeftArmX = -0.92 + Math.sin(elapsed * 2.1) * 0.14;
+            targetRightArmX = -0.18;
+            targetHeadY = Math.sin(elapsed * 1.3) * 0.22;
           }
           if (isWeatherReactingNow) {
             if (isRain) {
@@ -3878,51 +4914,173 @@ export function HackCityWorld({
         cit.rig.group.rotation.z = THREE.MathUtils.damp(cit.rig.group.rotation.z, 0, 10, dt);
         if (cit.panicTimer > 0) cit.panicTimer = Math.max(0, cit.panicTimer - dt);
 
-        const targetPt = cit.route[cit.waypointIdx % cit.route.length];
-        const dx = targetPt.x - cit.x;
-        const dy = targetPt.y - cit.y;
-        const dTarget = Math.hypot(dx, dy);
+        const distToPlayer = Math.hypot(cit.x - p.x, cit.y - p.y);
+        // Friendly everyday street proximity greeting when player walks past a normal citizen
+        if (
+          cit.panicTimer <= 0 &&
+          !isLockedUp &&
+          distToPlayer < 82 &&
+          nowMs - cit.lastAutoGreetAt > 22000 &&
+          (!cit.barkText || cit.barkUntil <= nowMs)
+        ) {
+          cit.lastAutoGreetAt = nowMs;
+          cit.barkText = getFriendlyCitizenLine(
+            cit.id,
+            wState.weather,
+            wState.cityEvent,
+            currentCarName,
+            activeWantedLevel,
+            false
+          );
+          cit.barkUntil = nowMs + 4400;
+          cit.barkKind = 'friendly';
+          if (!p.inVehicleId && activeWantedLevel < 2) {
+            cit.chatPauseUntil = Math.max(cit.chatPauseUntil, nowMs + 2400);
+          }
+        }
 
-        if (dTarget > 8) {
-          const moveSpd = cit.panicTimer > 0 ? cit.speed * 2.2 : cit.speed;
-          const blocked = walkerBlocked(cit.id, NPC_RADIUS, isCheckpoint);
-          const nav = routePoint(cit.id,cit,targetPt,blocked,nowMs);
-          if(nav.point) {
-            const dx=nav.point.x-cit.x,dy=nav.point.y-cit.y,d=Math.hypot(dx,dy);
-            if(d>.01) {
-              const step=Math.min(d,moveSpd*dt);
-              const m=moveWalker(cit,dx/d*step,dy/d*step,blocked);
-              cit.x=m.x;cit.y=m.y;
-              if(m.hit&&m.distance<step*.45)replanIfBlocked(cit.id,nowMs);
-            }
-          } else if(nav.done) { cit.waypointIdx=(cit.waypointIdx+1)%cit.route.length; }
-          cit.walkCycle += dt * (cit.panicTimer > 0 ? 11.5 : 6.2);
+        const isChattingWithPlayer =
+          cit.panicTimer <= 0 && cit.chatPauseUntil > nowMs && distToPlayer < 140;
 
-          const moveYaw = Math.atan2(dx, dy);
-          let dRot = moveYaw - cit.rig.group.rotation.y;
+        if (isChattingWithPlayer) {
+          // Stop walking, face the player smoothly, and wave hello warmly
+          const lookYaw = Math.atan2(p.x - cit.x, p.y - cit.y);
+          let dRot = lookYaw - cit.rig.group.rotation.y;
           while (dRot > Math.PI) dRot -= Math.PI * 2;
           while (dRot < -Math.PI) dRot += Math.PI * 2;
-          cit.rig.group.rotation.y += dRot * Math.min(1, dt * 7);
+          cit.rig.group.rotation.y += dRot * Math.min(1, dt * 8.5);
 
-          const swing = Math.sin(cit.walkCycle) * (cit.panicTimer > 0 ? 0.65 : 0.45);
-          cit.rig.leftLeg.rotation.x = swing;
-          cit.rig.rightLeg.rotation.x = -swing;
-          cit.rig.leftArm.rotation.x = cit.panicTimer > 0 ? -1.4 : -swing * 0.7;
-          cit.rig.rightArm.rotation.x = cit.panicTimer > 0 ? -1.4 : swing * 0.7;
-          cit.rig.torso.position.y = 0.84 + Math.abs(Math.cos(cit.walkCycle)) * 0.04;
+          cit.rig.leftLeg.rotation.x = THREE.MathUtils.damp(cit.rig.leftLeg.rotation.x, 0, 9, dt);
+          cit.rig.rightLeg.rotation.x = THREE.MathUtils.damp(cit.rig.rightLeg.rotation.x, 0, 9, dt);
+          cit.rig.leftArm.rotation.x = THREE.MathUtils.damp(cit.rig.leftArm.rotation.x, -0.22, 8, dt);
+          cit.rig.rightArm.rotation.x = THREE.MathUtils.damp(cit.rig.rightArm.rotation.x, -2.25, 9, dt);
+          cit.rig.rightArm.rotation.z = THREE.MathUtils.damp(
+            cit.rig.rightArm.rotation.z,
+            -0.32 + Math.sin(elapsed * 8.5 + cit.x) * 0.24,
+            10,
+            dt
+          );
+          cit.rig.head.rotation.x = THREE.MathUtils.damp(
+            cit.rig.head.rotation.x,
+            Math.sin(elapsed * 4.2) * 0.1,
+            8,
+            dt
+          );
+          cit.rig.torso.position.y = 0.84 + Math.sin(elapsed * 2.4 + cit.x) * 0.024;
+        } else if (cit.route.length <= 1) {
+          // Desk-bound Apex Corp Office Staff: face workstation & animate natural typing/working hands
+          const restYaw = cit.stationaryFacing ?? 0;
+          let dRot = restYaw - cit.rig.group.rotation.y;
+          while (dRot > Math.PI) dRot -= Math.PI * 2;
+          while (dRot < -Math.PI) dRot += Math.PI * 2;
+          cit.rig.group.rotation.y += dRot * Math.min(1, dt * 6);
+          cit.rig.leftLeg.rotation.x = THREE.MathUtils.damp(cit.rig.leftLeg.rotation.x, 0, 8, dt);
+          cit.rig.rightLeg.rotation.x = THREE.MathUtils.damp(cit.rig.rightLeg.rotation.x, 0, 8, dt);
+          cit.rig.leftArm.rotation.x = THREE.MathUtils.damp(
+            cit.rig.leftArm.rotation.x,
+            -0.78 + Math.sin(elapsed * 5.4 + cit.x) * 0.12,
+            8,
+            dt
+          );
+          cit.rig.rightArm.rotation.x = THREE.MathUtils.damp(
+            cit.rig.rightArm.rotation.x,
+            -0.78 - Math.sin(elapsed * 5.8 + cit.y) * 0.12,
+            8,
+            dt
+          );
+          cit.rig.rightArm.rotation.z = THREE.MathUtils.damp(cit.rig.rightArm.rotation.z, 0, 8, dt);
+          cit.rig.head.rotation.x = THREE.MathUtils.damp(cit.rig.head.rotation.x, 0.08, 8, dt);
+          cit.rig.torso.position.y = 0.84 + Math.sin(elapsed * 2.1 + cit.x) * 0.02;
         } else {
-          cit.waypointIdx = (cit.waypointIdx + 1) % cit.route.length;
+          cit.rig.rightArm.rotation.z = THREE.MathUtils.damp(cit.rig.rightArm.rotation.z, 0, 8, dt);
+          cit.rig.head.rotation.x = THREE.MathUtils.damp(cit.rig.head.rotation.x, 0, 8, dt);
+          const targetPt = cit.route[cit.waypointIdx % cit.route.length];
+          const dx = targetPt.x - cit.x;
+          const dy = targetPt.y - cit.y;
+          const dTarget = Math.hypot(dx, dy);
+
+          if (dTarget > 8) {
+            const moveSpd = cit.panicTimer > 0 ? cit.speed * 2.2 : cit.speed;
+            const blocked = walkerBlocked(cit.id, NPC_RADIUS, isCheckpoint);
+            const nav = routePoint(cit.id,cit,targetPt,blocked,nowMs);
+            if(nav.point) {
+              const dx=nav.point.x-cit.x,dy=nav.point.y-cit.y,d=Math.hypot(dx,dy);
+              if(d>.01) {
+                const step=Math.min(d,moveSpd*dt);
+                const m=moveWalker(cit,dx/d*step,dy/d*step,blocked);
+                cit.x=m.x;cit.y=m.y;
+                frameDyn.update(cit.id,circle(cit.x,cit.y,NPC_RADIUS));
+                if(m.hit&&m.distance<step*.45)replanIfBlocked(cit.id,nowMs);
+              }
+            } else if(nav.done) { cit.waypointIdx=(cit.waypointIdx+1)%cit.route.length; }
+            cit.walkCycle += dt * (cit.panicTimer > 0 ? 11.5 : 6.2);
+
+            const moveYaw = Math.atan2(dx, dy);
+            let dRot = moveYaw - cit.rig.group.rotation.y;
+            while (dRot > Math.PI) dRot -= Math.PI * 2;
+            while (dRot < -Math.PI) dRot += Math.PI * 2;
+            cit.rig.group.rotation.y += dRot * Math.min(1, dt * 7);
+
+            const swing = Math.sin(cit.walkCycle) * (cit.panicTimer > 0 ? 0.65 : 0.45);
+            cit.rig.leftLeg.rotation.x = swing;
+            cit.rig.rightLeg.rotation.x = -swing;
+            cit.rig.leftArm.rotation.x = cit.panicTimer > 0 ? -1.4 : -swing * 0.7;
+            cit.rig.rightArm.rotation.x = cit.panicTimer > 0 ? -1.4 : swing * 0.7;
+            cit.rig.torso.position.y = 0.84 + Math.abs(Math.cos(cit.walkCycle)) * 0.04;
+          } else {
+            cit.waypointIdx = (cit.waypointIdx + 1) % cit.route.length;
+          }
         }
 
         cit.rig.group.position.set(cit.x / SCALE, 0, cit.y / SCALE);
       }
 
-      // 3. Animate Ambient 3D Traffic & Police Cruisers
+      // 3. Animate Ambient 3D Traffic & Police Cruisers (low traffic volume at night)
+      const activeTrafficLimit = getAmbientTrafficLimit(wState.clockMinutes, trafficList.length);
+      const clockDelta = Math.abs(wState.clockMinutes - prevTrafficClockMin);
+      const jumpedTime = clockDelta > 10 && clockDelta < 1430;
+      prevTrafficClockMin = wState.clockMinutes;
+      const isNightCalmTraffic = dayNight.nightFactor >= 0.72;
+
       for(const car of trafficList) {
         const rig = car.rig;
+        const shouldBeActive = car.trafficRank < activeTrafficLimit;
+        if (!shouldBeActive) {
+          if (car.active !== false) {
+            const distToPlayer = Math.hypot(car.x - p.x, car.y - p.y);
+            const nearRoadEdge =
+              car.vx !== 0
+                ? car.x < 80 || car.x > WORLD_WIDTH - 80
+                : car.y < 80 || car.y > WATER_RECT.y - 100;
+            if (jumpedTime || distToPlayer > 360 || nearRoadEdge) {
+              car.active = false;
+              rig.group.visible = false;
+              continue;
+            }
+          } else {
+            rig.group.visible = false;
+            continue;
+          }
+        } else if (car.active === false) {
+          const spawnBlocked = carBlocked(car.id, true, isCheckpoint)(car);
+          if (!spawnBlocked && (jumpedTime || Math.hypot(car.x - p.x, car.y - p.y) > 220)) {
+            car.active = true;
+            rig.group.visible = true;
+            frameDyn.update(car.id, vehicleShape(car, true));
+          } else {
+            rig.group.visible = false;
+            continue;
+          }
+        }
+
         car.brakeTimer = Math.max(0, car.brakeTimer - dt);
-        const speedMult=car.isPolice&&(isHeist||isCheckpoint)?1.55:1;
+        const speedMult = car.isPolice && (isHeist || isCheckpoint)
+          ? 1.55
+          : !car.isPolice && isNightCalmTraffic
+            ? 0.84
+            : 1;
         const distance=car.brakeTimer > 0 ? 0 : advanceTraffic(car,dt,speedMult,carBlocked(car.id,true,isCheckpoint));
+        if(distance>0)frameDyn.update(car.id,vehicleShape(car,true));
         for(const wheel of rig.wheels)wheel.rotation.x+=distance/SCALE*2.2;
         rig.group.position.set(car.x/SCALE,0,car.y/SCALE);
         if(car.isPolice&&rig.sirenRed&&rig.sirenBlue) {
@@ -4013,6 +5171,7 @@ export function HackCityWorld({
         const blocked = carBlocked(cop.id,false,isCheckpoint);
         const movement = moveVehicle(cop,cop.speed*dt,turn,blocked);
         cop.x=movement.x;cop.y=movement.y;cop.angle=movement.angle;
+        frameDyn.update(cop.id,vehicleShape(cop,true));
         if(movement.distance<.01 && dist>60){
           cop.stuckTimer+=dt;
           if(cop.stuckTimer>2.4 && dist>260)spawnPursuitUnitNearPlayer(cop,i);
@@ -4302,10 +5461,11 @@ export function HackCityWorld({
       viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
       visibilityFrustum.setFromProjectionMatrix(viewProjection);
       for(const {root,wrapper,radius,centerY} of cullables) {
+        if(!root.visible){wrapper.visible=false;continue;}
         const x=root.position.x,z=root.position.z;
         visibilitySphere.center.set(x,root.position.y+centerY,z);
         visibilitySphere.radius=radius;
-        const shadowRange=70+radius;
+        const shadowRange=48+radius;
         const nearShadow=renderer.shadowMap.enabled&&(x-px3)**2+(z-pz3)**2<shadowRange**2;
         wrapper.visible=nearShadow||visibilityFrustum.intersectsSphere(visibilitySphere);
       }
@@ -4313,14 +5473,13 @@ export function HackCityWorld({
       if(renderer.shadowMap.enabled&&frameNow-lastShadowAt>=shadowMs) {
         renderer.shadowMap.needsUpdate=true;lastShadowAt=frameNow;
       }
+      frameDynamicIndexRef.current = null;
       renderer.render(scene, camera);
 
-      // Update React HUD & Projected 3D NPC Nameplates + Floating Speech Bubbles at 10 Hz
-      hudTimer += dt;
-      if (hudTimer >= 0.1) {
-        hudTimer = 0;
-        directorRef.current.onDirectorPosition?.({x:p.x,y:p.y,driving:Boolean(p.inVehicleId)});
-        // Update Corner Radar Minimap
+      // Update Corner Radar Minimap at 5 Hz (using cached static city backdrop)
+      radarTimer += dt;
+      if (radarTimer >= 0.2) {
+        radarTimer = 0;
         if (radarRef.current) {
           drawRadarOverlay(
             radarRef.current,
@@ -4334,6 +5493,13 @@ export function HackCityWorld({
             npcAgentsRef.current, pursuitList, wantedLevel > 0 && !isLockedUp, Math.floor(elapsed * 8) % 2 === 0
           );
         }
+      }
+
+      // Update React HUD & Projected 3D NPC Nameplates + Floating Speech Bubbles at 10 Hz
+      hudTimer += dt;
+      if (hudTimer >= 0.1) {
+        hudTimer = 0;
+        directorRef.current.onDirectorPosition?.({x:p.x,y:p.y,driving:Boolean(p.inVehicleId)});
 
         const rect = {width:viewportWidth,height:viewportHeight};
         const labels = {} as Record<NpcId, ProjectedNpcLabel>;
@@ -4342,8 +5508,8 @@ export function HackCityWorld({
           _projVec.set(agent.x / SCALE, id === 'aarav' ? 2.15 : 2.62, agent.y / SCALE);
           _projVec.project(camera);
           const inFront = _projVec.z < 1;
-          const sx = (_projVec.x * 0.5 + 0.5) * rect.width;
-          const sy = (-_projVec.y * 0.5 + 0.5) * rect.height;
+          const sx = Math.round((_projVec.x * 0.5 + 0.5) * rect.width);
+          const sy = Math.round((-_projVec.y * 0.5 + 0.5) * rect.height);
           const onScreen =
             inFront &&
             sx > -40 &&
@@ -4388,9 +5554,11 @@ export function HackCityWorld({
               citizenBarks.push({
                 id: cit.id,
                 name: cit.name,
+                role: cit.role,
                 x: sx,
                 y: sy,
                 text: cit.barkText,
+                kind: cit.barkKind,
               });
             }
           }
@@ -4406,6 +5574,43 @@ export function HackCityWorld({
             nearbyNpcId = id;
           }
         }
+
+        let nearbyCitizen: { id: string; name: string; role: string } | null = null;
+        if (!nearbyNpcId && !isLockedUp) {
+          let bestCitDist = 96;
+          for (const cit of citizenList) {
+            if (cit.stunTimer > 0 || cit.panicTimer > 0) continue;
+            const d = Math.hypot(cit.x - p.x, cit.y - p.y);
+            if (d < bestCitDist) {
+              bestCitDist = d;
+              nearbyCitizen = { id: cit.id, name: cit.name, role: cit.role };
+            }
+          }
+        }
+
+        const nearOfficeChai =
+          !isLockedUp &&
+          Math.hypot(
+            SID_OFFICE_PLAZA.chaiStationX - p.x,
+            SID_OFFICE_PLAZA.chaiStationY - p.y
+          ) < 76;
+
+        const nearInternetHub =
+          !isLockedUp &&
+          Math.hypot(
+            APEX_OFFICE_INTERIOR.internetHubX - p.x,
+            APEX_OFFICE_INTERIOR.internetHubY - p.y
+          ) < 42;
+
+        const nearHotelActivity: 'dinner' | 'dance' | 'rest' | null = isLockedUp
+          ? null
+          : Math.hypot(PALM_GRAND_INTERIOR.dinnerX - p.x, PALM_GRAND_INTERIOR.dinnerY - p.y) < 48
+            ? 'dinner'
+            : Math.hypot(PALM_GRAND_INTERIOR.danceX - p.x, PALM_GRAND_INTERIOR.danceY - p.y) < 48
+              ? 'dance'
+              : Math.hypot(PALM_GRAND_INTERIOR.restX - p.x, PALM_GRAND_INTERIOR.restY - p.y) < 48
+                ? 'rest'
+                : null;
 
         const nearPier9Sting =
           showStingBoat &&
@@ -4461,7 +5666,7 @@ export function HackCityWorld({
         if (
           Math.abs(
             Math.round(staminaLocalRef.current) - playerStateRef.current.stamina
-          ) >= 2 ||
+          ) >= 4 ||
           (Math.round(staminaLocalRef.current) === 100 &&
             playerStateRef.current.stamina < 100) ||
           (Math.round(staminaLocalRef.current) === 0 &&
@@ -4502,6 +5707,10 @@ export function HackCityWorld({
         setHud({
           nearbyNpcId: isLockedUp ? null : nearbyNpcId,
           nearbyMeetingPartnerId,
+          nearbyCitizen: isLockedUp ? null : nearbyCitizen,
+          nearOfficeChai,
+          nearInternetHub,
+          nearHotelActivity,
           nearbyVehicleName: isLockedUp ? null : nearbyVehicleName,
           inVehicleName: activeCar?.name ?? null,
           nearPier9Sting: isLockedUp ? false : nearPier9Sting,
@@ -4535,7 +5744,7 @@ export function HackCityWorld({
         });
       }
 
-      frameId = requestAnimationFrame(tick);
+      scheduleNextFrame();
     }
 
     frameId = requestAnimationFrame(tick);
@@ -4543,6 +5752,8 @@ export function HackCityWorld({
     return () => {
       disposed = true;
       cancelAnimationFrame(frameId);
+      window.clearTimeout(softwareTimerId);
+      frameDynamicIndexRef.current = null;
       ro.disconnect();
       canvas.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
@@ -4586,8 +5797,6 @@ export function HackCityWorld({
     : null;
 
   const dayNight = computeDayNightTheme(world.clockMinutes, world.weather);
-  const isSunsetWindow =
-    dayNight.phaseKey === 'sunset' || dayNight.phaseKey === 'dusk';
 
   const containerThemeVars = {
     '--hc-sky-top': dayNight.skyTop,
@@ -4706,26 +5915,22 @@ export function HackCityWorld({
                   }
                   onTalkToNpc(id);
                 }}
-                className={`pointer-events-auto px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-[#0B0917]/92 border transition-colors text-left ${
+                className={`pointer-events-auto px-2 py-0.5 rounded-md bg-[#0B0917]/82 border transition-colors text-left ${
                   lbl.inMeeting
-                    ? 'border-fuchsia-400/60 hover:border-fuchsia-300'
-                    : 'border-slate-400/30 hover:border-cyan-400/70'
+                    ? 'border-fuchsia-400/55 hover:border-fuchsia-300'
+                    : 'border-white/12 hover:border-cyan-400/60'
                 }`}
               >
-                <div className="font-display text-[10px] sm:text-[11px] font-semibold text-white whitespace-nowrap leading-tight">
-                  {prof.shortName}
+                <div className="flex items-center gap-1.5 whitespace-nowrap leading-tight">
+                  <span className="font-display text-[10px] sm:text-[11px] font-medium text-white/95">
+                    {prof.shortName}
+                  </span>
+                  <span className={`text-[9px] font-mono ${emStyle.textClass}`}>
+                    {rt.emotion}
+                  </span>
                 </div>
-                <div className="text-[9px] sm:text-[10px] font-mono tabular-nums whitespace-nowrap flex items-center gap-1 sm:gap-1.5">
-                  <span className={emStyle.textClass}>{rt.emotion}</span>
-                  <span className="text-slate-500">·</span>
-                  <span className="text-slate-300">{rt.trust}%</span>
-                </div>
-                {lbl.activityLabel && (
-                  <div
-                    className={`hidden sm:block text-[10px] whitespace-nowrap truncate max-w-[165px] leading-tight mt-0.5 ${
-                      lbl.inMeeting ? 'text-fuchsia-300' : 'text-slate-400'
-                    }`}
-                  >
+                {lbl.inMeeting && lbl.activityLabel && (
+                  <div className="hidden sm:block text-[9px] whitespace-nowrap truncate max-w-[140px] leading-tight text-fuchsia-300/90 mt-0.5">
                     {lbl.activityLabel}
                   </div>
                 )}
@@ -4742,103 +5947,98 @@ export function HackCityWorld({
             }}
             className="absolute top-0 left-0 flex flex-col items-center"
           >
-            <div className="max-w-[165px] sm:max-w-[200px] px-2 py-1 sm:px-2.5 rounded-xl bg-[#1A0D18]/95 border border-rose-400/60 text-[10px] sm:text-[11px] leading-snug text-rose-100 shadow-lg text-center">
-              <span className="font-semibold text-amber-300 mr-1">{cb.name}:</span>
+            <div
+              className={`max-w-[180px] sm:max-w-[230px] px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl text-[10px] sm:text-[11px] leading-snug shadow-lg text-center ${
+                cb.kind === 'friendly'
+                  ? 'bg-[#0B1928]/95 border border-sky-400/65 text-sky-50'
+                  : 'bg-[#1A0D18]/95 border border-rose-400/60 text-rose-100'
+              }`}
+            >
+              <span
+                className={`font-semibold mr-1 ${
+                  cb.kind === 'friendly' ? 'text-sky-300' : 'text-amber-300'
+                }`}
+              >
+                {cb.name}
+                {cb.kind === 'friendly' ? ` (${cb.role})` : ''}:
+              </span>
               &ldquo;{cb.text}&rdquo;
             </div>
           </div>
         ))}
       </div>
 
-      {/* Top-Left District, Speed & Active World Buffs Readout */}
+      {/* Top-Left Compact Unified HUD Strip (District, Vitals, Credits, Medkit + Quiet Active Objective) */}
       <div
-        className={`pointer-events-none absolute top-2.5 left-2.5 sm:top-4 sm:left-4 z-20 flex flex-col items-start gap-1.5 sm:gap-2 max-w-[calc(100%-94px)] sm:max-w-none ${
+        className={`pointer-events-none absolute top-3 left-3 sm:top-4 sm:left-4 z-20 flex flex-col items-start gap-1.5 max-w-[calc(100%-108px)] sm:max-w-[340px] ${
           dockOpen ? 'hidden sm:flex' : 'flex'
         }`}
       >
-        <div className="bg-[#0B0917]/92 border border-slate-400/20 rounded-xl px-2.5 py-1.5 sm:px-3.5 sm:py-2 flex items-center gap-2 sm:gap-2.5 max-w-full">
-          <Compass className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-cyan-400 shrink-0" />
-          <div className="leading-tight min-w-0">
-            <div className="font-display text-xs sm:text-sm font-semibold text-white flex items-center gap-1.5 sm:gap-2">
-              <span className="truncate">{hud.districtName}</span>
-              <span
-                className="text-[9px] sm:text-[10px] font-mono font-medium uppercase tracking-wider px-1 sm:px-1.5 py-0.5 rounded bg-white/10 shrink-0"
-                style={{ color: dayNight.hudAccentHex }}
-              >
-                {dayNight.phaseLabel}
+        <div className="pointer-events-auto bg-[#0B0917]/84 border border-white/12 rounded-xl px-2.5 py-2 sm:px-3 sm:py-2 flex flex-col gap-1.5 shadow-lg max-w-full">
+          {/* Row 1: District or Vehicle Speed */}
+          <div className="flex items-center justify-between gap-3 min-w-0">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <Compass className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+              <span className="font-display text-xs font-semibold text-white truncate">
+                {hud.inVehicleName ? hud.inVehicleName : hud.districtName}
               </span>
             </div>
-            <div
-              className={`text-[10px] sm:text-[11px] text-slate-400 font-mono tabular-nums truncate ${
-                hud.inVehicleName ? 'block' : 'hidden'
-              }`}
-            >
-              {hud.inVehicleName
-                ? `${hud.inVehicleName} · ${hud.speedMph} MPH`
-                : '3D Free Roam · WASD or Click'}
-            </div>
-          </div>
-        </div>
-
-        {missionSummary && <div className="max-w-full truncate rounded-lg border border-violet-400/40 bg-[#0B0917]/90 px-2 py-1 text-xs text-violet-200">Mission · {missionSummary}</div>}
-        {/* Compact Player Vitals & Medical Kit Quick-Use Bar */}
-        <div className="pointer-events-auto bg-[#0B0917]/92 border border-slate-400/20 rounded-xl px-2.5 py-1.5 sm:px-3 sm:py-2 flex items-center gap-2 sm:gap-3 shadow-lg max-w-full">
-          <div className="flex flex-col gap-0.5 sm:gap-1 min-w-[70px] sm:min-w-[104px]">
-            <div className="flex items-center justify-between text-[9px] sm:text-[10px] font-mono tabular-nums">
-              <span className="inline-flex items-center gap-1 text-emerald-300">
-                <Heart className="w-2.5 h-2.5 fill-emerald-400/40" />
-                HP
-              </span>
-              <span className="text-slate-200">{player.health}%</span>
-            </div>
-            <div className="h-1.5 w-full rounded-full bg-slate-900 overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all duration-300 ${
-                  player.health <= 35
-                    ? 'bg-rose-500'
-                    : 'bg-gradient-to-r from-emerald-500 to-teal-300'
-                }`}
-                style={{ width: `${player.health}%` }}
-              />
-            </div>
-            <div className="flex items-center justify-between text-[9px] sm:text-[10px] font-mono tabular-nums mt-0.5">
-              <span className="inline-flex items-center gap-1 text-cyan-300">
-                <Zap className="w-2.5 h-2.5" />
-                STA
-              </span>
-              <span className="text-slate-200">{player.stamina}%</span>
-            </div>
-            <div className="h-1.5 w-full rounded-full bg-slate-900 overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all duration-150 ${
-                  hud.staminaSurgeSecondsLeft > 0
-                    ? 'bg-gradient-to-r from-emerald-400 to-cyan-300'
-                    : 'bg-gradient-to-r from-cyan-500 to-sky-300'
-                }`}
-                style={{ width: `${player.stamina}%` }}
-              />
-            </div>
+            <span className="font-mono text-[11px] text-amber-300 font-semibold tabular-nums shrink-0 inline-flex items-center gap-1">
+              {hud.inVehicleName ? (
+                <span className="text-cyan-300">{hud.speedMph} MPH</span>
+              ) : (
+                <>
+                  <Coins className="w-3 h-3 text-amber-400" />
+                  <span>{player.credits}₡</span>
+                </>
+              )}
+            </span>
           </div>
 
-          <div className="h-7 sm:h-8 w-px bg-slate-400/20 shrink-0" />
-
-          <div className="flex flex-col items-end gap-1 shrink-0">
-            <div className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-mono font-semibold text-amber-300 tabular-nums">
-              <Coins className="w-3 h-3 text-amber-400" />
-              <span>{player.credits}₡</span>
+          {/* Row 2: Slim Vitals + Medkit */}
+          <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2 flex-1 min-w-[128px]">
+              <div className="flex-1 flex flex-col gap-1">
+                <div className="flex items-center gap-1.5">
+                  <Heart className="w-2.5 h-2.5 text-emerald-400 shrink-0" />
+                  <div className="h-1.5 flex-1 rounded-full bg-white/10 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        player.health <= 35 ? 'bg-rose-500' : 'bg-emerald-400'
+                      }`}
+                      style={{ width: `${player.health}%` }}
+                    />
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <Zap className="w-2.5 h-2.5 text-cyan-400 shrink-0" />
+                  <div className="h-1.5 flex-1 rounded-full bg-white/10 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-150 ${
+                        hud.staminaSurgeSecondsLeft > 0 ? 'bg-emerald-300' : 'bg-cyan-400'
+                      }`}
+                      style={{ width: `${player.stamina}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
             </div>
+
+            {hud.inVehicleName && (
+              <span className="font-mono text-[11px] text-amber-300 font-semibold tabular-nums shrink-0">
+                {player.credits}₡
+              </span>
+            )}
+
             {player.medicalKits > 0 ? (
               <button
                 type="button"
                 onClick={() => onUseMedkitRef.current?.()}
-                title="Use Trauma Medical Kit [H] — Instant 100% Heal + 60s Stamina Surge"
-                className="inline-flex items-center gap-1 sm:gap-1.5 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/55 text-[10px] sm:text-[11px] font-semibold text-emerald-200 transition-colors whitespace-nowrap"
+                title="Use Medical Kit [H]"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-500/18 hover:bg-emerald-500/30 border border-emerald-400/40 text-[11px] font-mono font-semibold text-emerald-200 transition-colors whitespace-nowrap shrink-0"
               >
-                <BriefcaseMedical className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-300" />
-                <span>Kit ×{player.medicalKits}</span>
-                <span className="hidden sm:inline font-mono text-[10px] px-1 rounded bg-emerald-500/30 text-emerald-100">
-                  H
-                </span>
+                <BriefcaseMedical className="w-3 h-3 text-emerald-300" />
+                <span>×{player.medicalKits}</span>
               </button>
             ) : (
               <button
@@ -4853,67 +6053,53 @@ export function HackCityWorld({
                   };
                   onFocusNpc('meera');
                 }}
-                title="Walk to Dr. Meera Nair at Neon Mercy Clinic to buy Trauma Medical Kits"
-                className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-lg bg-[#17132B] hover:bg-emerald-500/20 border border-slate-400/25 hover:border-emerald-400/45 text-[10px] sm:text-[11px] font-medium text-slate-300 hover:text-emerald-200 transition-colors whitespace-nowrap"
+                title="Walk to Dr. Meera's Clinic to buy Medkits"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/6 hover:bg-emerald-500/20 border border-white/10 text-[11px] font-mono text-slate-300 hover:text-emerald-200 transition-colors whitespace-nowrap shrink-0"
               >
                 <BriefcaseMedical className="w-3 h-3 text-emerald-400" />
-                <span className="sm:hidden">0 · Buy</span>
-                <span className="hidden sm:inline">Medkit 0 · Buy</span>
+                <span>0</span>
               </button>
             )}
           </div>
         </div>
 
-        {(worldEffects.bansheeTuned ||
-          worldEffects.bansheeNitroArmor ||
-          hud.espressoSecondsLeft > 0 ||
-          hud.staminaSurgeSecondsLeft > 0 ||
-          worldEffects.pier9StingActive ||
-          worldEffects.pier9Arrested ||
+        {/* Quiet Active Objective & Buffs Line (only rendered when something is live) */}
+        {((activeQuest && activeQuest.status === 'active') ||
           (finaleUnlocked && !finaleCompleted) ||
-          (activeQuest && activeQuest.status === 'active')) && (
+          worldEffects.bansheeNitroArmor ||
+          worldEffects.bansheeTuned ||
+          hud.staminaSurgeSecondsLeft > 0 ||
+          hud.espressoSecondsLeft > 0 ||
+          (worldEffects.pier9StingActive && !worldEffects.pier9Arrested)) && (
           <div
-            className={`flex-wrap items-center gap-1 sm:gap-1.5 max-w-[230px] sm:max-w-[380px] ${
+            className={`flex-col items-start gap-1 max-w-full ${
               player.wantedLevel > 0 ? 'hidden sm:flex' : 'flex'
             }`}
           >
             {activeQuest && activeQuest.status === 'active' && (
-              <span
-                className={`inline-flex items-center gap-1.5 px-1.5 sm:px-2 py-0.5 rounded-md border text-[10px] sm:text-[11px] font-semibold truncate max-w-full ${
-                  activeQuest.questType === 'finale'
-                    ? 'bg-amber-400/30 border-amber-300 text-amber-100 shadow-[0_0_16px_rgba(251,191,36,0.35)]'
-                    : activeQuest.questType === 'getaway' ||
-                        activeQuest.questType === 'street_race'
-                      ? hud.questSecondsLeft > 0 && hud.questSecondsLeft <= 15
-                        ? 'bg-rose-500/30 border-rose-400/75 text-rose-100'
-                        : 'bg-amber-500/25 border-amber-300/70 text-amber-100'
-                      : 'bg-cyan-500/25 border-cyan-300/60 text-cyan-100'
-                }`}
-              >
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0B0917]/80 border border-white/10 text-[11px] text-slate-100 max-w-full">
                 {hud.questSecondsLeft > 0 && (
-                  <span className="inline-flex items-center gap-0.5 font-mono font-bold tabular-nums shrink-0">
+                  <span
+                    className={`inline-flex items-center gap-0.5 font-mono font-semibold tabular-nums shrink-0 ${
+                      hud.questSecondsLeft <= 15 ? 'text-rose-300' : 'text-amber-300'
+                    }`}
+                  >
                     <Timer className="w-3 h-3" />
                     {Math.floor(hud.questSecondsLeft / 60)}:
                     {String(hud.questSecondsLeft % 60).padStart(2, '0')}
                   </span>
                 )}
-                <span className="truncate">
-                  {activeQuest.questType === 'finale'
-                    ? 'FINALE: '
-                    : activeQuest.questType === 'street_race'
-                      ? 'RACE: '
-                      : activeQuest.questType === 'getaway'
-                        ? 'GETAWAY: '
-                        : 'Quest: '}
-                  {activeQuest.title} ({activeQuest.targetLabel})
+                <span className="truncate font-medium">
+                  {activeQuest.title}
                 </span>
                 {hud.activeQuestDistanceM > 0 && (
-                  <span className="font-mono text-[10px] opacity-90 tabular-nums shrink-0">
-                    · {hud.activeQuestDistanceM}m
+                  <span className="font-mono text-[10px] text-cyan-300 tabular-nums shrink-0">
+                    {hud.activeQuestDistanceM}m
                   </span>
                 )}
-              </span>
+              </div>
             )}
+
             {finaleUnlocked &&
               !finaleCompleted &&
               activeQuest?.questType !== 'finale' &&
@@ -4921,203 +6107,251 @@ export function HackCityWorld({
                 <button
                   type="button"
                   onClick={onLaunchFinale}
-                  className="pointer-events-auto inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-[10px] sm:text-[11px] transition-colors shadow whitespace-nowrap"
+                  className="pointer-events-auto inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-semibold text-[11px] transition-colors shadow"
                 >
                   <Star className="w-3 h-3 fill-slate-950" />
-                  <span>Start Downtown Vault Finale</span>
+                  <span>Start Vault Finale</span>
                 </button>
               )}
-            {worldEffects.bansheeNitroArmor ? (
-              <span className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-md bg-fuchsia-500/25 border border-fuchsia-400/55 text-[10px] sm:text-[11px] font-semibold text-fuchsia-100">
-                <Flame className="w-3 h-3 text-amber-300" />
-                Nitro &amp; Armor (+50%)
-              </span>
-            ) : (
-              worldEffects.bansheeTuned && (
-                <span className="px-1.5 sm:px-2 py-0.5 rounded-md bg-cyan-500/20 border border-cyan-400/45 text-[10px] sm:text-[11px] font-medium text-cyan-200">
-                  Turbo Banshee (+35%)
-                </span>
-              )
-            )}
-            {hud.staminaSurgeSecondsLeft > 0 && (
-              <span className="px-1.5 sm:px-2 py-0.5 rounded-md bg-emerald-500/25 border border-emerald-400/55 text-[10px] sm:text-[11px] font-semibold text-emerald-200 font-mono tabular-nums">
-                Surge {hud.staminaSurgeSecondsLeft}s
-              </span>
-            )}
-            {hud.espressoSecondsLeft > 0 && (
-              <span className="px-1.5 sm:px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/45 text-[10px] sm:text-[11px] font-medium text-amber-200 font-mono tabular-nums">
-                Espresso {hud.espressoSecondsLeft}s
-              </span>
-            )}
-            {worldEffects.pier9StingActive && !worldEffects.pier9Arrested && (
-              <span className="px-1.5 sm:px-2 py-0.5 rounded-md bg-fuchsia-500/25 border border-fuchsia-400/60 text-[10px] sm:text-[11px] font-semibold text-fuchsia-100">
-                Pier 9 Sting Active
-              </span>
-            )}
-            {worldEffects.pier9Arrested && (
-              <span className="px-1.5 sm:px-2 py-0.5 rounded-md bg-emerald-500/25 border border-emerald-400/55 text-[10px] sm:text-[11px] font-semibold text-emerald-200">
-                Case Closed
-              </span>
+
+            {(worldEffects.bansheeNitroArmor ||
+              worldEffects.bansheeTuned ||
+              hud.staminaSurgeSecondsLeft > 0 ||
+              hud.espressoSecondsLeft > 0 ||
+              (worldEffects.pier9StingActive && !worldEffects.pier9Arrested)) && (
+              <div className="px-2 py-0.5 rounded-md bg-[#0B0917]/70 text-[10px] font-mono text-slate-300 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                {worldEffects.bansheeNitroArmor ? (
+                  <span className="text-fuchsia-300 inline-flex items-center gap-1">
+                    <Flame className="w-2.5 h-2.5 text-amber-300" />
+                    Nitro +50%
+                  </span>
+                ) : worldEffects.bansheeTuned ? (
+                  <span className="text-cyan-300">Turbo +35%</span>
+                ) : null}
+                {hud.staminaSurgeSecondsLeft > 0 && (
+                  <span className="text-emerald-300 tabular-nums">
+                    Surge {hud.staminaSurgeSecondsLeft}s
+                  </span>
+                )}
+                {hud.espressoSecondsLeft > 0 && (
+                  <span className="text-amber-300 tabular-nums">
+                    Espresso {hud.espressoSecondsLeft}s
+                  </span>
+                )}
+                {worldEffects.pier9StingActive && !worldEffects.pier9Arrested && (
+                  <span className="text-fuchsia-300">Pier 9 Sting</span>
+                )}
+              </div>
             )}
           </div>
         )}
       </div>
 
-      {/* One unobtrusive entry point; the game canvas never shrinks. */}
-      <button type="button" onClick={onOpenSettings} aria-label="Open game settings" title="Settings"
-        aria-haspopup="dialog" aria-expanded={settingsOpen}
-        className="absolute top-3 right-3 sm:top-4 sm:right-4 z-[35] rounded-xl bg-[#0B0917]/90 border border-slate-400/30 p-2.5 text-slate-100 hover:border-cyan-400 focus-visible:ring-2 focus-visible:ring-cyan-400">
-        <Settings className="w-5 h-5" />
-        {unreadPhoneCount > 0 && <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-rose-400" aria-label="Unread phone messages" />}
-      </button>
-      {settingsOpen && (
-        <dialog ref={settingsDialogRef} aria-labelledby="game-settings-title"
-          onCancel={e => {e.preventDefault();onCloseSettings();}}
-          className="m-auto w-[calc(100vw-1.5rem)] max-w-3xl max-h-[90dvh] rounded-2xl border border-slate-400/30 bg-[#100D20] text-slate-100 shadow-2xl overflow-hidden backdrop:bg-black/70">
-          <header className="flex items-center justify-between gap-3 p-4 border-b border-white/10">
-            <div><h2 id="game-settings-title" className="text-xl font-semibold">Hack City · Settings</h2><p className="text-xs text-slate-400">Game controls and city intelligence</p></div>
-            <button type="button" autoFocus onClick={onCloseSettings} aria-label="Close settings" className="rounded-lg p-2 hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-cyan-400"><X className="w-5 h-5"/></button>
-          </header>
-          <div className="max-h-[calc(90dvh-80px)] overflow-y-auto p-3 sm:p-5 space-y-4">
-            <section aria-label="Gameplay controls" className="rounded-xl border border-white/10 p-3 space-y-2">
-              <h3 className="text-sm font-semibold">Gameplay & navigation</h3>
-              <div className="flex flex-wrap gap-2">
-        {onSetClockMinutes && (
+      {/* Top-Right Minimal Controls: Go Menu Popover, Camera, Audio, Keybinds */}
+      <div
+        ref={topRightControlsRef}
+        className={`absolute top-3 right-3 sm:top-4 sm:right-4 z-20 items-center gap-1.5 ${
+          dockOpen ? 'hidden sm:flex' : 'flex'
+        }`}
+      >
+        {/* Fast Travel / Go Popover Trigger */}
+        <div className="relative">
           <button
             type="button"
-            onClick={() => onSetClockMinutes(isSunsetWindow ? 105 : 1110)}
-            title={
-              isSunsetWindow
-                ? 'Shift city to Deep Midnight (01:45 AM)'
-                : 'Shift city to Neon Sunset (06:30 PM)'
-            }
-            aria-label={
-              isSunsetWindow
-                ? 'Shift city to Deep Midnight'
-                : 'Shift city to Neon Sunset'
-            }
-            className={`p-2 sm:px-2.5 sm:py-1.5 rounded-lg bg-[#0B0917]/92 border text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-              isSunsetWindow
-                ? 'border-amber-400/55 text-amber-200 hover:border-indigo-400/60'
-                : 'border-indigo-400/40 text-slate-200 hover:border-amber-400/60'
+            onClick={() => {
+              setGoMenuOpen((prev) => !prev);
+              setControlsHelpOpen(false);
+            }}
+            aria-expanded={goMenuOpen}
+            aria-label="Fast walk destinations"
+            className={`h-9 px-2.5 sm:px-3 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
+              goMenuOpen
+                ? 'bg-[#191430] border-cyan-400/50 text-white'
+                : 'bg-[#0B0917]/84 border-white/12 text-slate-100 hover:border-white/30'
             }`}
           >
-            {isSunsetWindow ? (
-              <Sunset className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-amber-400" />
-            ) : (
-              <Moon className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-indigo-300" />
-            )}
-            <span className="inline">
-              {isSunsetWindow ? 'Deep Midnight' : 'Neon Sunset'}
-            </span>
+            <Navigation className="w-3.5 h-3.5 text-cyan-400" />
+            <span>Go</span>
+            <ChevronDown
+              className={`w-3 h-3 text-slate-400 transition-transform ${
+                goMenuOpen ? 'rotate-180' : ''
+              }`}
+            />
           </button>
-        )}
 
-        <button
-          type="button"
-          onClick={() => toggleSfxMuted()}
-          title={sfxMuted ? 'Unmute game sound effects' : 'Mute game sound effects'}
-          aria-label={sfxMuted ? 'Unmute game sound effects' : 'Mute game sound effects'}
-          aria-pressed={sfxMuted}
-          className={`p-2 sm:px-2.5 sm:py-1.5 rounded-lg bg-[#0B0917]/92 border text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-            sfxMuted
-              ? 'border-rose-400/45 text-rose-200 hover:border-rose-300/70'
-              : 'border-slate-400/20 text-slate-200 hover:border-cyan-400/50'
-          }`}
-        >
-          {sfxMuted ? (
-            <VolumeX className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-rose-400" />
-          ) : (
-            <Volume2 className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-cyan-400" />
+          {goMenuOpen && (
+            <div className="absolute right-0 top-11 w-[264px] rounded-xl bg-[#110D22]/98 border border-white/15 shadow-2xl p-3 z-50 flex flex-col gap-2.5">
+              <div className="flex flex-col gap-1.5">
+                <span className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
+                  Places
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      startWalkTo({ x: PALM_GRAND_INTERIOR.southDoorX, y: 745 });
+                      setGoMenuOpen(false);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/35 text-xs font-medium text-rose-200 transition-colors"
+                  >
+                    <MapPin className="w-3 h-3" />
+                    <span>Palm Grand Hotel</span>
+                  </button>
+                  {activeQuest && activeQuest.status === 'active' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        startWalkTo({ x: activeQuest.targetX, y: activeQuest.targetY });
+                        setGoMenuOpen(false);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-xs font-medium text-cyan-200 transition-colors"
+                    >
+                      <Navigation className="w-3 h-3" />
+                      <span>Active Quest</span>
+                    </button>
+                  )}
+                  {worldEffects.pier9StingActive && !worldEffects.pier9Arrested && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        startWalkTo({
+                          x: PIER9_INTERCEPT_POS.x,
+                          y: PIER9_INTERCEPT_POS.y - 35,
+                        });
+                        setGoMenuOpen(false);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-xs font-medium text-amber-200 transition-colors"
+                    >
+                      <MapPin className="w-3 h-3" />
+                      <span>Pier 9 Sting</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="h-px bg-white/10" />
+
+              <div className="flex flex-col gap-1.5">
+                <span className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
+                  People
+                </span>
+                <div className="grid grid-cols-2 gap-1">
+                  {NPC_ORDER.map((id) => {
+                    const prof = NPC_PROFILES[id];
+                    const label =
+                      prof.id === 'meera'
+                        ? 'Dr. Meera'
+                        : prof.id === 'tariq'
+                          ? 'Tariq'
+                          : prof.id === 'rohan'
+                            ? 'Rohan'
+                            : prof.id === 'sid'
+                              ? 'Sid'
+                              : prof.shortName.split(' ')[0];
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => {
+                          if (
+                            startWalkTo({
+                              x: npcAgentsRef.current[id].x,
+                              y: npcAgentsRef.current[id].y + 42,
+                            })
+                          ) {
+                            onFocusNpc(id);
+                          }
+                          setGoMenuOpen(false);
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg text-left text-xs text-slate-200 hover:text-white hover:bg-white/10 transition-colors truncate"
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
           )}
-          <span className="inline">{sfxMuted ? 'Muted' : 'SFX'}</span>
-        </button>
+        </div>
 
+        {/* Camera Angle Toggle (Icon-only) */}
         <button
           type="button"
           onClick={toggleCameraMode}
-          title="Switch 3D camera angle (C)"
+          title={
+            hud.cameraMode === 'chase'
+              ? 'Switch to Aerial Camera (C)'
+              : 'Switch to Chase Camera (C)'
+          }
           aria-label="Switch 3D camera angle"
-          className="p-2 sm:px-2.5 sm:py-1.5 rounded-lg bg-[#0B0917]/92 border border-slate-400/20 hover:border-cyan-400/50 text-xs font-medium text-slate-200 flex items-center gap-1.5 transition-colors whitespace-nowrap"
+          className="w-9 h-9 rounded-xl bg-[#0B0917]/84 border border-white/12 hover:border-white/30 text-slate-200 hover:text-white flex items-center justify-center transition-colors"
         >
-          <Camera className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-cyan-400" />
-          <span className="inline">
-            {hud.cameraMode === 'chase' ? 'Chase Cam' : 'Aerial Cam'}
-          </span>
+          <Camera className="w-4 h-4 text-cyan-400" />
         </button>
 
-        {onOpenBurnerPhone && (
+        {/* Sound Effects Toggle (Icon-only) */}
+        <button
+          type="button"
+          onClick={() => toggleSfxMuted()}
+          title={sfxMuted ? 'Unmute sound effects' : 'Mute sound effects'}
+          aria-label={sfxMuted ? 'Unmute sound effects' : 'Mute sound effects'}
+          aria-pressed={sfxMuted}
+          className={`w-9 h-9 rounded-xl bg-[#0B0917]/84 border flex items-center justify-center transition-colors ${
+            sfxMuted
+              ? 'border-rose-400/40 text-rose-300 hover:border-rose-300/60'
+              : 'border-white/12 text-slate-200 hover:border-white/30'
+          }`}
+        >
+          {sfxMuted ? (
+            <VolumeX className="w-4 h-4 text-rose-400" />
+          ) : (
+            <Volume2 className="w-4 h-4 text-cyan-400" />
+          )}
+        </button>
+
+        {/* Controls Keybind Popover Trigger (Desktop) */}
+        <div className="relative hidden sm:block">
           <button
             type="button"
-            onClick={onOpenBurnerPhone}
-            title="Open NPC Burner Phone"
-            aria-label="Open NPC Burner Phone"
-            className={`relative p-2 sm:px-2.5 sm:py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-              unreadPhoneCount > 0
-                ? 'bg-cyan-500/20 border-cyan-400/70 text-cyan-100 shadow-lg shadow-cyan-500/15'
-                : 'bg-[#0B0917]/92 border-slate-400/20 hover:border-cyan-400/50 text-slate-200'
+            onClick={() => {
+              setControlsHelpOpen((prev) => !prev);
+              setGoMenuOpen(false);
+            }}
+            title="Keyboard Controls"
+            aria-label="Keyboard Controls"
+            aria-expanded={controlsHelpOpen}
+            className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-colors ${
+              controlsHelpOpen
+                ? 'bg-[#191430] border-cyan-400/50 text-white'
+                : 'bg-[#0B0917]/84 border-white/12 text-slate-300 hover:text-white hover:border-white/30'
             }`}
           >
-            <Smartphone className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-cyan-300" />
-            <span className="inline">Phone</span>
-            {unreadPhoneCount > 0 && (
-              <span className="px-1.5 py-0.2 rounded-md bg-rose-500 text-white font-mono text-[10px] font-bold leading-tight">
-                {unreadPhoneCount}
-              </span>
-            )}
+            <Keyboard className="w-4 h-4" />
           </button>
-        )}
 
-        <div className="flex flex-wrap items-center gap-1 bg-[#0B0917]/92 border border-slate-400/20 rounded-lg p-1">
-          <span className="text-[11px] text-slate-400 px-1.5 inline-flex items-center gap-1">
-            <Navigation className="w-3 h-3 text-cyan-400" />
-            Go:
-          </span>
-          {NPC_ORDER.map((id) => {
-            const prof = NPC_PROFILES[id];
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => {
-                  if(startWalkTo({x:npcAgentsRef.current[id].x,y:npcAgentsRef.current[id].y+42})){onFocusNpc(id);onCloseSettings();}
-                }}
-                className="px-2 py-1 rounded text-xs font-medium text-slate-200 hover:text-white hover:bg-white/10 transition-colors whitespace-nowrap"
-              >
-                {prof.id === 'meera' ? 'Dr. Meera' : prof.shortName.split(' ')[0]}
-              </button>
-            );
-          })}
-          {activeQuest && activeQuest.status === 'active' && (
-            <button
-              type="button"
-              onClick={() => {
-                if(startWalkTo({x:activeQuest.targetX,y:activeQuest.targetY}))onCloseSettings();
-              }}
-              className="px-2 py-1 rounded text-xs font-semibold text-cyan-200 bg-cyan-500/20 hover:bg-cyan-500/35 transition-colors whitespace-nowrap"
-            >
-              Quest
-            </button>
-          )}
-          {worldEffects.pier9StingActive && !worldEffects.pier9Arrested && (
-            <button
-              type="button"
-              onClick={() => {
-                if(startWalkTo({x:PIER9_INTERCEPT_POS.x,y:PIER9_INTERCEPT_POS.y-35}))onCloseSettings();
-              }}
-              className="px-2 py-1 rounded text-xs font-semibold text-amber-200 bg-amber-500/20 hover:bg-amber-500/35 transition-colors whitespace-nowrap"
-            >
-              Pier 9
-            </button>
+          {controlsHelpOpen && (
+            <div className="absolute right-0 top-11 w-[210px] rounded-xl bg-[#110D22]/98 border border-white/15 shadow-2xl p-3 z-50 text-xs flex flex-col gap-1.5">
+              <div className="text-[10px] font-medium uppercase tracking-wider text-slate-400 mb-0.5">
+                Controls
+              </div>
+              {[
+                ['WASD / Click', 'Move'],
+                ['Right-Drag', 'Orbit Camera'],
+                ['E', 'Talk / Interact'],
+                ['F', 'Enter / Exit Car'],
+                ['H', 'Use Medkit'],
+                ['C', 'Switch Camera'],
+              ].map(([key, action]) => (
+                <div key={key} className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-[11px] text-cyan-300">{key}</span>
+                  <span className="text-slate-300">{action}</span>
+                </div>
+              ))}
+            </div>
           )}
         </div>
-              </div>
-              <p className="text-xs text-slate-400">WASD Move · Right-drag Orbit · F Car · E Talk / interact · H Medkit · C Camera</p>
-            </section>
-            {settingsContent}
-          </div>
-        </dialog>
-      )}
+      </div>
 
       {/* Top-Center 5-Star VCPD Wanted Heat Alert */}
       {player.wantedLevel > 0 && hud.lockupSecondsLeft === 0 && (
@@ -5224,7 +6458,7 @@ export function HackCityWorld({
 
       {/* Bottom-Left Corner Radar Minimap (scaled compact on mobile to stay well clear of D-Pad & prompts) */}
       <div
-        className={`pointer-events-none absolute bottom-2.5 left-2.5 sm:bottom-4 sm:left-4 z-20 rounded-xl overflow-hidden border border-cyan-400/35 bg-[#0B0917]/92 ${
+        className={`pointer-events-none absolute bottom-3 left-3 sm:bottom-4 sm:left-4 z-20 rounded-xl overflow-hidden border border-white/15 bg-[#0B0917]/88 shadow-lg ${
           dockOpen ? 'hidden lg:block' : 'block'
         }`}
       >
@@ -5232,7 +6466,7 @@ export function HackCityWorld({
           ref={radarRef}
           width={164}
           height={112}
-          className="block w-[108px] h-[74px] sm:w-[164px] sm:h-[112px]"
+          className="block w-[108px] h-[74px] sm:w-[156px] sm:h-[106px]"
         />
       </div>
 
@@ -5433,6 +6667,123 @@ export function HackCityWorld({
           </div>
         )}
 
+        {hud.nearOfficeChai &&
+          !hud.nearPier9Sting &&
+          !hud.nearActiveQuest &&
+          hud.lockupSecondsLeft <= 0 && (
+            <button
+              type="button"
+              onClick={() => onOfficeChaiBreakRef.current?.()}
+              className="flex items-center gap-2 sm:gap-2.5 px-3 py-2 sm:px-4 sm:py-2.5 rounded-xl bg-[#0D1A2B]/95 hover:bg-[#13263E] border border-sky-400/60 text-left transition-colors shadow-xl max-w-full"
+            >
+              <span className="hidden sm:inline font-mono text-xs font-semibold px-2 py-0.5 rounded bg-sky-400 text-slate-950 shrink-0">
+                E
+              </span>
+              <Coffee className="w-4 h-4 text-amber-300 shrink-0" />
+              <div className="min-w-0">
+                <div className="text-xs sm:text-sm font-display font-semibold text-white truncate">
+                  Grab Office Filter Chai
+                </div>
+                <div className="text-[11px] sm:text-xs text-sky-200/80 truncate">
+                  Apex Corp Break Counter · Free +25 HP &amp; +40 Stamina
+                </div>
+              </div>
+            </button>
+          )}
+
+        {hud.nearInternetHub &&
+          !hud.nearPier9Sting &&
+          !hud.nearActiveQuest &&
+          hud.lockupSecondsLeft <= 0 && (
+            <button
+              type="button"
+              onClick={() => onInternetTerminalUseRef.current?.()}
+              className="flex items-center gap-2 sm:gap-2.5 px-3 py-2 sm:px-4 sm:py-2.5 rounded-xl bg-[#071A2E]/95 hover:bg-[#0D2845] border border-cyan-400/70 text-left transition-colors shadow-xl max-w-full"
+            >
+              <span className="hidden sm:inline font-mono text-xs font-semibold px-2 py-0.5 rounded bg-cyan-400 text-slate-950 shrink-0">
+                E
+              </span>
+              <Wifi className="w-4 h-4 text-cyan-300 shrink-0" />
+              <div className="min-w-0">
+                <div className="text-xs sm:text-sm font-display font-semibold text-white truncate">
+                  Use 10G Fiber Internet Terminal
+                </div>
+                <div className="text-[11px] sm:text-xs text-cyan-200/85 truncate">
+                  Apex Fiber-Net Hub · +15₡ Data Sync, +25 STA &amp; +2 Rep
+                </div>
+              </div>
+            </button>
+          )}
+
+        {hud.nearHotelActivity &&
+          !hud.nearPier9Sting &&
+          !hud.nearActiveQuest &&
+          hud.lockupSecondsLeft <= 0 && (
+            <button
+              type="button"
+              onClick={() =>
+                hud.nearHotelActivity &&
+                onPalmHotelActivityRef.current?.(hud.nearHotelActivity)
+              }
+              className="flex items-center gap-2 sm:gap-2.5 px-3 py-2 sm:px-4 sm:py-2.5 rounded-xl bg-[#1E0E24]/95 hover:bg-[#2C1435] border border-rose-400/75 text-left transition-colors shadow-xl max-w-full"
+            >
+              <span className="hidden sm:inline font-mono text-xs font-semibold px-2 py-0.5 rounded bg-rose-400 text-slate-950 shrink-0">
+                E
+              </span>
+              {hud.nearHotelActivity === 'dinner' ? (
+                <Heart className="w-4 h-4 text-rose-300 shrink-0" />
+              ) : hud.nearHotelActivity === 'dance' ? (
+                <Music className="w-4 h-4 text-fuchsia-300 shrink-0" />
+              ) : (
+                <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
+              )}
+              <div className="min-w-0">
+                <div className="text-xs sm:text-sm font-display font-semibold text-white truncate">
+                  {hud.nearHotelActivity === 'dinner'
+                    ? 'Candlelit Dinner & Mocktails'
+                    : hud.nearHotelActivity === 'dance'
+                      ? 'Dance in Sunset Lounge'
+                      : 'Rest & Recharge in Luxury Suite'}
+                </div>
+                <div className="text-[11px] sm:text-xs text-rose-200/85 truncate">
+                  {hud.nearHotelActivity === 'dinner'
+                    ? 'Palm Grand Dining · +30 HP, +40 STA, +4 Zoya Trust & +2 Rep'
+                    : hud.nearHotelActivity === 'dance'
+                      ? 'Palm Grand Lounge · Dance with Zoya (+50 STA, +3 Trust, +2 Rep)'
+                      : 'Palm Grand Suite · Full 100% HP & Stamina Recovery'}
+                </div>
+              </div>
+            </button>
+          )}
+
+        {hud.nearbyCitizen &&
+          !nearbyNpc &&
+          !hud.nearOfficeChai &&
+          !hud.nearInternetHub &&
+          !hud.nearHotelActivity &&
+          !hud.nearPier9Sting &&
+          !hud.nearActiveQuest &&
+          hud.lockupSecondsLeft <= 0 && (
+            <button
+              type="button"
+              onClick={triggerTalkAction}
+              className="flex items-center gap-2 sm:gap-3 px-3 py-2 sm:px-4 sm:py-2.5 rounded-xl bg-[#0B1928]/95 hover:bg-[#12263C] border border-sky-400/60 text-left transition-colors shadow-xl max-w-full"
+            >
+              <span className="hidden sm:inline font-mono text-xs font-semibold px-2 py-0.5 rounded bg-sky-400 text-slate-950 shrink-0">
+                E
+              </span>
+              <div className="min-w-0">
+                <div className="text-xs sm:text-sm font-display font-semibold text-white truncate">
+                  Chat with {hud.nearbyCitizen.name}
+                </div>
+                <div className="text-[11px] sm:text-xs text-sky-200/80 truncate">
+                  {hud.nearbyCitizen.role} · Interactive Local (+Stamina)
+                </div>
+              </div>
+              <MessageSquare className="w-4 h-4 text-sky-300 shrink-0 ml-0.5" />
+            </button>
+          )}
+
         {(nearbyNpc?.id === 'zoya' || zoyaFollowing) &&
           onZoyaCommand &&
           hud.lockupSecondsLeft <= 0 && (
@@ -5541,6 +6892,7 @@ export function HackCityWorld({
         )}
       </div>
 
+
       {/* Mobile Touch D-Pad (auto-hides when Chat/Live/Brain dock is open) */}
       <div
         className={`absolute bottom-2.5 right-2.5 z-20 flex-col items-end gap-2 sm:hidden ${
@@ -5600,6 +6952,70 @@ export function HackCityWorld({
   );
 }
 
+let cachedRadarBackdrop: HTMLCanvasElement | null = null;
+let cachedRadarW = 0;
+let cachedRadarH = 0;
+
+function getRadarBackdrop(w: number, h: number): HTMLCanvasElement {
+  if (cachedRadarBackdrop && cachedRadarW === w && cachedRadarH === h) {
+    return cachedRadarBackdrop;
+  }
+  const off = document.createElement('canvas');
+  off.width = w;
+  off.height = h;
+  const octx = off.getContext('2d');
+  if (octx) {
+    const sx = w / WORLD_WIDTH;
+    const sy = h / WORLD_HEIGHT;
+    octx.fillStyle = '#0B0917';
+    octx.fillRect(0, 0, w, h);
+
+    // Water & Piers
+    octx.fillStyle = 'rgba(14, 116, 144, 0.35)';
+    octx.fillRect(0, WATER_RECT.y * sy, w, WATER_RECT.h * sy);
+    octx.fillStyle = 'rgba(71, 85, 105, 0.55)';
+    octx.fillRect(PIER_RECT.x * sx, PIER_RECT.y * sy, PIER_RECT.w * sx, PIER_RECT.h * sy);
+    octx.fillRect(
+      EAST_PIER_RECT.x * sx,
+      EAST_PIER_RECT.y * sy,
+      EAST_PIER_RECT.w * sx,
+      EAST_PIER_RECT.h * sy
+    );
+
+    // City Block Building Footprints
+    octx.fillStyle = 'rgba(30, 41, 59, 0.65)';
+    for (const b of BUILDINGS) {
+      octx.fillRect(b.x * sx, b.y * sy, b.w * sx, b.h * sy);
+    }
+
+    // Highlight Walk-In Palm Grand Hotel & Apex Corp HQ subtly on Radar
+    octx.fillStyle = 'rgba(244, 114, 182, 0.38)';
+    octx.fillRect(
+      PALM_GRAND_INTERIOR.x * sx,
+      PALM_GRAND_INTERIOR.y * sy,
+      PALM_GRAND_INTERIOR.w * sx,
+      PALM_GRAND_INTERIOR.h * sy
+    );
+    octx.fillStyle = 'rgba(56, 189, 248, 0.38)';
+    octx.fillRect(
+      APEX_OFFICE_INTERIOR.x * sx,
+      APEX_OFFICE_INTERIOR.y * sy,
+      APEX_OFFICE_INTERIOR.w * sx,
+      APEX_OFFICE_INTERIOR.h * sy
+    );
+
+    // Roads
+    octx.fillStyle = 'rgba(148, 163, 184, 0.28)';
+    for (const r of ROAD_RECTS) {
+      octx.fillRect(r.x * sx, r.y * sy, r.w * sx, r.h * sy);
+    }
+  }
+  cachedRadarBackdrop = off;
+  cachedRadarW = w;
+  cachedRadarH = h;
+  return off;
+}
+
 function drawRadarOverlay(
   canvas: HTMLCanvasElement,
   px: number,
@@ -5624,33 +7040,8 @@ function drawRadarOverlay(
   const sx = w / WORLD_WIDTH;
   const sy = h / WORLD_HEIGHT;
 
-  ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = '#0B0917';
-  ctx.fillRect(0, 0, w, h);
-
-  // Water & Piers
-  ctx.fillStyle = 'rgba(14, 116, 144, 0.35)';
-  ctx.fillRect(0, WATER_RECT.y * sy, w, WATER_RECT.h * sy);
-  ctx.fillStyle = 'rgba(71, 85, 105, 0.55)';
-  ctx.fillRect(PIER_RECT.x * sx, PIER_RECT.y * sy, PIER_RECT.w * sx, PIER_RECT.h * sy);
-  ctx.fillRect(
-    EAST_PIER_RECT.x * sx,
-    EAST_PIER_RECT.y * sy,
-    EAST_PIER_RECT.w * sx,
-    EAST_PIER_RECT.h * sy
-  );
-
-  // City Block Building Footprints
-  ctx.fillStyle = 'rgba(30, 41, 59, 0.65)';
-  for (const b of BUILDINGS) {
-    ctx.fillRect(b.x * sx, b.y * sy, b.w * sx, b.h * sy);
-  }
-
-  // Roads
-  ctx.fillStyle = 'rgba(148, 163, 184, 0.28)';
-  for (const r of ROAD_RECTS) {
-    ctx.fillRect(r.x * sx, r.y * sy, r.w * sx, r.h * sy);
-  }
+  // Blit cached static city map in 1 drawImage call instead of 60+ fillRects per update
+  ctx.drawImage(getRadarBackdrop(w, h), 0, 0);
 
   // Shadow Alley Hideouts (glowing teal rings when player has Police Heat)
   if (showAlleyHideouts) {
@@ -5666,6 +7057,15 @@ function drawRadarOverlay(
   // VCPD Lockup Cell Marker
   ctx.fillStyle = 'rgba(239, 68, 68, 0.75)';
   ctx.fillRect(LOCKUP_POS.x * sx - 3, LOCKUP_POS.y * sy - 3, 6, 6);
+
+  // Apex Corp Office Plaza Marker
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.55)';
+  ctx.fillRect(
+    SID_OFFICE_PLAZA.x * sx,
+    SID_OFFICE_PLAZA.y * sy,
+    SID_OFFICE_PLAZA.w * sx,
+    SID_OFFICE_PLAZA.h * sy
+  );
 
   // Bank heist alert dot
   if (isHeist) {

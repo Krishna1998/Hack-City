@@ -1,5 +1,5 @@
-import { BUILDINGS, CHECKPOINT_BARRICADES, PALM_TREES, STREET_LIGHTS, WATER_RECT, EAST_PIER_RECT, WORLD_WIDTH, WORLD_HEIGHT, PIER_RECT, type Rect } from './cityLayout';
-import { getStreetDecorations } from './landscaping';
+import { APEX_OFFICE_INTERIOR, BUILDINGS, CHECKPOINT_BARRICADES, PALM_GRAND_INTERIOR, PALM_TREES, SID_OFFICE_PLAZA, STREET_LIGHTS, WATER_RECT, EAST_PIER_RECT, WORLD_WIDTH, WORLD_HEIGHT, PIER_RECT, type Rect } from './cityLayout.ts';
+import { getStreetDecorations } from './landscaping.ts';
 
 export interface Point { x:number; y:number }
 export interface Circle extends Point { kind:'circle'; radius:number }
@@ -8,7 +8,7 @@ export type Collider = Circle | OrientedBox;
 export interface Body { id:string; shape:Collider }
 export interface VehiclePose extends Point { angle:number }
 export interface TrafficVehicle extends VehiclePose {
-  id:string; vx:number; vy:number; color:string; isPolice:boolean;
+  id:string; vx:number; vy:number; color:string; isPolice:boolean; active?:boolean;
 }
 
 // All collision measurements use layout pixels (10 px = 1 world metre).
@@ -39,26 +39,32 @@ function circleBox(c:Circle,b:OrientedBox) {
 }
 /** SAT on the two cars' real oriented footprints, with exact circle/box contacts for walkers. */
 export function overlaps(a:Collider,b:Collider):boolean {
+  if(a.kind==='circle'&&b.kind==='circle') {
+    const dx=a.x-b.x,dy=a.y-b.y,r=a.radius+b.radius;
+    return dx*dx+dy*dy<r*r-EPS;
+  }
   if(!rectsOverlap(bounds(a),bounds(b)))return false;
-  if(a.kind==='circle'&&b.kind==='circle')return (a.x-b.x)**2+(a.y-b.y)**2<(a.radius+b.radius)**2-EPS;
   if(a.kind==='circle'&&b.kind==='box')return circleBox(a,b);
   if(a.kind==='box'&&b.kind==='circle')return circleBox(b,a);
   if(a.kind!=='box'||b.kind!=='box')return false;
   const ca=Math.cos(a.angle),sa=Math.sin(a.angle),cb=Math.cos(b.angle),sb=Math.sin(b.angle);
   const dx=b.x-a.x,dy=b.y-a.y;
-  const axes=[[ca,sa],[-sa,ca],[cb,sb],[-sb,cb]];
-  for(const [u,v] of axes){
-    const ra=a.halfLength*Math.abs(u*ca+v*sa)+a.halfWidth*Math.abs(-u*sa+v*ca);
-    const rb=b.halfLength*Math.abs(u*cb+v*sb)+b.halfWidth*Math.abs(-u*sb+v*cb);
-    if(Math.abs(dx*u+dy*v)>=ra+rb-EPS)return false;
-  }
+  // Unrolled 4-axis SAT (zero temporary array allocations)
+  const cc=Math.abs(ca*cb+sa*sb), cs=Math.abs(ca*sb-sa*cb);
+  if(Math.abs(dx*ca+dy*sa)>=a.halfLength+b.halfLength*cc+b.halfWidth*cs-EPS)return false;
+  if(Math.abs(-dx*sa+dy*ca)>=a.halfWidth+b.halfLength*cs+b.halfWidth*cc-EPS)return false;
+  if(Math.abs(dx*cb+dy*sb)>=b.halfLength+a.halfLength*cc+a.halfWidth*cs-EPS)return false;
+  if(Math.abs(-dx*sb+dy*cb)>=b.halfWidth+a.halfLength*cs+a.halfWidth*cc-EPS)return false;
   return true;
 }
 const rectBox=(r:Rect)=>box(r.x+r.w/2,r.y+r.h/2,r.w/2,r.h/2);
 interface StaticBody extends Body { checkpointOnly?:boolean }
 export function createStaticColliders(scale=10):StaticBody[] {
   const staticBodies:StaticBody[]=[
-    ...BUILDINGS.map(b=>({id:b.id,shape:rectBox(b)})),
+    ...BUILDINGS.filter(b=>b.id!=='apex-tower'&&b.id!=='ocean-motel').map(b=>({id:b.id,shape:rectBox(b)})),
+    ...APEX_OFFICE_INTERIOR.colliders.map(c=>({id:c.id,shape:rectBox(c)})),
+    ...PALM_GRAND_INTERIOR.colliders.map(c=>({id:c.id,shape:rectBox(c)})),
+    {id:'sid-office-pavilion',shape:box(SID_OFFICE_PLAZA.pavilionX,SID_OFFICE_PLAZA.pavilionY,SID_OFFICE_PLAZA.pavilionHalfW,SID_OFFICE_PLAZA.pavilionHalfD)},
     ...CHECKPOINT_BARRICADES.map((r,i)=>({id:'checkpoint-'+i,shape:rectBox(r),checkpointOnly:true})),
     ...PALM_TREES.map((p,i)=>{
       const factor=.88+(p.radius-21)*.08;
@@ -72,39 +78,71 @@ export function createStaticColliders(scale=10):StaticBody[] {
   ];
   return staticBodies;
 }
-/** Fresh actor snapshot per movement query. Cache bounds once rather than
- * recomputing trigonometry for every actor at every swept or A* substep. */
-export function createDynamicCollisionIndex(bodies:readonly Body[]) {
-  const entries=bodies.map(body=>({shape:body.shape,rect:bounds(body.shape)}));
-  return (shape:Collider,rect=bounds(shape))=>entries.some(entry=>
-    rectsOverlap(rect,entry.rect)&&overlaps(shape,entry.shape));
+export type DynamicCollisionIndex = ((shape:Collider,rect?:Rect,ignoreId?:string,ignoreId2?:string)=>boolean) & {
+  update:(id:string,shape:Collider)=>void;
+};
+/** Fresh actor snapshot per frame with O(1) in-place updates & ignoreId filtering.
+ * Caches AABB bounds once rather than rebuilding the index for every moving actor. */
+export function createDynamicCollisionIndex(bodies:readonly Body[]):DynamicCollisionIndex {
+  const entries=bodies.map(body=>({id:body.id,shape:body.shape,rect:bounds(body.shape)}));
+  const byId=new Map<string,(typeof entries)[number]>();
+  for(const e of entries)byId.set(e.id,e);
+  const query=((shape:Collider,rect=bounds(shape),ignoreId?:string,ignoreId2?:string)=>{
+    for(let i=0;i<entries.length;i++) {
+      const entry=entries[i];
+      if(entry.id===ignoreId||entry.id===ignoreId2)continue;
+      if(rectsOverlap(rect,entry.rect)&&overlaps(shape,entry.shape))return true;
+    }
+    return false;
+  }) as DynamicCollisionIndex;
+  query.update=(id:string,shape:Collider)=>{
+    const entry=byId.get(id);
+    if(entry){entry.shape=shape;entry.rect=bounds(shape);}
+  };
+  return query;
 }
 
-/** Static grid built once; broad-phase queries only touch neighbouring cells. */
+/** Static grid built once; broad-phase queries use integer keys (zero string GC). */
 export function createCollisionWorld(scale=10) {
   const colliders=createStaticColliders(scale),cellSize=100;
-  const cells=new Map<string,{body:StaticBody;rect:Rect}[]>();
-  const eachCell=(r:Rect,visit:(key:string)=>boolean)=>{
-    for(let i=Math.floor(r.x/cellSize);i<=Math.floor((r.x+r.w)/cellSize);i++)
-      for(let j=Math.floor(r.y/cellSize);j<=Math.floor((r.y+r.h)/cellSize);j++)
-        if(visit(i+':'+j))return true;
+  const cells=new Map<number,{body:StaticBody;rect:Rect}[]>();
+  const cellKey=(i:number,j:number)=>(i+512)*1024+(j+512);
+  const eachCell=(r:Rect,visit:(list:{body:StaticBody;rect:Rect}[])=>boolean)=>{
+    const minI=Math.floor(r.x/cellSize), maxI=Math.floor((r.x+r.w)/cellSize);
+    const minJ=Math.floor(r.y/cellSize), maxJ=Math.floor((r.y+r.h)/cellSize);
+    for(let i=minI;i<=maxI;i++)
+      for(let j=minJ;j<=maxJ;j++) {
+        const list=cells.get(cellKey(i,j));
+        if(list&&visit(list))return true;
+      }
     return false;
   };
   for(const body of colliders){
     const entry={body,rect:bounds(body.shape)};
-    eachCell(entry.rect,key=>{
-      const list=cells.get(key)??[];list.push(entry);cells.set(key,list);return false;
-    });
+    const r=entry.rect;
+    for(let i=Math.floor(r.x/cellSize);i<=Math.floor((r.x+r.w)/cellSize);i++)
+      for(let j=Math.floor(r.y/cellSize);j<=Math.floor((r.y+r.h)/cellSize);j++) {
+        const k=cellKey(i,j);
+        let list=cells.get(k);
+        if(!list){list=[];cells.set(k,list);}
+        list.push(entry);
+      }
   }
-  function blocked(shape:Collider, options:{checkpoint?:boolean;allowPier?:boolean;ambient?:boolean;dynamic?:readonly Body[];dynamicIndex?:ReturnType<typeof createDynamicCollisionIndex>}={}):boolean {
+  function blocked(shape:Collider, options:{checkpoint?:boolean;allowPier?:boolean;ambient?:boolean;dynamic?:readonly Body[];dynamicIndex?:DynamicCollisionIndex;ignoreId?:string;ignoreId2?:string}={}):boolean {
     const r=bounds(shape);
     if(!options.ambient&&(r.x<18||r.x+r.w>WORLD_WIDTH-18||r.y<18||r.y+r.h>WORLD_HEIGHT-18))return true;
     if(r.y+r.h>WATER_RECT.y) {
       const onPier=options.allowPier&&[PIER_RECT,EAST_PIER_RECT].some(p=>r.x>=p.x+6&&r.x+r.w<=p.x+p.w-6&&r.y+r.h<=p.y+p.h-6);
       if(!onPier)return true;
     }
-    if(eachCell(r,key=>(cells.get(key)??[]).some(b=>(!b.body.checkpointOnly||options.checkpoint)&&rectsOverlap(r,b.rect)&&overlaps(shape,b.body.shape))))return true;
-    return options.dynamicIndex ? options.dynamicIndex(shape,r) : (options.dynamic??[]).some(b=>overlaps(shape,b.shape));
+    if(eachCell(r,list=>{
+      for(let i=0;i<list.length;i++) {
+        const b=list[i];
+        if((!b.body.checkpointOnly||options.checkpoint)&&rectsOverlap(r,b.rect)&&overlaps(shape,b.body.shape))return true;
+      }
+      return false;
+    }))return true;
+    return options.dynamicIndex ? options.dynamicIndex(shape,r,options.ignoreId,options.ignoreId2) : (options.dynamic??[]).some(b=>b.id!==options.ignoreId&&b.id!==options.ignoreId2&&overlaps(shape,b.shape));
   }
   return {colliders,blocked};
 }
@@ -169,6 +207,18 @@ export function createAmbientTraffic():TrafficVehicle[] {
     {id:'traffic-10',x:2550,y:420,vx:0,vy:135,angle:Math.PI/2,color:'#0F172A',isPolice:true},
     {id:'traffic-11',x:3155,y:1480,vx:0,vy:-130,angle:-Math.PI/2,color:'#F59E0B',isPolice:false},
   ];
+}
+/** Priority indices so low night traffic stays balanced across civilian lanes and VCPD patrol routes. */
+export const AMBIENT_TRAFFIC_PRIORITY: readonly number[] = [0, 4, 2, 5, 1, 6, 10, 3, 7, 8, 9, 11];
+
+/** Lower ambient road traffic during late-night hours (22:00–05:00) and ease in/out at dusk & dawn. */
+export function getAmbientTrafficLimit(clockMinutes: number, totalCount = 12): number {
+  const m = ((clockMinutes % 1440) + 1440) % 1440;
+  // Deep night (10:00 PM – 5:00 AM): quiet low traffic (~33% of daytime volume)
+  if (m >= 1320 || m < 300) return Math.min(totalCount, Math.max(2, Math.round(totalCount * 0.33)));
+  // Late evening / early dawn (8:30 PM – 10:00 PM & 5:00 AM – 6:30 AM): moderate-low (~58%)
+  if (m >= 1230 || m < 390) return Math.min(totalCount, Math.max(4, Math.round(totalCount * 0.58)));
+  return totalCount;
 }
 /** Ambient traffic shares the same collision checks as player cars.
  * Re-enter the route only if the spawn footprint is free; never teleport into another vehicle. */

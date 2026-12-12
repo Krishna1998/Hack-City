@@ -59,6 +59,13 @@ const DEFAULT_VOICE_BY_NPC: Record<NpcId, string> = {
   marcus: 'Charon',
   meera: 'Zephyr',
   aarav: 'Puck',
+  rohan: 'Charon',
+  nisha: 'Zephyr',
+  kabir: 'Fenrir',
+  maya: 'Puck',
+  devika: 'Kore',
+  tariq: 'Fenrir',
+  sid: 'Puck',
 };
 
 const PRESET_VOICES = [

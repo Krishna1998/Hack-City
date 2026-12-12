@@ -5,7 +5,6 @@ import { BurnerPhoneModal } from './components/BurnerPhoneModal';
 import { ChronicleEndingModal } from './components/ChronicleEndingModal';
 import { HackCityWorld } from './components/HackCityWorld';
 import { NpcSidebar } from './components/NpcSidebar';
-import { RadioTickerBar } from './components/RadioTickerBar';
 import { RightSideDock, type RightDockTab } from './components/RightSideDock';
 import { WorldContextBar } from './components/WorldContextBar';
 import {
@@ -215,16 +214,14 @@ function sanitizeStateForStorage(
   state: SimulationState,
   maxMessages = MAX_MESSAGES_PER_NPC
 ): SimulationState {
+  const npcs = {} as Record<NpcId, NpcRuntimeState>;
+  const fresh = createInitialSimulationState();
+  for (const id of NPC_ORDER) {
+    npcs[id] = sanitizeNpcForStorage(state.npcs[id] ?? fresh.npcs[id], maxMessages);
+  }
   return {
     ...state,
-    npcs: {
-      zoya: sanitizeNpcForStorage(state.npcs.zoya, maxMessages),
-      marco: sanitizeNpcForStorage(state.npcs.marco, maxMessages),
-      elena: sanitizeNpcForStorage(state.npcs.elena, maxMessages),
-      marcus: sanitizeNpcForStorage(state.npcs.marcus, maxMessages),
-      meera: sanitizeNpcForStorage(state.npcs.meera, maxMessages),
-      aarav: sanitizeNpcForStorage(state.npcs.aarav, maxMessages),
-    },
+    npcs,
     rumors: (state.rumors ?? []).slice(-12),
     playerClaims: (state.playerClaims ?? []).slice(-18),
     sideQuests: (state.sideQuests ?? []).slice(-10),
@@ -244,40 +241,17 @@ const DEFAULT_WORLD_EFFECTS: WorldEffectsState = {
 
 function createFreshState(): SimulationState {
   const base = createInitialSimulationState();
+  const npcs = {} as Record<NpcId, NpcRuntimeState>;
+  for (const id of NPC_ORDER) {
+    npcs[id] = {
+      ...base.npcs[id],
+      activeGoal: DEFAULT_NPC_GOALS[id],
+      personalGoal: { ...INITIAL_PERSONAL_GOALS[id] },
+    };
+  }
   return {
     ...base,
-    npcs: {
-      zoya: {
-        ...base.npcs.zoya,
-        activeGoal: DEFAULT_NPC_GOALS.zoya,
-        personalGoal: { ...INITIAL_PERSONAL_GOALS.zoya },
-      },
-      marco: {
-        ...base.npcs.marco,
-        activeGoal: DEFAULT_NPC_GOALS.marco,
-        personalGoal: { ...INITIAL_PERSONAL_GOALS.marco },
-      },
-      elena: {
-        ...base.npcs.elena,
-        activeGoal: DEFAULT_NPC_GOALS.elena,
-        personalGoal: { ...INITIAL_PERSONAL_GOALS.elena },
-      },
-      marcus: {
-        ...base.npcs.marcus,
-        activeGoal: DEFAULT_NPC_GOALS.marcus,
-        personalGoal: { ...INITIAL_PERSONAL_GOALS.marcus },
-      },
-      meera: {
-        ...base.npcs.meera,
-        activeGoal: DEFAULT_NPC_GOALS.meera,
-        personalGoal: { ...INITIAL_PERSONAL_GOALS.meera },
-      },
-      aarav: {
-        ...base.npcs.aarav,
-        activeGoal: DEFAULT_NPC_GOALS.aarav,
-        personalGoal: { ...INITIAL_PERSONAL_GOALS.aarav },
-      },
-    },
+    npcs,
     rumors: [],
     worldEffects: { ...DEFAULT_WORLD_EFFECTS },
     playerClaims: [],
@@ -368,53 +342,22 @@ function loadPersistedState(): SimulationState {
         parsed.activeNpcId && parsed.activeNpcId in NPC_PROFILES
           ? parsed.activeNpcId
           : 'marco',
-      npcs: {
-        zoya: parsed.npcs.zoya
-          ? {
-              ...parsed.npcs.zoya,
-              activeGoal:
-                parsed.npcs.zoya.activeGoal || DEFAULT_NPC_GOALS.zoya,
-              personalGoal:
-                parsed.npcs.zoya.personalGoal ?? { ...INITIAL_PERSONAL_GOALS.zoya },
-            }
-          : freshDefaults.npcs.zoya,
-        marco: {
-          ...parsed.npcs.marco,
-          activeGoal: parsed.npcs.marco.activeGoal || DEFAULT_NPC_GOALS.marco,
-          personalGoal:
-            parsed.npcs.marco.personalGoal ?? { ...INITIAL_PERSONAL_GOALS.marco },
-        },
-        elena: {
-          ...parsed.npcs.elena,
-          activeGoal: parsed.npcs.elena.activeGoal || DEFAULT_NPC_GOALS.elena,
-          personalGoal:
-            parsed.npcs.elena.personalGoal ?? { ...INITIAL_PERSONAL_GOALS.elena },
-        },
-        marcus: {
-          ...parsed.npcs.marcus,
-          activeGoal: parsed.npcs.marcus.activeGoal || DEFAULT_NPC_GOALS.marcus,
-          personalGoal:
-            parsed.npcs.marcus.personalGoal ?? { ...INITIAL_PERSONAL_GOALS.marcus },
-        },
-        meera: parsed.npcs.meera
-          ? {
-              ...parsed.npcs.meera,
-              activeGoal:
-                parsed.npcs.meera.activeGoal || DEFAULT_NPC_GOALS.meera,
-              personalGoal:
-                parsed.npcs.meera.personalGoal ?? { ...INITIAL_PERSONAL_GOALS.meera },
-            }
-          : freshDefaults.npcs.meera,
-        aarav: parsed.npcs.aarav
-          ? {
-              ...parsed.npcs.aarav,
-              activeGoal:
-                parsed.npcs.aarav.activeGoal || DEFAULT_NPC_GOALS.aarav,
-              personalGoal:
-                parsed.npcs.aarav.personalGoal ?? { ...INITIAL_PERSONAL_GOALS.aarav },
-            }
-          : freshDefaults.npcs.aarav,
-      },
+      npcs: Object.fromEntries(
+        NPC_ORDER.map((id) => {
+          const savedNpc = parsed.npcs?.[id];
+          return [
+            id,
+            savedNpc
+              ? {
+                  ...savedNpc,
+                  activeGoal: savedNpc.activeGoal || DEFAULT_NPC_GOALS[id],
+                  personalGoal:
+                    savedNpc.personalGoal ?? { ...INITIAL_PERSONAL_GOALS[id] },
+                }
+              : freshDefaults.npcs[id],
+          ];
+        })
+      ) as Record<NpcId, NpcRuntimeState>,
       clues: Array.isArray(parsed.clues) ? parsed.clues : [],
       rumors: Array.isArray(parsed.rumors) ? parsed.rumors : [],
       worldEffects: {
@@ -477,7 +420,9 @@ function loadAutoSpeakPref(): boolean {
 
 export default function App() {
   const [sim, setSim] = useState<SimulationState>(loadPersistedState);
-  const [dockOpen, setDockOpen] = useState(false);
+  const [dockOpen, setDockOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
   const [dockTab, setDockTab] = useState<RightDockTab>('chat');
   const [teleportTarget, setTeleportTarget] = useState<{
     npcId: NpcId;
@@ -485,7 +430,7 @@ export default function App() {
   } | null>(null);
   const [autoSpeak, setAutoSpeak] = useState<boolean>(loadAutoSpeakPref);
   const [speechLang, setSpeechLang] = useState<SpeechInputLang>('auto');
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState<boolean>(false);
   const [isSending, setIsSending] = useState<boolean>(false);
   const [apiError, setApiError] = useState<string | null>(null);
   const [lastFailedTurn, setLastFailedTurn] = useState<{
@@ -524,14 +469,14 @@ export default function App() {
   const lastAutonomousBanterAtRef = useRef<number>(0);
   const liveEncounterBusyRef = useRef<boolean>(false);
   const lastLiveEncounterAtRef = useRef<number>(0);
-  const liveNpcPositionsRef = useRef<Record<NpcId, { x: number; y: number }>>({
-    zoya: { x: NPC_PLACEMENTS.zoya.x, y: NPC_PLACEMENTS.zoya.y },
-    marco: { x: NPC_PLACEMENTS.marco.x, y: NPC_PLACEMENTS.marco.y },
-    elena: { x: NPC_PLACEMENTS.elena.x, y: NPC_PLACEMENTS.elena.y },
-    marcus: { x: NPC_PLACEMENTS.marcus.x, y: NPC_PLACEMENTS.marcus.y },
-    meera: { x: NPC_PLACEMENTS.meera.x, y: NPC_PLACEMENTS.meera.y },
-    aarav: { x: NPC_PLACEMENTS.aarav.x, y: NPC_PLACEMENTS.aarav.y },
-  });
+  const liveNpcPositionsRef = useRef<Record<NpcId, { x: number; y: number }>>(
+    Object.fromEntries(
+      NPC_ORDER.map((id) => [
+        id,
+        { x: NPC_PLACEMENTS[id].x, y: NPC_PLACEMENTS[id].y },
+      ])
+    ) as Record<NpcId, { x: number; y: number }>
+  );
   const activeEncounterRef = useRef<{
     npcAId: NpcId;
     npcBId: NpcId;
@@ -557,7 +502,9 @@ export default function App() {
       return {wantedLevel:current.player?.wantedLevel??0,reputation:current.cityReputation??0,weather:current.world.weather,event:current.world.cityEvent,
         history:[...(current.observations??[]).slice(-3).map(o=>o.summary),...(current.sideQuests??[]).filter(q=>q.status==='completed').slice(-3).map(q=>`Completed ${q.title}`)]};
     },
-    wantedLevel:sim.player?.wantedLevel??0,locked:(sim.player?.lockupUntil??0)>Date.now(),
+    wantedLevel:sim.player?.wantedLevel??0,
+    activeCompanionId:sim.activeCompanionId??null,
+    locked:(sim.player?.lockupUntil??0)>Date.now(),
     applyDecision:(incident)=>{
       setSim(prev=>{
         const p=prev.player??INITIAL_PLAYER_STATE;
@@ -569,7 +516,87 @@ export default function App() {
       });
       if(incident.kind==='city_event')showToast(incident.eventDescription||incident.reason);
     },
-    award:(credits,title)=>setSim(prev=>({...prev,player:{...(prev.player??INITIAL_PLAYER_STATE),credits:(prev.player??INITIAL_PLAYER_STATE).credits+credits},newsFeed:[...(prev.newsFeed??[]),{id:'mission-'+Date.now(),category:'QUEST' as const,headline:`Completed AI mission: ${title} (+${credits} credits)`,cityTime:formatCityTime(prev.world.clockMinutes),createdAt:Date.now()}].slice(-20)})),
+    onCompleteMission:(run,settlement)=>{
+      const now=Date.now();
+      const sponsorProfile=NPC_PROFILES[settlement.sponsorNpcId];
+      const rivalProfile=NPC_PROFILES[settlement.rivalNpcId];
+      setSim(prev=>{
+        const cityTime=formatCityTime(prev.world.clockMinutes);
+        const p=prev.player??INITIAL_PLAYER_STATE;
+        const sponsorRt=prev.npcs[settlement.sponsorNpcId];
+        const nextTrust=Math.max(0,Math.min(100,sponsorRt.trust+settlement.trustDelta));
+        const prevGoal=sponsorRt.personalGoal;
+        const nextGoal=prevGoal?{
+          ...prevGoal,
+          progress:Math.min(100,prevGoal.progress+settlement.goalProgressDelta),
+          status:prevGoal.progress+settlement.goalProgressDelta>=100?('helped' as const):prevGoal.status,
+        }:undefined;
+        const memFact={
+          id:`quest-mem-${now}`,
+          fact:`Completed "${run.title}" (Part ${run.arcPart}/3): ${settlement.outcomeSummary}`,
+          cityTime,
+          emotionAtTime:nextTrust>=60?('Friendly' as const):sponsorRt.emotion,
+          createdAt:now,
+        };
+        const pairKey=getNpcPairKey(settlement.sponsorNpcId,settlement.rivalNpcId);
+        const prevRels=prev.npcRelationships??INITIAL_NPC_RELATIONSHIPS;
+        const prevPair=prevRels[pairKey]??{affinity:0};
+        const nextRels={
+          ...prevRels,
+          [pairKey]:{
+            affinity:Math.max(-100,Math.min(100,prevPair.affinity+settlement.rivalAffinityDelta)),
+            lastMetAt:now,
+            lastTopic:`Fallout from "${run.title}"`,
+          },
+        };
+        return {
+          ...prev,
+          cityReputation:Math.min(100,(prev.cityReputation??0)+settlement.reputationDelta),
+          totalQuestsCompleted:(prev.totalQuestsCompleted??0)+1,
+          npcs:{
+            ...prev.npcs,
+            [settlement.sponsorNpcId]:{
+              ...sponsorRt,
+              trust:nextTrust,
+              lastTrustDelta:settlement.trustDelta,
+              personalGoal:nextGoal,
+              memories:[...sponsorRt.memories,memFact].slice(-20),
+            },
+          },
+          npcRelationships:nextRels,
+          player:{...p,credits:p.credits+settlement.credits},
+          newsFeed:[
+            ...(prev.newsFeed??[]),
+            {
+              id:'mission-'+now,
+              category:'QUEST' as const,
+              headline:`${sponsorProfile.shortName} contract "${run.title}" cleared (+${settlement.credits} CR, +${settlement.trustDelta} Trust, ${rivalProfile.shortName} ${settlement.rivalAffinityDelta>=0?'+':''}${settlement.rivalAffinityDelta} Rel)`,
+              cityTime,
+              createdAt:now,
+            },
+          ].slice(-20),
+        };
+      });
+      pushPhoneMessage({
+        fromNpcId:settlement.sponsorNpcId,
+        fromNpcName:sponsorProfile.shortName,
+        category:'goal',
+        text:run.arcPart<3
+          ?`Solid work on "${run.title}"! Trust +${settlement.trustDelta}, goal +${settlement.goalProgressDelta}%. Part ${run.arcPart+1} of "${run.arcTitle}" is ready whenever you want the sequel.`
+          :`LEGENDARY finish on the "${run.arcTitle}" Finale! +${settlement.credits} CR locked in—the whole district knows we pulled it off.`,
+        silent:true,
+      });
+    },
+    onTwistAlert:(run)=>{
+      const sender=NPC_PROFILES[run.twist.fromNpcId];
+      pushPhoneMessage({
+        fromNpcId:run.twist.fromNpcId,
+        fromNpcName:sender.shortName,
+        category:'warning',
+        text:`[MISSION TWIST] ${run.twist.alertText}`,
+      });
+      triggerNpcBubble(run.twist.fromNpcId,run.twist.alertText);
+    },
     notify:message=>showToast(message),
   });
   const lastDialogueIncident=useRef('');
@@ -659,6 +686,60 @@ export default function App() {
             : prevEffects,
           toast:
             'Aarav flew his mini-drone over Harbor Pier 9 and pinged the getaway boat on your radar!',
+        };
+      }
+      if (action === 'casino_lucky_payout') {
+        return {
+          nextEffects: prevEffects,
+          toast:
+            'Rohan "Ace" Kapoor slipped you a Starlight VIP chip cut (+120₡)!',
+        };
+      }
+      if (action === 'netrunner_jam_cops') {
+        return {
+          nextEffects: prevEffects,
+          toast:
+            'Nisha Rao spoofed VCPD traffic scanners — -1★ Wanted Heat & +4 City Rep!',
+        };
+      }
+      if (action === 'wok_feast_heal') {
+        return {
+          nextEffects: {
+            ...prevEffects,
+            espressoBoostUntil: Date.now() + 75_000,
+          },
+          toast:
+            'Kabir "Wok" Verma served a sizzling midnight noodle feast (+45 HP, +60 Stamina)!',
+        };
+      }
+      if (action === 'cinema_hype_reel') {
+        return {
+          nextEffects: prevEffects,
+          toast:
+            'Maya Lin blasted a viral Sunset Cinema neon reel (+8 City Rep & +35 Stamina)!',
+        };
+      }
+      if (action === 'vip_heist_dossier') {
+        return {
+          nextEffects: prevEffects,
+          toast:
+            'Devika Malhotra wired an East Bay VIP retainer & dossier (+100₡ & +6 City Rep)!',
+        };
+      }
+      if (action === 'harbor_smuggler_flare') {
+        return {
+          nextEffects: !prevEffects.pier9Arrested
+            ? { ...prevEffects, pier9StingActive: true }
+            : prevEffects,
+          toast:
+            'Captain Tariq fired a coastal decoy flare — -1★ Heat & Harbor Pier 9 illuminated!',
+        };
+      }
+      if (action === 'office_tax_refund') {
+        return {
+          nextEffects: prevEffects,
+          toast:
+            'Sid Sharma approved an Apex Corp tax refund & filter-chai break (+140₡, +25 HP, +35 Stamina, +5 Rep)!',
         };
       }
       return { nextEffects: prevEffects, toast: null };
@@ -771,19 +852,28 @@ export default function App() {
     [showToast]
   );
 
-  // Persist simulation state to localStorage with quota protection
+  // Persist simulation state to localStorage (debounced so sprinting never stalls the main thread)
   useEffect(() => {
-    try {
-      const compactState = sanitizeStateForStorage(sim, MAX_MESSAGES_PER_NPC);
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(compactState));
-    } catch {
+    const flush = () => {
+      const current = simRef.current;
       try {
-        const trimmedState = sanitizeStateForStorage(sim, 20);
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(trimmedState));
+        const compactState = sanitizeStateForStorage(current, MAX_MESSAGES_PER_NPC);
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(compactState));
       } catch {
-        // Ignore unrecoverable storage quota errors
+        try {
+          const trimmedState = sanitizeStateForStorage(current, 20);
+          window.localStorage.setItem(STORAGE_KEY, JSON.stringify(trimmedState));
+        } catch {
+          // Ignore unrecoverable storage quota errors
+        }
       }
-    }
+    };
+    const timer = window.setTimeout(flush, 1200);
+    window.addEventListener('pagehide', flush);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pagehide', flush);
+    };
   }, [sim]);
 
   useEffect(() => {
@@ -1474,9 +1564,6 @@ export default function App() {
           body: JSON.stringify(payload),
         });
 
-        if (!res.headers.get('content-type')?.includes('application/json')) {
-          throw new Error('Game API backend is unavailable. Start the Express server (npm start), not a static-only preview, and check the hosting configuration.');
-        }
         const data = (await res.json()) as NpcChatResponse & { error?: string };
         if (!res.ok) {
           throw new Error(
@@ -1495,7 +1582,7 @@ export default function App() {
         setSim((prev) => {
           const target = prev.npcs[npcId];
           const prevRep = prev.cityReputation ?? 0;
-          const nextReputation = Math.max(
+          let nextReputation = Math.max(
             -100,
             Math.min(100, prevRep + (data.reputationDelta ?? 0))
           );
@@ -1865,6 +1952,7 @@ export default function App() {
           let upgradedStamina = prevPlayer.stamina;
           let upgradedStaminaSurgeUntil = prevPlayer.staminaSurgeUntil;
 
+          let upgradedHealth = prevPlayer.health;
           if (!isCityHostile && data.worldAction === 'buy_nitro_armor') {
             if (
               !nextEffectsWithUpgrades.bansheeNitroArmor &&
@@ -1908,6 +1996,30 @@ export default function App() {
               upgradedStaminaSurgeUntil,
               now + 90_000
             );
+          } else if (!isCityHostile && data.worldAction === 'casino_lucky_payout') {
+            adjustedCredits += 120;
+          } else if (!isCityHostile && data.worldAction === 'netrunner_jam_cops') {
+            nextWantedLevel = Math.max(0, nextWantedLevel - 1);
+            if (nextWantedLevel === 0) nextWantedReason = null;
+            nextReputation = Math.min(100, nextReputation + 4);
+          } else if (!isCityHostile && data.worldAction === 'wok_feast_heal') {
+            upgradedHealth = Math.min(100, upgradedHealth + 45);
+            upgradedStamina = Math.min(100, upgradedStamina + 60);
+            upgradedStaminaSurgeUntil = Math.max(upgradedStaminaSurgeUntil, now + 75_000);
+          } else if (!isCityHostile && data.worldAction === 'cinema_hype_reel') {
+            nextReputation = Math.min(100, nextReputation + 8);
+            upgradedStamina = Math.min(100, upgradedStamina + 35);
+          } else if (!isCityHostile && data.worldAction === 'vip_heist_dossier') {
+            adjustedCredits += 100;
+            nextReputation = Math.min(100, nextReputation + 6);
+          } else if (!isCityHostile && data.worldAction === 'harbor_smuggler_flare') {
+            nextWantedLevel = Math.max(0, nextWantedLevel - 1);
+            if (nextWantedLevel === 0) nextWantedReason = null;
+          } else if (!isCityHostile && data.worldAction === 'office_tax_refund') {
+            adjustedCredits += 140;
+            nextReputation = Math.min(100, nextReputation + 5);
+            upgradedHealth = Math.min(100, upgradedHealth + 25);
+            upgradedStamina = Math.min(100, upgradedStamina + 35);
           }
 
           const clueBonusCredits = unlockedClueTitle ? 50 : 0;
@@ -1930,6 +2042,7 @@ export default function App() {
                 }
               : {
                   ...prevPlayer,
+                  health: upgradedHealth,
                   stamina: upgradedStamina,
                   staminaSurgeUntil: upgradedStaminaSurgeUntil,
                   credits: adjustedCredits + clueBonusCredits,
@@ -2314,8 +2427,6 @@ export default function App() {
     setLastFailedTurn(null);
     setSim((prev) => ({ ...prev, activeNpcId: id }));
     setTeleportTarget({ npcId: id, nonce: Date.now() });
-    setSettingsOpen(false);
-    setDockTab('chat');
     setDockOpen(true);
   };
 
@@ -2332,9 +2443,12 @@ export default function App() {
   }, []);
 
   const handleSelectDockTabFromBar = (tab: RightDockTab) => {
-    setSettingsOpen(false);
-    setDockTab(tab);
-    setDockOpen(true);
+    if (dockOpen) {
+      setDockOpen(false);
+    } else {
+      setDockTab(tab);
+      setDockOpen(true);
+    }
   };
 
   const [chronicleState, setChronicleState] = useState<{
@@ -4405,6 +4519,156 @@ export default function App() {
         showToast(
           `Aarav's ${skill.activeLabel}: Found +75₡ hidden stash & +4 City Rep!`
         );
+        return;
+      }
+
+      if (npcId === 'rohan') {
+        setSim((prev) => {
+          const p = prev.player ?? { ...INITIAL_PLAYER_STATE };
+          return {
+            ...prev,
+            cityReputation: Math.min(100, (prev.cityReputation ?? 0) + 3),
+            player: { ...p, credits: p.credits + 110 },
+          };
+        });
+        playCashEarnedSound();
+        triggerNpcBubble(
+          'rohan',
+          'Flipped a Starlight VIP chip on the side market—110₡ straight to your pocket, high roller.'
+        );
+        showToast(`Rohan's ${skill.activeLabel}: +110₡ & +3 City Rep!`);
+        return;
+      }
+
+      if (npcId === 'nisha') {
+        setSim((prev) => {
+          const p = prev.player ?? { ...INITIAL_PLAYER_STATE };
+          const nextStars = Math.max(0, (p.wantedLevel ?? 0) - 2);
+          return {
+            ...prev,
+            player: {
+              ...p,
+              wantedLevel: nextStars,
+              wantedReason: nextStars === 0 ? null : p.wantedReason,
+            },
+          };
+        });
+        triggerNpcBubble(
+          'nisha',
+          'Injected 40 ghost license plates into VCPD’s traffic grid—you’re invisible.'
+        );
+        showToast(`Nisha's ${skill.activeLabel}: VCPD heat dropped by 2★!`);
+        return;
+      }
+
+      if (npcId === 'kabir') {
+        setSim((prev) => {
+          const p = prev.player ?? { ...INITIAL_PLAYER_STATE };
+          return {
+            ...prev,
+            player: {
+              ...p,
+              health: Math.min(100, p.health + 40),
+              stamina: Math.min(100, p.stamina + 55),
+              staminaSurgeUntil: Math.max(p.staminaSurgeUntil, now + 45_000),
+            },
+          };
+        });
+        triggerNpcBubble(
+          'kabir',
+          'Eat up, dost—sizzling chili-garlic street noodles right out of the thermos!'
+        );
+        showToast(`Kabir's ${skill.activeLabel}: +40 HP & +55 Stamina!`);
+        return;
+      }
+
+      if (npcId === 'maya') {
+        setSim((prev) => {
+          const p = prev.player ?? { ...INITIAL_PLAYER_STATE };
+          return {
+            ...prev,
+            cityReputation: Math.min(100, (prev.cityReputation ?? 0) + 8),
+            player: {
+              ...p,
+              stamina: Math.min(100, p.stamina + 40),
+              staminaSurgeUntil: Math.max(p.staminaSurgeUntil, now + 45_000),
+            },
+          };
+        });
+        triggerNpcBubble(
+          'maya',
+          'Just dropped our neon chase cut live across Hack City—your street legend is trending!'
+        );
+        showToast(`Maya's ${skill.activeLabel}: +8 City Rep & +40 Stamina surge!`);
+        return;
+      }
+
+      if (npcId === 'devika') {
+        setSim((prev) => {
+          const p = prev.player ?? { ...INITIAL_PLAYER_STATE };
+          const nextStars = Math.max(0, (p.wantedLevel ?? 0) - 1);
+          return {
+            ...prev,
+            player: {
+              ...p,
+              credits: p.credits + 95,
+              wantedLevel: nextStars,
+              wantedReason: nextStars === 0 ? null : p.wantedReason,
+            },
+          };
+        });
+        playCashEarnedSound();
+        triggerNpcBubble(
+          'devika',
+          'One phone call to East Bay—patrols backed off and your retainer is wired, darling.'
+        );
+        showToast(`Devika's ${skill.activeLabel}: +95₡ & -1★ Heat!`);
+        return;
+      }
+
+      if (npcId === 'tariq') {
+        setSim((prev) => {
+          const p = prev.player ?? { ...INITIAL_PLAYER_STATE };
+          const nextStars = Math.max(0, (p.wantedLevel ?? 0) - 1);
+          return {
+            ...prev,
+            player: {
+              ...p,
+              credits: p.credits + 60,
+              wantedLevel: nextStars,
+              wantedReason: nextStars === 0 ? null : p.wantedReason,
+            },
+          };
+        });
+        playCashEarnedSound();
+        triggerNpcBubble(
+          'tariq',
+          'Coastal fog flare launched—eyes are off your wake and here’s a 60₡ harbor cut.'
+        );
+        showToast(`Captain Tariq's ${skill.activeLabel}: -1★ Heat & +60₡!`);
+      } else if (npcId === 'sid') {
+        setSim((prev) => {
+          const p = prev.player ?? { ...INITIAL_PLAYER_STATE };
+          const nextStars = Math.max(0, (p.wantedLevel ?? 0) - 1);
+          return {
+            ...prev,
+            cityReputation: Math.min(100, (prev.cityReputation ?? 0) + 4),
+            player: {
+              ...p,
+              credits: p.credits + 140,
+              health: Math.min(100, p.health + 25),
+              stamina: Math.min(100, p.stamina + 35),
+              wantedLevel: nextStars,
+              wantedReason: nextStars === 0 ? null : p.wantedReason,
+            },
+          };
+        });
+        playCashEarnedSound();
+        triggerNpcBubble(
+          'sid',
+          'Stamped your Apex Corp consultant alibi—-1★ Heat, +140₡ expense refund & hot filter chai!'
+        );
+        showToast(`Sid Sharma's ${skill.activeLabel}: -1★ Heat, +140₡ & +25 HP!`);
       }
     },
     [
@@ -4651,6 +4915,202 @@ export default function App() {
     );
   }, [showToast]);
 
+  const lastOfficeChaiAtRef = useRef<number>(0);
+  const lastInternetTerminalAtRef = useRef<number>(0);
+  const lastHotelActivityAtRef = useRef<number>(0);
+  const greetedCitizensRef = useRef<Set<string>>(new Set());
+
+  const handleOfficeChaiBreak = useCallback(() => {
+    const now = Date.now();
+    const cooldownLeft = Math.ceil((lastOfficeChaiAtRef.current + 15_000 - now) / 1000);
+    if (cooldownLeft > 0) {
+      showToast(`Fresh filter chai is still brewing at Apex Corp Plaza (${cooldownLeft}s).`);
+      return;
+    }
+    lastOfficeChaiAtRef.current = now;
+    setSim((prev) => {
+      const p = prev.player ?? { ...INITIAL_PLAYER_STATE };
+      return {
+        ...prev,
+        player: {
+          ...p,
+          health: Math.min(100, p.health + 25),
+          stamina: Math.min(100, p.stamina + 40),
+        },
+      };
+    });
+    playCashEarnedSound();
+    showToast('Grabbed hot Filter Chai at Apex Corp Office Plaza (+25 HP & +40 Stamina)!');
+  }, [showToast]);
+
+  const handleInternetTerminalUse = useCallback(() => {
+    const now = Date.now();
+    const cooldownLeft = Math.ceil(
+      (lastInternetTerminalAtRef.current + 20_000 - now) / 1000
+    );
+    if (cooldownLeft > 0) {
+      showToast(`10G Fiber Terminal syncing next packet batch (${cooldownLeft}s).`);
+      return;
+    }
+    lastInternetTerminalAtRef.current = now;
+    setSim((prev) => {
+      const p = prev.player ?? { ...INITIAL_PLAYER_STATE };
+      return {
+        ...prev,
+        cityReputation: Math.min(100, (prev.cityReputation ?? 0) + 2),
+        player: {
+          ...p,
+          credits: p.credits + 15,
+          stamina: Math.min(100, p.stamina + 25),
+        },
+      };
+    });
+    playCashEarnedSound();
+    showToast(
+      'Apex 10G Fiber Hub · 9.84 Gbps / 1ms Ping! City audit synced (+15₡, +25 Stamina, +2 Rep)!'
+    );
+  }, [showToast]);
+
+  const handlePalmHotelActivity = useCallback(
+    (kind: 'dinner' | 'dance' | 'rest') => {
+      const now = Date.now();
+      const cooldownMs = kind === 'rest' ? 20_000 : 15_000;
+      const cooldownLeft = Math.ceil(
+        (lastHotelActivityAtRef.current + cooldownMs - now) / 1000
+      );
+      if (cooldownLeft > 0) {
+        showToast(
+          kind === 'dinner'
+            ? `Rishi is shaking fresh Sunset Mocktails (${cooldownLeft}s).`
+            : kind === 'dance'
+              ? `DJ Ayaan is cueing the next sunset track (${cooldownLeft}s).`
+              : `Luxury Suite refresh ready again in ${cooldownLeft}s.`
+        );
+        return;
+      }
+      lastHotelActivityAtRef.current = now;
+      const withZoya = zoyaFollowing || simRef.current.activeCompanionId === 'zoya';
+
+      setSim((prev) => {
+        const p = prev.player ?? { ...INITIAL_PLAYER_STATE };
+        const zoyaNpc = prev.npcs.zoya;
+        const trustGain =
+          kind === 'dinner' ? 4 : kind === 'dance' ? 3 : withZoya ? 3 : 0;
+        const repGain = kind === 'rest' ? 1 : 2;
+        const nextHealth =
+          kind === 'rest'
+            ? 100
+            : kind === 'dinner'
+              ? Math.min(100, p.health + 30)
+              : p.health;
+        const nextStamina =
+          kind === 'rest'
+            ? 100
+            : kind === 'dance'
+              ? Math.min(100, p.stamina + 50)
+              : Math.min(100, p.stamina + 40);
+
+        return {
+          ...prev,
+          cityReputation: Math.min(100, (prev.cityReputation ?? 0) + repGain),
+          player: {
+            ...p,
+            health: nextHealth,
+            stamina: nextStamina,
+          },
+          npcs:
+            trustGain > 0
+              ? {
+                  ...prev.npcs,
+                  zoya: {
+                    ...zoyaNpc,
+                    trust: Math.min(100, zoyaNpc.trust + trustGain),
+                    emotion: 'Friendly',
+                  },
+                }
+              : prev.npcs,
+        };
+      });
+
+      playCashEarnedSound();
+      if (kind === 'dinner') {
+        if (withZoya) {
+          triggerNpcBubble(
+            'zoya',
+            'Sunset mocktails & candlelight at Palm Grand—you really know how to plan a date night!'
+          );
+        }
+        showToast(
+          withZoya
+            ? 'Candlelit Dinner & Mocktails with Zoya at Palm Grand (+30 HP, +40 STA, +4 Zoya Trust, +2 Rep)!'
+            : 'Enjoyed Candlelit Dinner & Sunset Mocktails at Palm Grand (+30 HP, +40 STA, +2 Rep)!'
+        );
+      } else if (kind === 'dance') {
+        if (withZoya) {
+          setZoyaCommandSignal({ action: 'zoya_dance', nonce: now });
+          triggerNpcBubble(
+            'zoya',
+            'DJ Ayaan dropped our favorite track—come on, show Hack City your best moves!'
+          );
+        }
+        showToast(
+          withZoya
+            ? 'Danced together with Zoya in the Sunset Lounge (+50 STA, +3 Zoya Trust, +2 Rep)!'
+            : 'Grooved on the Palm Grand Neon Dance Floor (+50 STA, +2 Rep)!'
+        );
+      } else {
+        if (withZoya) {
+          triggerNpcBubble(
+            'zoya',
+            'What a peaceful evening overlooking the Strip—we are completely recharged!'
+          );
+        }
+        showToast(
+          withZoya
+            ? 'Peaceful rest break with Zoya in the Palm Grand Luxury Suite (100% HP & Stamina, +3 Zoya Trust)!'
+            : 'Recharged in the Palm Grand Luxury Suite (100% HP & 100% Stamina restored)!'
+        );
+      }
+    },
+    [showToast, triggerNpcBubble, zoyaFollowing]
+  );
+
+  const handleCitizenInteract = useCallback(
+    ({
+      citizenId,
+      citizenName,
+      role,
+      line,
+    }: {
+      citizenId: string;
+      citizenName: string;
+      role: string;
+      line: string;
+    }) => {
+      const isFirstMeet = !greetedCitizensRef.current.has(citizenId);
+      if (isFirstMeet) {
+        greetedCitizensRef.current.add(citizenId);
+      }
+      setSim((prev) => {
+        const p = prev.player ?? { ...INITIAL_PLAYER_STATE };
+        return {
+          ...prev,
+          cityReputation: isFirstMeet
+            ? Math.min(100, (prev.cityReputation ?? 0) + 1)
+            : prev.cityReputation ?? 0,
+          player: {
+            ...p,
+            stamina: Math.min(100, p.stamina + 8),
+          },
+        };
+      });
+      showToast(
+        `${citizenName} (${role}): "${line}"${isFirstMeet ? ' · +1 City Rep, +8 STA' : ' · +8 STA'}`
+      );
+    },
+    [showToast]
+  );
+
   const worldEffects = sim.worldEffects ?? DEFAULT_WORLD_EFFECTS;
   const streetRumors = sim.rumors ?? [];
   const sideQuests = sim.sideQuests ?? [];
@@ -4765,6 +5225,32 @@ export default function App() {
 
   return (
     <div className="h-dvh w-screen overflow-hidden flex flex-col bg-[#0B0917] text-slate-100">
+      <WorldContextBar
+        world={sim.world}
+        dockOpen={dockOpen}
+        dockTab={dockTab}
+        totalMemories={totalMemories}
+        totalClues={sim.clues.length}
+        unreadPhoneCount={unreadPhoneCount}
+        hasActiveMission={Boolean(director.active)}
+        hasMissionOffer={Boolean(director.offer)}
+        sidebarOpen={mobileSidebarOpen}
+        onSelectDockTab={handleSelectDockTabFromBar}
+        onToggleClock={handleToggleClock}
+        onStepClock={handleStepClock}
+        onSetClockMinutes={handleSetClockMinutes}
+        onChangeWeather={handleChangeWeather}
+        onToggleAutoWeather={handleToggleAutoWeather}
+        onChangeCityEvent={handleChangeCityEvent}
+        onToggleMobileSidebar={() => setMobileSidebarOpen((prev) => !prev)}
+        onOpenMissions={() => setDirectorTab('missions')}
+        onOpenBurnerPhone={() => {
+          setPhoneOpen(true);
+          handleMarkAllPhoneRead();
+        }}
+      />
+
+      <DirectorToolbar director={director} player={playerState} onOpen={setDirectorTab}/>
       <div className="flex-1 min-h-0 flex overflow-hidden relative">
         {worldToast && (
           <div
@@ -4780,49 +5266,21 @@ export default function App() {
           </div>
         )}
 
+        <NpcSidebar
+          activeNpcId={sim.activeNpcId}
+          npcs={sim.npcs}
+          mobileOpen={mobileSidebarOpen}
+          onSelectNpc={handleSelectNpc}
+          onResetAll={handleResetAll}
+          onCloseMobile={() => setMobileSidebarOpen(false)}
+        />
+
         <HackCityWorld
           world={sim.world}
           directorTarget={director.target}
           directorStrategy={playerState.wantedLevel>0?director.activeStrategy:undefined}
           directorCommand={director.command}
-          directorOpen={directorTab!==null || settingsOpen}
-          settingsOpen={settingsOpen}
-          onOpenSettings={() => { setDockOpen(false); setSettingsOpen(true); }}
-          onCloseSettings={() => setSettingsOpen(false)}
-          missionSummary={director.active && director.objective ? `${director.active.step+1}/${director.active.objectives.length} · ${QUEST_LANDMARKS[director.objective.landmark].label}` : undefined}
-          settingsContent={
-            <>
-              <DirectorToolbar director={director} player={playerState} onOpen={tab => { setSettingsOpen(false); setDirectorTab(tab); }}/>
-              <WorldContextBar
-                world={sim.world}
-                dockOpen={dockOpen}
-                dockTab={dockTab}
-                totalMemories={totalMemories}
-                totalClues={sim.clues.length}
-                onSelectDockTab={handleSelectDockTabFromBar}
-                onToggleClock={handleToggleClock}
-                onStepClock={handleStepClock}
-                onChangeWeather={handleChangeWeather}
-                onToggleAutoWeather={handleToggleAutoWeather}
-                onChangeCityEvent={handleChangeCityEvent}
-              />
-              <RadioTickerBar
-                world={sim.world}
-                worldEffects={worldEffects}
-                cityReputation={cityReputation}
-                wantedLevel={playerState.wantedLevel}
-                sideQuests={sideQuests}
-                rumors={streetRumors}
-                newsFeed={sim.newsFeed ?? []}
-              />
-              <NpcSidebar
-                activeNpcId={sim.activeNpcId}
-                npcs={sim.npcs}
-                onSelectNpc={handleSelectNpc}
-                onResetAll={handleResetAll}
-              />
-            </>
-          }
+          directorOpen={directorTab!==null}
           onDirectorPosition={director.onPosition}
           onDirectorInteract={()=>director.advance(true)}
           activeNpcId={sim.activeNpcId}
@@ -4881,13 +5339,16 @@ export default function App() {
           onDismissCompanion={() => handleRecruitCompanion(null)}
           unreadPhoneCount={unreadPhoneCount}
           onOpenBurnerPhone={() => {
-            setSettingsOpen(false);
             setPhoneOpen(true);
             handleMarkAllPhoneRead();
           }}
           finaleUnlocked={finaleUnlocked}
           finaleCompleted={finaleCompleted}
           onLaunchFinale={() => handleLaunchDowntownFinale(false)}
+          onOfficeChaiBreak={handleOfficeChaiBreak}
+          onInternetTerminalUse={handleInternetTerminalUse}
+          onPalmHotelActivity={handlePalmHotelActivity}
+          onCitizenInteract={handleCitizenInteract}
         />
 
         <RightSideDock

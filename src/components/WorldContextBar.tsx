@@ -1,6 +1,33 @@
-import { Brain, Clock, MessageSquare, Radio } from 'lucide-react';
-import { CITY_EVENT_OPTIONS, WEATHER_OPTIONS, formatCityTime } from '../data/npcs';
-import type { CityEventOption, WeatherOption, WorldState } from '../types/simulation';
+import { useEffect, useRef, useState } from 'react';
+import {
+  ChevronDown,
+  Clock,
+  CloudRain,
+  FastForward,
+  Flame,
+  MessageSquare,
+  Moon,
+  Pause,
+  Play,
+  Radio,
+  ShieldAlert,
+  Smartphone,
+  Sparkles,
+  Sun,
+  Sunset,
+  Target,
+  Users,
+} from 'lucide-react';
+import {
+  CITY_EVENT_OPTIONS,
+  WEATHER_OPTIONS,
+  formatCityTime,
+} from '../data/npcs';
+import type {
+  CityEventOption,
+  WeatherOption,
+  WorldState,
+} from '../types/simulation';
 import type { RightDockTab } from './RightSideDock';
 
 interface WorldContextBarProps {
@@ -9,47 +36,344 @@ interface WorldContextBarProps {
   dockTab: RightDockTab;
   totalMemories: number;
   totalClues: number;
+  unreadPhoneCount?: number;
+  hasActiveMission?: boolean;
+  hasMissionOffer?: boolean;
+  sidebarOpen?: boolean;
   onSelectDockTab: (tab: RightDockTab) => void;
   onToggleClock: () => void;
   onStepClock: () => void;
+  onSetClockMinutes?: (minutes: number) => void;
   onChangeWeather: (weather: WeatherOption) => void;
   onToggleAutoWeather?: () => void;
   onChangeCityEvent: (event: CityEventOption) => void;
+  onToggleMobileSidebar: () => void;
+  onOpenMissions?: () => void;
+  onOpenBurnerPhone?: () => void;
 }
-const control = 'rounded-lg border border-slate-400/25 bg-[#17132B] px-3 py-2 text-sm text-slate-100 hover:border-cyan-400/60 focus-visible:ring-2 focus-visible:ring-cyan-400';
 
-export function WorldContextBar({world, dockOpen, dockTab, totalMemories, totalClues, onSelectDockTab, onToggleClock, onStepClock, onChangeWeather, onToggleAutoWeather, onChangeCityEvent}: WorldContextBarProps) {
-  return <div className="space-y-4">
-    <section className="rounded-xl border border-white/10 p-3 space-y-3" aria-label="World controls">
-      <h3 className="text-sm font-semibold">City environment</h3>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="flex items-center gap-2 text-sm font-mono"><Clock size={16} className="text-cyan-400"/>{formatCityTime(world.clockMinutes)}</span>
-        <button className={control} type="button" onClick={onToggleClock}>{world.clockRunning ? 'Pause clock' : 'Resume clock'}</button>
-        <button className={control} type="button" onClick={onStepClock}>+15 min</button>
+export function WorldContextBar({
+  world,
+  dockOpen,
+  unreadPhoneCount = 0,
+  hasActiveMission = false,
+  hasMissionOffer = false,
+  sidebarOpen = false,
+  onSelectDockTab,
+  onToggleClock,
+  onStepClock,
+  onSetClockMinutes,
+  onChangeWeather,
+  onToggleAutoWeather,
+  onChangeCityEvent,
+  onToggleMobileSidebar,
+  onOpenMissions,
+  onOpenBurnerPhone,
+}: WorldContextBarProps) {
+  const [worldMenuOpen, setWorldMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const formattedTime = formatCityTime(world.clockMinutes);
+  const autoWeatherEnabled = world.autoWeather ?? true;
+
+  useEffect(() => {
+    if (!worldMenuOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setWorldMenuOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setWorldMenuOpen(false);
+    };
+    window.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      window.removeEventListener('mousedown', handlePointerDown);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [worldMenuOpen]);
+
+  const WeatherIcon =
+    world.weather === 'Heavy Neon Rain'
+      ? CloudRain
+      : world.weather === 'Heatwave'
+        ? Flame
+        : Moon;
+
+  const EventIcon =
+    world.cityEvent === 'Downtown Bank Heist in Progress'
+      ? ShieldAlert
+      : world.cityEvent === 'Police Checkpoint Lockdown'
+        ? Radio
+        : Sparkles;
+
+  const hasSpecialEvent =
+    world.cityEvent === 'Downtown Bank Heist in Progress' ||
+    world.cityEvent === 'Police Checkpoint Lockdown';
+  const normalizedMin = ((world.clockMinutes % 1440) + 1440) % 1440;
+  const isNight = normalizedMin >= 1320 || normalizedMin < 300;
+  const isSunset = normalizedMin >= 1050 && normalizedMin < 1230;
+  const isDay = normalizedMin >= 420 && normalizedMin < 1050;
+
+  return (
+    <header className="shrink-0 h-12 px-2.5 sm:px-4 bg-[#0D0A1B] border-b border-white/10 z-30 flex items-center justify-between gap-2">
+      {/* Left: Contacts Drawer Trigger + Clean Brand Wordmark */}
+      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        <button
+          type="button"
+          onClick={onToggleMobileSidebar}
+          aria-pressed={sidebarOpen}
+          aria-label="Open city contacts"
+          className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium transition-colors ${
+            sidebarOpen
+              ? 'bg-white/15 text-white'
+              : 'text-slate-300 hover:text-white hover:bg-white/8'
+          }`}
+        >
+          <Users className="w-4 h-4 shrink-0" />
+          <span className="hidden sm:inline">Contacts</span>
+        </button>
+
+        <h1 className="font-display text-sm sm:text-base font-bold tracking-tight bg-gradient-to-r from-cyan-300 via-fuchsia-300 to-amber-200 bg-clip-text text-transparent whitespace-nowrap">
+          Hack City
+        </h1>
       </div>
-      <div className="grid sm:grid-cols-2 gap-3">
-        <div className="space-y-2 min-w-0">
-          <label className="block text-xs text-slate-400" htmlFor="settings-weather">Weather</label>
-          <select id="settings-weather" className={control+' w-full'} value={world.weather} onChange={e=>onChangeWeather(e.target.value as WeatherOption)}>
-            {WEATHER_OPTIONS.map(option=><option key={option}>{option}</option>)}
-          </select>
-          {onToggleAutoWeather && <button className={control} type="button" aria-pressed={world.autoWeather ?? true} onClick={onToggleAutoWeather}>Auto weather: {(world.autoWeather ?? true) ? 'On' : 'Off'}</button>}
-        </div>
-        <div className="space-y-2 min-w-0">
-          <label className="block text-xs text-slate-400" htmlFor="settings-event">City event</label>
-          <select id="settings-event" className={control+' w-full'} value={world.cityEvent} onChange={e=>onChangeCityEvent(e.target.value as CityEventOption)}>
-            {CITY_EVENT_OPTIONS.map(option=><option key={option}>{option}</option>)}
-          </select>
-        </div>
+
+      {/* Center: Compact Time & Environment Popover Trigger */}
+      <div ref={menuRef} className="relative flex items-center">
+        <button
+          type="button"
+          onClick={() => setWorldMenuOpen((prev) => !prev)}
+          aria-expanded={worldMenuOpen}
+          aria-label="World time, weather, and city event settings"
+          className={`inline-flex items-center gap-2 h-8 px-2.5 sm:px-3 rounded-lg border text-xs transition-colors ${
+            worldMenuOpen
+              ? 'bg-[#191430] border-cyan-400/45 text-white'
+              : hasSpecialEvent
+                ? 'bg-[#151128] border-amber-400/35 text-slate-100 hover:border-amber-300/55'
+                : 'bg-[#151128] border-white/10 text-slate-200 hover:border-white/25'
+          }`}
+        >
+          <Clock className="w-3.5 h-3.5 text-cyan-400 shrink-0 hidden sm:block" />
+          <span className="font-mono font-medium tabular-nums whitespace-nowrap">
+            {formattedTime}
+          </span>
+          <span className="text-slate-600" aria-hidden="true">
+            ·
+          </span>
+          <WeatherIcon className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+          {hasSpecialEvent && (
+            <EventIcon className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+          )}
+          <ChevronDown
+            className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
+              worldMenuOpen ? 'rotate-180' : ''
+            }`}
+          />
+        </button>
+
+        {worldMenuOpen && (
+          <div className="absolute top-10 left-1/2 -translate-x-1/2 w-[280px] sm:w-[300px] rounded-xl bg-[#110D22] border border-white/15 shadow-2xl p-3.5 z-50 flex flex-col gap-3">
+            {/* Clock & Time of Day */}
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                  City Clock
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={onToggleClock}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white/8 hover:bg-white/15 text-xs text-slate-200 transition-colors"
+                  >
+                    {world.clockRunning ? (
+                      <>
+                        <Pause className="w-3 h-3" />
+                        <span>Pause</span>
+                      </>
+                    ) : (
+                      <>
+                        <Play className="w-3 h-3" />
+                        <span>Resume</span>
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onStepClock}
+                    title="Advance time by 15 minutes"
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white/8 hover:bg-white/15 text-xs font-mono text-cyan-300 transition-colors"
+                  >
+                    <FastForward className="w-3 h-3" />
+                    <span>+15m</span>
+                  </button>
+                </div>
+              </div>
+
+              {onSetClockMinutes && (
+                <div className="grid grid-cols-3 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onSetClockMinutes(720)}
+                    className={`flex items-center justify-center gap-1 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                      isDay
+                        ? 'bg-sky-500/20 border-sky-400/50 text-sky-200'
+                        : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
+                    }`}
+                  >
+                    <Sun className="w-3.5 h-3.5" />
+                    <span>Day</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSetClockMinutes(1110)}
+                    className={`flex items-center justify-center gap-1 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                      isSunset
+                        ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
+                        : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
+                    }`}
+                  >
+                    <Sunset className="w-3.5 h-3.5" />
+                    <span>Sunset</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSetClockMinutes(105)}
+                    className={`flex items-center justify-center gap-1 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                      isNight
+                        ? 'bg-indigo-500/25 border-indigo-400/50 text-indigo-200'
+                        : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
+                    }`}
+                  >
+                    <Moon className="w-3.5 h-3.5" />
+                    <span>Night</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="h-px bg-white/10" />
+
+            {/* Weather Selector + Auto Toggle */}
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                  Weather
+                </span>
+                {onToggleAutoWeather && (
+                  <button
+                    type="button"
+                    onClick={onToggleAutoWeather}
+                    aria-pressed={autoWeatherEnabled}
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold transition-colors ${
+                      autoWeatherEnabled
+                        ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-400/40'
+                        : 'text-slate-400 hover:text-slate-200 border border-white/10'
+                    }`}
+                  >
+                    AUTO {autoWeatherEnabled ? 'ON' : 'OFF'}
+                  </button>
+                )}
+              </div>
+              <select
+                value={world.weather}
+                onChange={(e) => onChangeWeather(e.target.value as WeatherOption)}
+                aria-label="City Weather"
+                className="w-full h-8 px-2.5 rounded-lg bg-[#1A1530] border border-white/12 text-xs text-slate-100 focus:outline-none focus:border-cyan-400/50"
+              >
+                {WEATHER_OPTIONS.map((option) => (
+                  <option
+                    key={option}
+                    value={option}
+                    className="bg-[#17132B] text-slate-100"
+                  >
+                    {option}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Active City Event */}
+            <div className="flex flex-col gap-1.5">
+              <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                City Event
+              </span>
+              <select
+                value={world.cityEvent}
+                onChange={(e) => onChangeCityEvent(e.target.value as CityEventOption)}
+                aria-label="Active City Event"
+                className="w-full h-8 px-2.5 rounded-lg bg-[#1A1530] border border-white/12 text-xs text-slate-100 focus:outline-none focus:border-cyan-400/50"
+              >
+                {CITY_EVENT_OPTIONS.map((option) => (
+                  <option
+                    key={option}
+                    value={option}
+                    className="bg-[#17132B] text-slate-100"
+                  >
+                    {option}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
       </div>
-    </section>
-    <section className="rounded-xl border border-white/10 p-3 space-y-2" aria-label="NPC tools">
-      <h3 className="text-sm font-semibold">NPC communication & intelligence</h3>
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className={control+' flex items-center gap-2'} aria-pressed={dockOpen&&dockTab==='chat'} onClick={()=>onSelectDockTab('chat')}><MessageSquare size={16}/> Chat</button>
-        <button type="button" className={control+' flex items-center gap-2'} aria-pressed={dockOpen&&dockTab==='live'} onClick={()=>onSelectDockTab('live')}><Radio size={16}/> Live Voice</button>
-        <button type="button" className={control+' flex items-center gap-2'} aria-pressed={dockOpen&&(dockTab==='memory'||dockTab==='clues')} onClick={()=>onSelectDockTab('memory')}><Brain size={16}/> Memories / Clues ({totalMemories}/{totalClues})</button>
+
+      {/* Right: 3 Clean Primary Actions (Missions, Phone, Chat Panel) */}
+      <div className="flex items-center gap-1.5 shrink-0">
+        {onOpenMissions && (
+          <button
+            type="button"
+            onClick={onOpenMissions}
+            aria-label="Open Missions and Police Console"
+            className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+              hasActiveMission || hasMissionOffer
+                ? 'bg-violet-500/20 border border-violet-400/45 text-violet-200 hover:bg-violet-500/30'
+                : 'text-slate-300 hover:text-white hover:bg-white/8'
+            }`}
+          >
+            <Target className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden md:inline">Missions</span>
+          </button>
+        )}
+
+        {onOpenBurnerPhone && (
+          <button
+            type="button"
+            onClick={onOpenBurnerPhone}
+            aria-label="Open Burner Phone"
+            title="Burner Phone"
+            className={`relative inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+              unreadPhoneCount > 0
+                ? 'bg-cyan-500/18 border border-cyan-400/45 text-cyan-200'
+                : 'text-slate-300 hover:text-white hover:bg-white/8'
+            }`}
+          >
+            <Smartphone className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden md:inline">Phone</span>
+            {unreadPhoneCount > 0 && (
+              <span className="px-1.5 py-0.2 rounded-md bg-rose-500 text-white font-mono text-[10px] font-bold leading-tight">
+                {unreadPhoneCount}
+              </span>
+            )}
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => onSelectDockTab('chat')}
+          aria-pressed={dockOpen}
+          aria-label="Toggle NPC Comms Panel"
+          className={`inline-flex items-center gap-1.5 h-8 px-2.5 sm:px-3 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+            dockOpen
+              ? 'bg-cyan-500 text-slate-950 font-semibold'
+              : 'bg-white/10 text-slate-100 hover:bg-white/16'
+          }`}
+        >
+          <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+          <span className="hidden sm:inline">Comms</span>
+        </button>
       </div>
-    </section>
-  </div>;
+    </header>
+  );
 }

@@ -1,5 +1,33 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { activeObjective, fallbackDecision, fallbackMission, normalizeDecision, normalizeMission, objectivePosition, objectiveReady, progressMission, type Category, type Difficulty, type DirectorContext, type Incident, type IncidentKind, type MissionRun, type Position, type PoliceDecision, type Strategy, type WorldCommand } from '../game/hackathon';
+import {
+  activeObjective,
+  computeMissionSettlement,
+  fallbackDecision,
+  fallbackMission,
+  getCompanionSynergy,
+  normalizeDecision,
+  objectiveDistance,
+  objectivePosition,
+  objectiveReady,
+  progressMission,
+  recommendMissionSpec,
+  repairMissionDraft,
+  type ArcContext,
+  type Category,
+  type Difficulty,
+  type DirectorContext,
+  type Incident,
+  type IncidentKind,
+  type MissionModifierId,
+  type MissionRun,
+  type MissionSettlement,
+  type Position,
+  type PoliceDecision,
+  type Strategy,
+  type WorldCommand,
+} from '../game/hackathon';
+import { QUEST_LANDMARKS } from '../data/npcs';
+import type { NpcId } from '../types/simulation';
 
 const KEY='hack_city_hackathon_director_v1';
 type Board={incidents:Incident[];missions:MissionRun[];xp:number;scoreRecords:{score:number;completed:number;date:number}[]};
@@ -7,12 +35,20 @@ const fresh=():Board=>({incidents:[],missions:[],xp:0,scoreRecords:[]});
 function load():Board{
   try{
     const v=JSON.parse(localStorage.getItem(KEY)||'null') as Board|null;
-    if(v&&Array.isArray(v.incidents)&&Array.isArray(v.missions)&&Number.isFinite(v.xp)&&Array.isArray(v.scoreRecords))return {...v,incidents:v.incidents.slice(-40),missions:v.missions.slice(-40),scoreRecords:v.scoreRecords.slice(-10)};
+    if(v&&Array.isArray(v.incidents)&&Array.isArray(v.missions)&&Number.isFinite(v.xp)&&Array.isArray(v.scoreRecords)){
+      const now=Date.now();
+      const missions=v.missions.slice(-40).map(m=>
+        m.status==='active'&&(!m.acceptedAt||now>=m.acceptedAt+m.timeLimit*1000)
+          ?{...m,status:'failed' as const,finishedAt:now}
+          :m
+      );
+      return {...v,incidents:v.incidents.slice(-40),missions,scoreRecords:v.scoreRecords.slice(-10)};
+    }
   }catch{/* no local storage */}
   return fresh();
 }
 async function post(path:string,body:unknown){
-  const ctrl=new AbortController();const t=setTimeout(()=>ctrl.abort(),30000);
+  const ctrl=new AbortController();const t=setTimeout(()=>ctrl.abort(),25000);
   try{
     const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:ctrl.signal});
     if(!response.ok)throw new Error('Director unavailable');
@@ -23,9 +59,11 @@ const id=()=>globalThis.crypto?.randomUUID?.()??`${Date.now()}-${Math.random().t
 export function useHackathonDirector(options:{
   context:()=>DirectorContext;
   applyDecision:(incident:Incident,heatEpoch:number)=>void;
-  award:(credits:number,title:string)=>void;
+  onCompleteMission:(run:MissionRun,settlement:MissionSettlement)=>void;
+  onTwistAlert?:(run:MissionRun)=>void;
   notify:(text:string)=>void;
   wantedLevel:number;
+  activeCompanionId:NpcId|null;
   locked:boolean;
 }){
   const opt=useRef(options);opt.current=options;
@@ -36,23 +74,38 @@ export function useHackathonDirector(options:{
   const [autoEvents,setAutoEvents]=useState(true);
   const [activeStrategy,setActiveStrategy]=useState<Strategy>();
   const lastPositionPublish=useRef(0),session=useRef(0),heatEpoch=useRef(0),previousHeat=useRef(options.wantedLevel);
-  const lastAppliedTime=useRef(0);
+  const lastAppliedTime=useRef(0),lastReadyHintKey=useRef('');
   const missionBusy=useRef(false),lastIncident=useRef(new Map<string,number>());
   const update=useCallback((fn:(s:Board)=>Board)=>{
     const next=fn(boardRef.current);if(next===boardRef.current)return;
     boardRef.current=next;setBoard(next);
     try{localStorage.setItem(KEY,JSON.stringify(next))}catch{/* storage quota; in-session state remains */}
   },[]);
+  const violateModifier=useCallback((mod:MissionModifierId,reason:string)=>{
+    const run=boardRef.current.missions.find(m=>m.status==='active');
+    if(!run||!run.modifiers?.includes(mod)||run.violatedModifiers?.includes(mod))return;
+    update(s=>({
+      ...s,
+      missions:s.missions.map(m=>m.id===run.id?{...m,violatedModifiers:[...(m.violatedModifiers??[]),mod]}:m),
+    }));
+    opt.current.notify(`Modifier broken: ${reason}`);
+  },[update]);
   useEffect(()=>{
     if(options.wantedLevel<previousHeat.current||options.locked)heatEpoch.current++;
     if(options.wantedLevel===0||options.locked)setActiveStrategy(undefined);
+    if(options.wantedLevel>0){
+      violateModifier('zero_heat','Ghost Protocol (Wanted Star gained)');
+    }
     previousHeat.current=options.wantedLevel;
-  },[options.wantedLevel,options.locked]);
+  },[options.wantedLevel,options.locked,violateModifier]);
   const context=useCallback(()=>{
     const s=boardRef.current,base=opt.current.context();
     return {...base,history:[...base.history,...s.incidents.slice(-4).map(i=>`${i.kind}: ${i.description} (${i.severity})`),...s.missions.filter(m=>m.status==='completed'||m.status==='failed').slice(-4).map(m=>`${m.status}: ${m.category} / ${m.title}`)].slice(-8)};
   },[]);
   const report=useCallback(async(kind:IncidentKind,description:string)=>{
+    if(kind==='crash'){
+      violateModifier('no_crash','Clean Chassis (Vehicle crash detected)');
+    }
     const position=posRef.current;if(!position)return;
     const now=Date.now(),previous=lastIncident.current.get(kind)||0;
     if(now-previous<(kind==='city_event'?20000:kind==='speeding'?18000:2500))return;
@@ -63,46 +116,182 @@ export function useHackathonDirector(options:{
     let decision:PoliceDecision,source:Incident['source']='offline',model:string|undefined;
     try{
       const result=await post('/api/director/incident',input);
-      decision=normalizeDecision(result,input)??fallbackDecision(input);
-      if(normalizeDecision(result,input)&&result.source==='gemini'){source='gemini';model=typeof result.model==='string'?result.model:undefined}
+      const valid=normalizeDecision(result,input);
+      decision=valid??fallbackDecision(input);
+      if(valid&&result.source==='gemini'){source='gemini';model=typeof result.model==='string'?result.model:undefined}
     }catch{decision=fallbackDecision(input)}
     if(token!==session.current)return;
     const incident:Incident={...input,...decision,id:id(),createdAt:now,source,model};
     update(s=>({...s,incidents:[...s.incidents,incident].sort((a,b)=>a.createdAt-b.createdAt).slice(-40)}));
     if(epoch===heatEpoch.current&&!opt.current.locked&&now>=lastAppliedTime.current){lastAppliedTime.current=now;if(kind!=='city_event')setActiveStrategy(incident.strategy);opt.current.applyDecision(incident,epoch);}
     setPending(n=>Math.max(0,n-1));
-  },[context,update]);
-  const generate=useCallback(async(category:Category,difficulty:Difficulty,preference:string)=>{
-    if(missionBusy.current||boardRef.current.missions.some(m=>m.status==='active'))return;
+  },[context,update,violateModifier]);
+  const generate=useCallback(async(category:Category,difficulty:Difficulty,preference:string,arcContext?:ArcContext)=>{
+    if(missionBusy.current||boardRef.current.missions.some(m=>m.status==='active'))return null;
     missionBusy.current=true;setBusy(true);const token=session.current;
-    const input={...context(),category,difficulty,preference:preference.slice(0,200)};
+    const input={...context(),category,difficulty,preference:preference.slice(0,200),...(arcContext?{arcContext}:{})};
     let draft;
-    try{const raw=await post('/api/director/mission',input);draft=normalizeMission(raw,input,raw.source==='gemini'?'gemini':'offline',raw.model)??fallbackMission(input)}
-    catch{draft=fallbackMission(input)}
-    if(token!==session.current)return;
-    const mission:MissionRun={...draft,id:id(),status:'offered',step:0};
+    try{
+      const raw=await post('/api/director/mission',input);
+      draft=repairMissionDraft(raw,input,raw.source==='gemini'?'gemini':'offline',raw.model)??fallbackMission(input);
+    }catch{
+      draft=fallbackMission(input);
+    }
+    if(token!==session.current){missionBusy.current=false;setBusy(false);return null;}
+    const mission:MissionRun={...draft,id:id(),status:'offered',step:0,twistState:'idle'};
     update(s=>({...s,missions:[...s.missions.map(m=>m.status==='offered'?{...m,status:'rejected' as const,finishedAt:Date.now()}:m),mission].slice(-40)}));
     missionBusy.current=false;setBusy(false);
+    return mission;
   },[context,update]);
-  const accept=useCallback((id:string,choice:number)=>{
+  const generateSmart=useCallback(async()=>{
+    const spec=recommendMissionSpec(context());
+    const created=await generate(spec.category,spec.difficulty,spec.preference);
+    if(created){
+      opt.current.notify(`New ${created.category} contract ready: "${created.title}"`);
+    }
+    return created;
+  },[context,generate]);
+  const continuableArc=(() => {
+    const completed=board.missions.filter(m=>m.status==='completed'&&m.arcId&&(m.arcPart===1||m.arcPart===2));
+    for(let i=completed.length-1;i>=0;i--){
+      const m=completed[i];
+      const nextPart=(m.arcPart+1) as 2|3;
+      const alreadyExists=board.missions.some(other=>other.arcId===m.arcId&&other.arcPart>=nextPart&&(other.status==='completed'||other.status==='active'||other.status==='offered'));
+      if(!alreadyExists){
+        return {
+          arcId:m.arcId,
+          arcTitle:m.arcTitle||m.title,
+          nextPart,
+          sponsorNpcId:m.sponsorNpcId,
+          category:m.category,
+          difficulty:(nextPart===3?'Hard':m.difficulty==='Easy'?'Medium':'Hard') as Difficulty,
+          previousTitle:m.title,
+          previousOutcome:m.outcomeSummary||`Completed "${m.title}".`,
+        };
+      }
+    }
+    return null;
+  })();
+  const generateArcSequel=useCallback(async()=>{
+    if(!continuableArc)return null;
+    const arcContext:ArcContext={
+      arcId:continuableArc.arcId,
+      arcTitle:continuableArc.arcTitle,
+      nextPart:continuableArc.nextPart,
+      sponsorNpcId:continuableArc.sponsorNpcId,
+      previousTitle:continuableArc.previousTitle,
+      previousOutcome:continuableArc.previousOutcome,
+    };
+    const created=await generate(continuableArc.category,continuableArc.difficulty,`Sequel Part ${continuableArc.nextPart} of "${continuableArc.arcTitle}"`,arcContext);
+    if(created){
+      opt.current.notify(`Story Arc Part ${created.arcPart}/3 ready: "${created.title}"`);
+    }
+    return created;
+  },[continuableArc,generate]);
+  const accept=useCallback((missionId:string,choice:number,modifiers:MissionModifierId[]=[])=>{
     if(opt.current.locked||boardRef.current.missions.some(m=>m.status==='active')||![0,1].includes(choice))return;
-    update(s=>({...s,missions:s.missions.map(m=>m.id===id&&m.status==='offered'?{...m,chosenAt:Date.now(),acceptedAt:Date.now(),choice,status:'active'}:m)}));
+    lastReadyHintKey.current='';
+    const comp=opt.current.activeCompanionId;
+    const initialViolated:MissionModifierId[]=[];
+    if(modifiers.includes('zero_heat')&&opt.current.wantedLevel>0)initialViolated.push('zero_heat');
+    update(s=>({
+      ...s,
+      missions:s.missions.map(m=>{
+        if(m.id!==missionId||m.status!=='offered')return m;
+        const syn=getCompanionSynergy(m.category,comp);
+        return {
+          ...m,
+          acceptedAt:Date.now(),
+          choice,
+          status:'active',
+          timeLimit:m.timeLimit+(syn?.bonusTimeSeconds??0),
+          modifiers,
+          violatedModifiers:initialViolated,
+          companionIdAtStart:comp,
+          twistState:'idle',
+        };
+      }),
+    }));
   },[update]);
-  const reject=useCallback((id:string)=>update(s=>({...s,missions:s.missions.map(m=>m.id===id&&m.status==='offered'?{...m,status:'rejected',finishedAt:Date.now()}:m)})),[update]);
+  const resolveTwist=useCallback((decision:'reroute'|'push')=>{
+    const run=boardRef.current.missions.find(m=>m.status==='active'&&m.twistState==='pending');
+    if(!run||!run.twist)return;
+    const nextState=decision==='reroute'?'rerouted':'pushed';
+    update(s=>({
+      ...s,
+      missions:s.missions.map(m=>m.id===run.id?{...m,twistState:nextState}:m),
+    }));
+    if(decision==='reroute'){
+      const destLabel=QUEST_LANDMARKS[run.twist.rerouteDestination].label;
+      opt.current.notify(`Rerouted! Final target moved to ${destLabel} (+${run.twist.rerouteCreditBonus} CR bonus).`);
+    }else{
+      opt.current.notify(`Pushing through! Original drop locked (+${run.twist.pushThroughXpBonus} XP bonus).`);
+    }
+  },[update]);
+  const reject=useCallback((missionId:string)=>update(s=>({...s,missions:s.missions.map(m=>m.id===missionId&&m.status==='offered'?{...m,status:'rejected',finishedAt:Date.now()}:m)})),[update]);
   const abandon=useCallback(()=>update(s=>({...s,missions:s.missions.map(m=>m.status==='active'?{...m,status:'failed',finishedAt:Date.now()}:m)})),[update]);
   const advance=useCallback((interact=false)=>{
     const p=posRef.current;if(!p||opt.current.locked)return false;
     const run=boardRef.current.missions.find(m=>m.status==='active');if(!run)return false;
-    const next=progressMission(run,p,interact,Date.now());if(next===run)return false;
-    update(s=>({...s,missions:s.missions.map(m=>m.id===next.id?next:m),xp:s.xp+(next.status==='completed'?next.xp:0)}));
-    if(next.status==='completed'){opt.current.award(next.credits,next.title);opt.current.notify(`AI mission completed: ${next.title} · +${next.xp} XP`)}
-    else if(next.status==='failed')opt.current.notify('AI mission expired.');
-    else opt.current.notify(`Objective ${next.step}/${next.objectives.length} completed.`);
+    const comp=opt.current.activeCompanionId;
+    const now=Date.now();
+    const next=progressMission(run,p,interact,now,comp);
+    if(next===run){
+      if(!interact){
+        const o=activeObjective(run);
+        if(o&&(o.action==='collect'||o.action==='deliver')&&objectiveReady(run,p,comp)){
+          const key=`${run.id}:${run.step}`;
+          if(lastReadyHintKey.current!==key){
+            lastReadyHintKey.current=key;
+            opt.current.notify(`In range! Press E or click ${o.action==='collect'?'Collect':'Deliver'}.`);
+          }
+        }
+      }
+      return false;
+    }
+    lastReadyHintKey.current='';
+    if(next.status==='completed'){
+      const ctx=opt.current.context();
+      const settlement=computeMissionSettlement(next,{
+        companionId:comp,
+        weather:ctx.weather,
+        wantedLevel:opt.current.wantedLevel,
+        now,
+      });
+      const settledRun:MissionRun={
+        ...next,
+        earnedCredits:settlement.credits,
+        earnedXp:settlement.xp,
+        outcomeSummary:settlement.outcomeSummary,
+      };
+      update(s=>({...s,missions:s.missions.map(m=>m.id===next.id?settledRun:m),xp:s.xp+settlement.xp}));
+      opt.current.onCompleteMission(settledRun,settlement);
+      const extras=[
+        settlement.synergy?settlement.synergy.title:null,
+        settlement.earnedModifiers.length?`${settlement.earnedModifiers.length} modifier${settlement.earnedModifiers.length>1?'s':''}`:null,
+        settlement.twistBonusLabel,
+        settlement.arcFinaleBonus?'Arc Finale Bonus':null,
+      ].filter(Boolean).join(' · ');
+      opt.current.notify(`Mission Complete: ${next.title} · +${settlement.credits} CR · +${settlement.xp} XP${extras?` (${extras})`:''}`);
+      return true;
+    }
+    update(s=>({...s,missions:s.missions.map(m=>m.id===next.id?next:m)}));
+    if(next.status==='failed'){
+      opt.current.notify('AI mission expired.');
+    }else if(next.twistState==='pending'&&run.twistState!=='pending'){
+      opt.current.onTwistAlert?.(next);
+      opt.current.notify(`Burner Alert! Mid-mission twist received—choose Reroute or Push Through!`);
+    }else{
+      opt.current.notify(`Objective ${next.step}/${next.objectives.length} completed!`);
+    }
     return true;
   },[update]);
   const onPosition=useCallback((pos:Position)=>{
-    posRef.current=pos;const now=Date.now();
-    if(now-lastPositionPublish.current>=500){lastPositionPublish.current=now;setPosition(old=>old&&old.driving===pos.driving&&Math.hypot(old.x-pos.x,old.y-pos.y)<1?old:pos);advance(false)}
+    posRef.current=pos;
+    // Check mission progress on EVERY position sample so fast driving never tunnels past a road checkpoint.
+    if(boardRef.current.missions.some(m=>m.status==='active'))advance(false);
+    const now=Date.now();
+    if(now-lastPositionPublish.current>=350){lastPositionPublish.current=now;setPosition(old=>old&&old.driving===pos.driving&&Math.hypot(old.x-pos.x,old.y-pos.y)<1?old:pos)}
   },[advance]);
   useEffect(()=>{
     const timer=setInterval(()=>advance(false),1000);return()=>clearInterval(timer);
@@ -116,16 +305,51 @@ export function useHackathonDirector(options:{
   const navigate=useCallback(()=>{
     const run=boardRef.current.missions.find(m=>m.status==='active');const objective=run&&activeObjective(run);
     if(!objective)return;
-    if(objective.action==='drive'){opt.current.notify('Drive to the marked checkpoint using the road.');return}
+    if(objective.action==='drive'){opt.current.notify('Follow the violet 3D beacon by car to pass the checkpoint.');return}
     issue('navigate',objectivePosition(objective));
   },[issue]);
   const reset=useCallback(()=>{
-    session.current++;setActiveStrategy(undefined);missionBusy.current=false;setBusy(false);setPending(0);lastIncident.current.clear();lastAppliedTime.current=0;heatEpoch.current++;
+    session.current++;setActiveStrategy(undefined);missionBusy.current=false;setBusy(false);setPending(0);lastIncident.current.clear();lastAppliedTime.current=0;lastReadyHintKey.current='';heatEpoch.current++;
     update(s=>({ ...fresh(),scoreRecords:[...s.scoreRecords,{score:s.xp,completed:s.missions.filter(m=>m.status==='completed').length,date:Date.now()}].filter(r=>r.score>0).sort((a,b)=>b.score-a.score).slice(0,10)}));
   },[update]);
   const active=board.missions.find(m=>m.status==='active'),offer=[...board.missions].reverse().find(m=>m.status==='offered');
   const objective=active&&activeObjective(active);
   const target=objective&&objectivePosition(objective);
+  const distanceMeters=active&&position?(() => {const d=objectiveDistance(active,position);return d===null?null:Math.round(d/10);})():null;
   const latest=[...board.incidents].reverse().find(i=>i.kind!=='city_event');
-  return {board,position,onPosition,command,issue,report,generate,accept,reject,abandon,advance,navigate,reset,active,offer,objective,target,latest,activeStrategy,busy,pending,ready:Boolean(active&&position&&objectiveReady(active,position)),autoEvents,setAutoEvents};
+  const activeSynergy=(active||offer)?getCompanionSynergy((active??offer)!.category,options.activeCompanionId):null;
+  const pendingTwist=active?.twistState==='pending'?active:null;
+  return {
+    board,
+    position,
+    onPosition,
+    command,
+    issue,
+    report,
+    generate,
+    generateSmart,
+    generateArcSequel,
+    continuableArc,
+    accept,
+    resolveTwist,
+    pendingTwist,
+    activeSynergy,
+    reject,
+    abandon,
+    advance,
+    navigate,
+    reset,
+    active,
+    offer,
+    objective,
+    target,
+    distanceMeters,
+    latest,
+    activeStrategy,
+    busy,
+    pending,
+    ready:Boolean(active&&position&&objectiveReady(active,position,options.activeCompanionId)),
+    autoEvents,
+    setAutoEvents,
+  };
 }

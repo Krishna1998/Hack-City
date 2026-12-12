@@ -42,7 +42,7 @@ export function BurnerPhoneModal({
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: 14, scale: 0.97 }}
       transition={{ duration: 0.18 }}
-      className="fixed bottom-16 left-4 z-40 w-[min(360px,calc(100vw-2rem))] max-h-[min(70vh,560px)] rounded-2xl bg-[#0D0A1B]/98 border border-cyan-400/30 shadow-2xl flex flex-col overflow-hidden backdrop-blur-md"
+      className="fixed bottom-16 left-4 z-40 w-[min(360px,calc(100vw-2rem))] max-h-[min(70vh,560px)] rounded-2xl bg-[#0D0A1B]/98 border border-cyan-400/30 shadow-2xl flex flex-col overflow-hidden"
       role="dialog"
       aria-label="Hack City Burner Phone"
     >

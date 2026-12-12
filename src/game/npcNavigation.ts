@@ -139,6 +139,20 @@ export const CITY_DESTINATIONS: LandmarkDestination[] = [
     y: 746,
     connectTo: ['g_9_2', 'g_9_1'],
   },
+  {
+    id: 'pier9_dock',
+    label: 'Harbor Pier 9',
+    x: 275,
+    y: 2010,
+    connectTo: ['g_0_6', 'g_0_7'],
+  },
+  {
+    id: 'apex_office',
+    label: 'Apex Corp Office Plaza',
+    x: 3295,
+    y: 185,
+    connectTo: ['g_9_0', 'g_9_1'],
+  },
 ];
 
 const NAV_NODES: Record<string, NavNode> = {};
@@ -318,20 +332,24 @@ export function pickAutonomousRoutine(
 
   // Heavy rain makes NPCs prefer nearby indoor overhangs or quick visits to Clinic / Café
   if (weather === 'Heavy Neon Rain' && rng < 0.42) {
-    const rainSpot =
-      npcId === 'marco'
-        ? byId.neon_garage
-        : npcId === 'elena'
-          ? byId.midnight_cafe
-          : npcId === 'meera'
-            ? byId.mercy_clinic
-            : npcId === 'aarav'
-              ? byId.midnight_cafe
-              : npcId === 'zoya'
-                ? byId.marina_lounge
-                : byId.mercy_clinic;
+    const rainSpotByNpc: Record<NpcId, LandmarkDestination> = {
+      marco: byId.neon_garage,
+      elena: byId.midnight_cafe,
+      marcus: byId.mercy_clinic,
+      meera: byId.mercy_clinic,
+      aarav: byId.midnight_cafe,
+      zoya: byId.marina_lounge,
+      rohan: byId.starlight_casino,
+      nisha: byId.cybertech_hq,
+      kabir: byId.night_market,
+      maya: byId.sunset_cinema,
+      devika: byId.east_bay_resort,
+      tariq: byId.pier9_dock,
+      sid: byId.apex_office,
+    };
+    const rainSpot = rainSpotByNpc[npcId] ?? byId.midnight_cafe;
     return {
-      targetX: rainSpot.x + (rng - 0.2) * 32,
+      targetX: rainSpot.x + (rng - 0.2) * 28,
       targetY: rainSpot.y,
       destinationLabel: rainSpot.label,
       activityLabel: `Sheltering near ${rainSpot.label}`,
@@ -342,43 +360,94 @@ export function pickAutonomousRoutine(
   const socialTargetsByNpc: Record<NpcId, Array<{ id: NpcId; reason: string }>> = {
     marco: [
       { id: 'elena', reason: 'Grabbing espresso from Ananya' },
-      { id: 'meera', reason: 'Checking in with Dr. Meera' },
+      { id: 'tariq', reason: 'Checking harbor parts with Captain Tariq' },
+      { id: 'devika', reason: 'Arguing with his sister Devika' },
       { id: 'aarav', reason: 'Showing Aarav engine parts' },
       { id: 'zoya', reason: 'Bantering with Zoya about cars' },
     ],
     elena: [
       { id: 'zoya', reason: 'Spilling midnight tea with Zoya' },
       { id: 'meera', reason: 'Bringing coffee to Dr. Meera' },
-      { id: 'aarav', reason: 'Checking on Aarav' },
+      { id: 'kabir', reason: 'Swapping spice & roast recipes with Kabir' },
+      { id: 'maya', reason: 'Chatting indie film gossip with Maya' },
       { id: 'marcus', reason: 'Sharing street gossip with Arjun' },
-      { id: 'marco', reason: 'Stopping by Vikram’s garage' },
     ],
     marcus: [
+      { id: 'nisha', reason: 'Verifying a whistleblower leak with Nisha' },
       { id: 'elena', reason: 'Questioning Ananya at Café' },
       { id: 'meera', reason: 'Checking ER records with Meera' },
-      { id: 'marco', reason: 'Pressing Vikram for leads' },
-      { id: 'aarav', reason: 'Asking Aarav about drone sightings' },
-      { id: 'zoya', reason: 'Warning Zoya about curfew heat' },
+      { id: 'rohan', reason: 'Pressing Rohan Ace at Casino Row' },
+      { id: 'tariq', reason: 'Watching Captain Tariq’s dock slips' },
     ],
     meera: [
       { id: 'aarav', reason: 'Checking on little Aarav' },
+      { id: 'kabir', reason: 'Grabbing hot soup for ER nurses from Kabir' },
       { id: 'elena', reason: 'Coffee break with Ananya' },
+      { id: 'nisha', reason: 'Checking on Nisha’s sleep schedule' },
       { id: 'zoya', reason: 'Catching up with Zoya' },
-      { id: 'marcus', reason: 'Updating Inspector Arjun' },
-      { id: 'marco', reason: 'Checking on Vikram at the docks' },
     ],
     aarav: [
+      { id: 'nisha', reason: 'Asking Nisha Didi for drone coding tips' },
+      { id: 'maya', reason: 'Showing Maya his cinema drone shots' },
+      { id: 'kabir', reason: 'Getting spicy noodles from Kabir Chacha' },
       { id: 'zoya', reason: 'Showing Zoya Didi drone tricks' },
-      { id: 'elena', reason: 'Running to Ananya Didi for cocoa' },
       { id: 'marco', reason: 'Checking out Vikram’s turbo cars' },
-      { id: 'meera', reason: 'Saying hi to Meera Aunty' },
-      { id: 'marcus', reason: 'Showing Arjun his drone shots' },
     ],
     zoya: [
       { id: 'elena', reason: 'Grabbing iced latte with Ananya' },
+      { id: 'rohan', reason: 'Roasting her cousin Rohan Ace' },
+      { id: 'maya', reason: 'Filming a neon street reel with Maya' },
+      { id: 'kabir', reason: 'Demanding extra chili momos from Kabir' },
       { id: 'aarav', reason: 'Hyping up Aarav’s drone' },
-      { id: 'meera', reason: 'Dropping snacks for Dr. Meera' },
-      { id: 'marco', reason: 'Roasting Vikram’s exhaust pipes' },
+    ],
+    rohan: [
+      { id: 'devika', reason: 'Comparing VIP high-roller odds with Devika' },
+      { id: 'zoya', reason: 'Checking in on cousin Zoya' },
+      { id: 'kabir', reason: 'Ordering midnight feast platters from Kabir' },
+      { id: 'maya', reason: 'Booking Maya for a Starlight VIP party set' },
+      { id: 'nisha', reason: 'Hiring Nisha to check casino encryption' },
+    ],
+    nisha: [
+      { id: 'aarav', reason: 'Upgrading Aarav’s mini-drone firmware' },
+      { id: 'marcus', reason: 'Passing encrypted leads to Inspector Arjun' },
+      { id: 'kabir', reason: 'Eating late-night ramen at Kabir’s wok' },
+      { id: 'rohan', reason: 'Auditing Starlight Casino security' },
+      { id: 'maya', reason: 'Syncing projection rigs with Maya' },
+    ],
+    kabir: [
+      { id: 'elena', reason: 'Trading midnight espresso for spices with Ananya' },
+      { id: 'meera', reason: 'Delivering hot meals to Dr. Meera’s clinic' },
+      { id: 'rohan', reason: 'Collecting VIP catering tabs from Rohan' },
+      { id: 'tariq', reason: 'Buying fresh harbor catch from Captain Tariq' },
+      { id: 'nisha', reason: 'Making sure Nisha eats something warm' },
+    ],
+    maya: [
+      { id: 'zoya', reason: 'Scouting neon street looks with Zoya' },
+      { id: 'aarav', reason: 'Reviewing Aarav’s aerial drone footage' },
+      { id: 'devika', reason: 'Pitching a resort gala film to Devika' },
+      { id: 'elena', reason: 'Grabbing synth-roast coffee from Ananya' },
+      { id: 'rohan', reason: 'Spinning tracks near Starlight Casino' },
+    ],
+    devika: [
+      { id: 'rohan', reason: 'Trading high-society intel with Rohan Ace' },
+      { id: 'marco', reason: 'Checking on her stubborn brother Vikram' },
+      { id: 'tariq', reason: 'Arranging private yacht charters with Tariq' },
+      { id: 'maya', reason: 'Planning a sunset premiere with Maya' },
+      { id: 'nisha', reason: 'Buying offshore ledger data from Nisha' },
+    ],
+    tariq: [
+      { id: 'marco', reason: 'Talking twin-turbo marine engines with Vikram' },
+      { id: 'devika', reason: 'Confirming midnight coastal charters with Devika' },
+      { id: 'kabir', reason: 'Trading harbor spices at Kabir’s stall' },
+      { id: 'marcus', reason: 'Trading dry banter with Inspector Arjun' },
+      { id: 'zoya', reason: 'Sharing marina sea tales with Zoya' },
+    ],
+    sid: [
+      { id: 'elena', reason: 'Grabbing morning filter coffee from Ananya' },
+      { id: 'kabir', reason: 'Taking his 1 PM garlic-noodle lunch break with Kabir' },
+      { id: 'meera', reason: 'Asking Dr. Meera about desk-posture stretches' },
+      { id: 'nisha', reason: 'Comparing suspicious billing logs with Nisha' },
+      { id: 'marco', reason: 'Checking on his commuter hatchback at Vikram’s garage' },
     ],
   };
 
@@ -409,12 +478,19 @@ export function pickAutonomousRoutine(
   }
 
   const scheduleByNpc: Record<NpcId, LandmarkDestination[]> = {
-    marco: [byId.neon_garage, byId.midnight_cafe, byId.marina_lounge, byId.night_market, byId.sunset_cinema],
+    marco: [byId.neon_garage, byId.midnight_cafe, byId.marina_lounge, byId.pier9_dock, byId.night_market],
     elena: [byId.midnight_cafe, byId.mercy_clinic, byId.vice_vinyl, byId.mega_mall, byId.night_market],
     marcus: [byId.rooftop_overlook, byId.downtown_bank, byId.vcpd_hq, byId.starlight_casino, byId.neon_garage],
-    meera: [byId.mercy_clinic, byId.midnight_cafe, byId.mega_mall, byId.neon_garage, byId.vcpd_hq],
+    meera: [byId.mercy_clinic, byId.midnight_cafe, byId.mega_mall, byId.night_market, byId.vcpd_hq],
     aarav: [byId.palm_arcade, byId.midnight_cafe, byId.sunset_cinema, byId.cybertech_hq, byId.mega_mall],
     zoya: [byId.marina_lounge, byId.sunset_cinema, byId.starlight_casino, byId.east_bay_resort, byId.night_market],
+    rohan: [byId.starlight_casino, byId.skyline_heights, byId.east_bay_resort, byId.night_market, byId.marina_lounge],
+    nisha: [byId.cybertech_hq, byId.skyline_heights, byId.night_market, byId.palm_arcade, byId.rooftop_overlook],
+    kabir: [byId.night_market, byId.starlight_casino, byId.midnight_cafe, byId.mercy_clinic, byId.mega_mall],
+    maya: [byId.sunset_cinema, byId.mega_mall, byId.marina_lounge, byId.vice_vinyl, byId.east_bay_resort],
+    devika: [byId.east_bay_resort, byId.starlight_casino, byId.skyline_heights, byId.marina_lounge, byId.sunset_cinema],
+    tariq: [byId.pier9_dock, byId.neon_garage, byId.marina_lounge, byId.sunset_cinema, byId.night_market],
+    sid: [byId.apex_office, byId.midnight_cafe, byId.night_market, byId.apex_office, byId.palm_arcade],
   };
 
   const stops = scheduleByNpc[npcId];

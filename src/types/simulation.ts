@@ -1,4 +1,17 @@
-export type NpcId = 'marco' | 'elena' | 'marcus' | 'meera' | 'aarav' | 'zoya';
+export type NpcId =
+  | 'marco'
+  | 'elena'
+  | 'marcus'
+  | 'meera'
+  | 'aarav'
+  | 'zoya'
+  | 'rohan'
+  | 'nisha'
+  | 'kabir'
+  | 'maya'
+  | 'devika'
+  | 'tariq'
+  | 'sid';
 
 export type WeatherOption = 'Heavy Neon Rain' | 'Clear Night' | 'Heatwave';
 
@@ -173,6 +186,13 @@ export type NpcWorldAction =
   | 'buy_nitro_armor'
   | 'buy_bribe_pass'
   | 'respray_cooldown'
+  | 'casino_lucky_payout'
+  | 'netrunner_jam_cops'
+  | 'wok_feast_heal'
+  | 'cinema_hype_reel'
+  | 'vip_heist_dossier'
+  | 'harbor_smuggler_flare'
+  | 'office_tax_refund'
   | ZoyaCompanionAction
   | null;
 
@@ -236,7 +256,8 @@ export type QuestLandmarkId =
   | 'mega_mall'
   | 'east_bay_resort'
   | 'vcpd_hq'
-  | 'skyline_heights';
+  | 'skyline_heights'
+  | 'apex_office';
 
 export interface SideQuestOffer {
   title: string;

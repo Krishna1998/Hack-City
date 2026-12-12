@@ -16,6 +16,7 @@ const designs: Record<string, Design> = {
   'neon-garage': {style:'garage',floors:1,floor:2.8,ground:4.6,stone:0x626f75,trim:0x344e5c,glass:0x1c3b4b,roof:0x364953},
   'marina-lounge': {style:'retail',floors:2,floor:3.2,ground:3.8,stone:0x9b8c88,trim:0x4d5360,glass:0x224253,roof:0x565b66},
   'synth-records': {style:'retail',floors:1,floor:3.0,ground:3.7,stone:0xac9a8d,trim:0x655550,glass:0x2a4055,roof:0x6a625a},
+  'apex-tower': {style:'glass',floors:6,floor:3.1,ground:4.2,stone:0x5c6e82,trim:0x9fb2c4,glass:0x1d425c,roof:0x3b4e63},
 };
 type Box = [x:number,y:number,z:number,w:number,h:number,d:number];
 function batch(group:THREE.Group, material:THREE.Material, boxes:Box[], shadow=false) {
