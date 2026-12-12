@@ -1,5 +1,5 @@
 import { policeUnits, type Position, type Strategy, type WorldCommand } from '../game/hackathon';
-import { useEffect, useRef, useState, type CSSProperties, type MutableRefObject } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type MutableRefObject, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
@@ -24,6 +24,8 @@ import {
   Paintbrush,
   Shield,
   ShieldAlert,
+  Settings,
+  X,
   Smartphone,
   Sparkles,
   Star,
@@ -304,6 +306,11 @@ interface HackCityWorldProps {
   directorStrategy?: Strategy;
   directorCommand?: WorldCommand|null;
   directorOpen?: boolean;
+  settingsOpen: boolean;
+  onOpenSettings: () => void;
+  onCloseSettings: () => void;
+  settingsContent: ReactNode;
+  missionSummary?: string;
   onDirectorPosition?: (position:Position)=>void;
   onDirectorInteract?: ()=>boolean;
   activeNpcId: NpcId;
@@ -688,6 +695,7 @@ function detectSoftwareWebGL(): boolean {
 export function HackCityWorld({
   world,
   directorTarget, directorStrategy, directorCommand, directorOpen, onDirectorPosition, onDirectorInteract,
+  settingsOpen, onOpenSettings, onCloseSettings, settingsContent, missionSummary,
   activeNpcId,
   npcs,
   worldEffects,
@@ -1473,7 +1481,14 @@ export function HackCityWorld({
     else if(cmd.action==='camera')toggleCameraMode();
     else if(cmd.action==='medkit')onUseMedkitRef.current?.();
   },[directorCommand]);
-  useEffect(()=>{if(directorOpen){keysRef.current.clear();}},[directorOpen]);
+  const settingsDialogRef = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = settingsDialogRef.current;
+    if (!settingsOpen || !dialog) return;
+    dialog.showModal();
+    return () => { if (dialog.open) dialog.close(); };
+  }, [settingsOpen]);
+  useEffect(()=>{if(directorOpen){keysRef.current.clear();dpadRef.current={up:false,down:false,left:false,right:false};}},[directorOpen]);
 
   // Keyboard listener (ignores inputs/selects)
   useEffect(() => {
@@ -4755,7 +4770,7 @@ export function HackCityWorld({
             </div>
             <div
               className={`text-[10px] sm:text-[11px] text-slate-400 font-mono tabular-nums truncate ${
-                hud.inVehicleName ? 'block' : 'hidden sm:block'
+                hud.inVehicleName ? 'block' : 'hidden'
               }`}
             >
               {hud.inVehicleName
@@ -4765,6 +4780,7 @@ export function HackCityWorld({
           </div>
         </div>
 
+        {missionSummary && <div className="max-w-full truncate rounded-lg border border-violet-400/40 bg-[#0B0917]/90 px-2 py-1 text-xs text-violet-200">Mission · {missionSummary}</div>}
         {/* Compact Player Vitals & Medical Kit Quick-Use Bar */}
         <div className="pointer-events-auto bg-[#0B0917]/92 border border-slate-400/20 rounded-xl px-2.5 py-1.5 sm:px-3 sm:py-2 flex items-center gap-2 sm:gap-3 shadow-lg max-w-full">
           <div className="flex flex-col gap-0.5 sm:gap-1 min-w-[70px] sm:min-w-[104px]">
@@ -4947,12 +4963,25 @@ export function HackCityWorld({
         )}
       </div>
 
-      {/* Top-Right Time Theme Toggle, Camera Angle & Quick Walk Waypoints */}
-      <div
-        className={`absolute top-2.5 right-2.5 sm:top-4 sm:right-4 z-20 items-center gap-1 sm:gap-1.5 ${
-          dockOpen ? 'hidden sm:flex' : 'flex'
-        }`}
-      >
+      {/* One unobtrusive entry point; the game canvas never shrinks. */}
+      <button type="button" onClick={onOpenSettings} aria-label="Open game settings" title="Settings"
+        aria-haspopup="dialog" aria-expanded={settingsOpen}
+        className="absolute top-3 right-3 sm:top-4 sm:right-4 z-[35] rounded-xl bg-[#0B0917]/90 border border-slate-400/30 p-2.5 text-slate-100 hover:border-cyan-400 focus-visible:ring-2 focus-visible:ring-cyan-400">
+        <Settings className="w-5 h-5" />
+        {unreadPhoneCount > 0 && <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-rose-400" aria-label="Unread phone messages" />}
+      </button>
+      {settingsOpen && (
+        <dialog ref={settingsDialogRef} aria-labelledby="game-settings-title"
+          onCancel={e => {e.preventDefault();onCloseSettings();}}
+          className="m-auto w-[calc(100vw-1.5rem)] max-w-3xl max-h-[90dvh] rounded-2xl border border-slate-400/30 bg-[#100D20] text-slate-100 shadow-2xl overflow-hidden backdrop:bg-black/70">
+          <header className="flex items-center justify-between gap-3 p-4 border-b border-white/10">
+            <div><h2 id="game-settings-title" className="text-xl font-semibold">Hack City · Settings</h2><p className="text-xs text-slate-400">Game controls and city intelligence</p></div>
+            <button type="button" autoFocus onClick={onCloseSettings} aria-label="Close settings" className="rounded-lg p-2 hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-cyan-400"><X className="w-5 h-5"/></button>
+          </header>
+          <div className="max-h-[calc(90dvh-80px)] overflow-y-auto p-3 sm:p-5 space-y-4">
+            <section aria-label="Gameplay controls" className="rounded-xl border border-white/10 p-3 space-y-2">
+              <h3 className="text-sm font-semibold">Gameplay & navigation</h3>
+              <div className="flex flex-wrap gap-2">
         {onSetClockMinutes && (
           <button
             type="button"
@@ -4978,7 +5007,7 @@ export function HackCityWorld({
             ) : (
               <Moon className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-indigo-300" />
             )}
-            <span className="hidden sm:inline">
+            <span className="inline">
               {isSunsetWindow ? 'Deep Midnight' : 'Neon Sunset'}
             </span>
           </button>
@@ -5001,7 +5030,7 @@ export function HackCityWorld({
           ) : (
             <Volume2 className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-cyan-400" />
           )}
-          <span className="hidden sm:inline">{sfxMuted ? 'Muted' : 'SFX'}</span>
+          <span className="inline">{sfxMuted ? 'Muted' : 'SFX'}</span>
         </button>
 
         <button
@@ -5012,7 +5041,7 @@ export function HackCityWorld({
           className="p-2 sm:px-2.5 sm:py-1.5 rounded-lg bg-[#0B0917]/92 border border-slate-400/20 hover:border-cyan-400/50 text-xs font-medium text-slate-200 flex items-center gap-1.5 transition-colors whitespace-nowrap"
         >
           <Camera className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-cyan-400" />
-          <span className="hidden sm:inline">
+          <span className="inline">
             {hud.cameraMode === 'chase' ? 'Chase Cam' : 'Aerial Cam'}
           </span>
         </button>
@@ -5030,7 +5059,7 @@ export function HackCityWorld({
             }`}
           >
             <Smartphone className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-cyan-300" />
-            <span className="hidden sm:inline">Phone</span>
+            <span className="inline">Phone</span>
             {unreadPhoneCount > 0 && (
               <span className="px-1.5 py-0.2 rounded-md bg-rose-500 text-white font-mono text-[10px] font-bold leading-tight">
                 {unreadPhoneCount}
@@ -5039,7 +5068,7 @@ export function HackCityWorld({
           </button>
         )}
 
-        <div className="hidden lg:flex items-center gap-1 bg-[#0B0917]/92 border border-slate-400/20 rounded-lg p-1">
+        <div className="flex flex-wrap items-center gap-1 bg-[#0B0917]/92 border border-slate-400/20 rounded-lg p-1">
           <span className="text-[11px] text-slate-400 px-1.5 inline-flex items-center gap-1">
             <Navigation className="w-3 h-3 text-cyan-400" />
             Go:
@@ -5051,7 +5080,7 @@ export function HackCityWorld({
                 key={id}
                 type="button"
                 onClick={() => {
-                  if(startWalkTo({x:npcAgentsRef.current[id].x,y:npcAgentsRef.current[id].y+42}))onFocusNpc(id);
+                  if(startWalkTo({x:npcAgentsRef.current[id].x,y:npcAgentsRef.current[id].y+42})){onFocusNpc(id);onCloseSettings();}
                 }}
                 className="px-2 py-1 rounded text-xs font-medium text-slate-200 hover:text-white hover:bg-white/10 transition-colors whitespace-nowrap"
               >
@@ -5063,7 +5092,7 @@ export function HackCityWorld({
             <button
               type="button"
               onClick={() => {
-                startWalkTo({x:activeQuest.targetX,y:activeQuest.targetY});
+                if(startWalkTo({x:activeQuest.targetX,y:activeQuest.targetY}))onCloseSettings();
               }}
               className="px-2 py-1 rounded text-xs font-semibold text-cyan-200 bg-cyan-500/20 hover:bg-cyan-500/35 transition-colors whitespace-nowrap"
             >
@@ -5074,7 +5103,7 @@ export function HackCityWorld({
             <button
               type="button"
               onClick={() => {
-                startWalkTo({x:PIER9_INTERCEPT_POS.x,y:PIER9_INTERCEPT_POS.y-35});
+                if(startWalkTo({x:PIER9_INTERCEPT_POS.x,y:PIER9_INTERCEPT_POS.y-35}))onCloseSettings();
               }}
               className="px-2 py-1 rounded text-xs font-semibold text-amber-200 bg-amber-500/20 hover:bg-amber-500/35 transition-colors whitespace-nowrap"
             >
@@ -5082,7 +5111,13 @@ export function HackCityWorld({
             </button>
           )}
         </div>
-      </div>
+              </div>
+              <p className="text-xs text-slate-400">WASD Move · Right-drag Orbit · F Car · E Talk / interact · H Medkit · C Camera</p>
+            </section>
+            {settingsContent}
+          </div>
+        </dialog>
+      )}
 
       {/* Top-Center 5-Star VCPD Wanted Heat Alert */}
       {player.wantedLevel > 0 && hud.lockupSecondsLeft === 0 && (
@@ -5504,21 +5539,6 @@ export function HackCityWorld({
             </span>
           </button>
         )}
-      </div>
-
-      {/* Bottom-Left Desktop Controls Legend (beside Radar, keeps bottom-right clear for floating chat) */}
-      <div className="hidden xl:flex absolute bottom-4 left-[188px] z-20 items-center gap-2 bg-[#0B0917]/92 border border-slate-400/20 rounded-lg px-3 py-1.5 text-[11px] text-slate-400 font-mono">
-        <span>WASD Move</span>
-        <span aria-hidden="true">·</span>
-        <span>R-Drag Orbit</span>
-        <span aria-hidden="true">·</span>
-        <span>F Car</span>
-        <span aria-hidden="true">·</span>
-        <span>E Talk</span>
-        <span aria-hidden="true">·</span>
-        <span>H Medkit</span>
-        <span aria-hidden="true">·</span>
-        <span>C Cam</span>
       </div>
 
       {/* Mobile Touch D-Pad (auto-hides when Chat/Live/Brain dock is open) */}
