@@ -72,28 +72,39 @@ export function createStaticColliders(scale=10):StaticBody[] {
   ];
   return staticBodies;
 }
+/** Fresh actor snapshot per movement query. Cache bounds once rather than
+ * recomputing trigonometry for every actor at every swept or A* substep. */
+export function createDynamicCollisionIndex(bodies:readonly Body[]) {
+  const entries=bodies.map(body=>({shape:body.shape,rect:bounds(body.shape)}));
+  return (shape:Collider,rect=bounds(shape))=>entries.some(entry=>
+    rectsOverlap(rect,entry.rect)&&overlaps(shape,entry.shape));
+}
+
 /** Static grid built once; broad-phase queries only touch neighbouring cells. */
 export function createCollisionWorld(scale=10) {
   const colliders=createStaticColliders(scale),cellSize=100;
-  const cells=new Map<string,StaticBody[]>();
+  const cells=new Map<string,{body:StaticBody;rect:Rect}[]>();
   const eachCell=(r:Rect,visit:(key:string)=>boolean)=>{
     for(let i=Math.floor(r.x/cellSize);i<=Math.floor((r.x+r.w)/cellSize);i++)
       for(let j=Math.floor(r.y/cellSize);j<=Math.floor((r.y+r.h)/cellSize);j++)
         if(visit(i+':'+j))return true;
     return false;
   };
-  for(const body of colliders)eachCell(bounds(body.shape),key=>{
-    const list=cells.get(key)??[];list.push(body);cells.set(key,list);return false;
-  });
-  function blocked(shape:Collider, options:{checkpoint?:boolean;allowPier?:boolean;ambient?:boolean;dynamic?:readonly Body[]}={}):boolean {
+  for(const body of colliders){
+    const entry={body,rect:bounds(body.shape)};
+    eachCell(entry.rect,key=>{
+      const list=cells.get(key)??[];list.push(entry);cells.set(key,list);return false;
+    });
+  }
+  function blocked(shape:Collider, options:{checkpoint?:boolean;allowPier?:boolean;ambient?:boolean;dynamic?:readonly Body[];dynamicIndex?:ReturnType<typeof createDynamicCollisionIndex>}={}):boolean {
     const r=bounds(shape);
     if(!options.ambient&&(r.x<18||r.x+r.w>WORLD_WIDTH-18||r.y<18||r.y+r.h>WORLD_HEIGHT-18))return true;
     if(r.y+r.h>WATER_RECT.y) {
       const onPier=options.allowPier&&[PIER_RECT,EAST_PIER_RECT].some(p=>r.x>=p.x+6&&r.x+r.w<=p.x+p.w-6&&r.y+r.h<=p.y+p.h-6);
       if(!onPier)return true;
     }
-    if(eachCell(r,key=>(cells.get(key)??[]).some(b=>(!b.checkpointOnly||options.checkpoint)&&overlaps(shape,b.shape))))return true;
-    return (options.dynamic??[]).some(b=>overlaps(shape,b.shape));
+    if(eachCell(r,key=>(cells.get(key)??[]).some(b=>(!b.body.checkpointOnly||options.checkpoint)&&rectsOverlap(r,b.rect)&&overlaps(shape,b.body.shape))))return true;
+    return options.dynamicIndex ? options.dynamicIndex(shape,r) : (options.dynamic??[]).some(b=>overlaps(shape,b.shape));
   }
   return {colliders,blocked};
 }
