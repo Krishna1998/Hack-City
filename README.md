@@ -102,6 +102,8 @@ GEMINI_API_KEY="YOUR_GEMINI_API_KEY"
 APP_URL="http://localhost:3000"
 ```
 
+On Windows, open the project folder in PowerShell and run `notepad .env` to create or edit the file. Save the key as `GEMINI_API_KEY=your-key` (without exposing it in commands or committing the file). GitHub Actions repository secrets do **not** automatically populate your laptop or deployed server. Restart the game after changing its local environment.
+
 ### 3. Install dependencies & run
 ```bash
 npm install
@@ -121,7 +123,9 @@ npm start
 
 - `npm run dev` — Start the development server (`tsx server.ts`)
 - `npm run build` — Build the Vite frontend
-- `npm start` — Run the production server (`node server.ts`)
+- `npm start` / `npm run preview` — Run the production frontend **and** Express API/WebSocket server (build first)
+- `npm run test:gemini` — Make one small live request using the local server key; report auth, quota, network, or model failures without printing the key
+- `http://localhost:3000/api/health` — Check whether the backend is running and whether a key is configured (not proof of live Gemini authentication).
 - `npm run lint` — Type-check with TypeScript (`tsc --noEmit`)
 
 ---
