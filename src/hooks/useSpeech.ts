@@ -105,7 +105,12 @@ export function useSpeech(
       langHint?: SpeechLang
     ) => {
       if (!isTtsSupported || !text.trim()) return;
+      // Always cancel any ongoing or queued TTS utterance before speaking a new NPC reply
       window.speechSynthesis.cancel();
+      if (window.speechSynthesis.paused) {
+        window.speechSynthesis.resume();
+      }
+      setSpeakingMessageId(null);
 
       const targetLang = detectSpokenLang(text, langHint);
       const utterance = new SpeechSynthesisUtterance(text);

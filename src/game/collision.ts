@@ -1,4 +1,4 @@
-import { BUILDINGS, CHECKPOINT_BARRICADES, PALM_TREES, STREET_LIGHTS, WATER_RECT, WORLD_WIDTH, WORLD_HEIGHT, PIER_RECT, type Rect } from './cityLayout';
+import { BUILDINGS, CHECKPOINT_BARRICADES, PALM_TREES, STREET_LIGHTS, WATER_RECT, EAST_PIER_RECT, WORLD_WIDTH, WORLD_HEIGHT, PIER_RECT, type Rect } from './cityLayout';
 import { getStreetDecorations } from './landscaping';
 
 export interface Point { x:number; y:number }
@@ -89,7 +89,7 @@ export function createCollisionWorld(scale=10) {
     const r=bounds(shape);
     if(!options.ambient&&(r.x<18||r.x+r.w>WORLD_WIDTH-18||r.y<18||r.y+r.h>WORLD_HEIGHT-18))return true;
     if(r.y+r.h>WATER_RECT.y) {
-      const onPier=options.allowPier&&r.x>=PIER_RECT.x+6&&r.x+r.w<=PIER_RECT.x+PIER_RECT.w-6&&r.y+r.h<=PIER_RECT.y+PIER_RECT.h-6;
+      const onPier=options.allowPier&&[PIER_RECT,EAST_PIER_RECT].some(p=>r.x>=p.x+6&&r.x+r.w<=p.x+p.w-6&&r.y+r.h<=p.y+p.h-6);
       if(!onPier)return true;
     }
     if(eachCell(r,key=>(cells.get(key)??[]).some(b=>(!b.checkpointOnly||options.checkpoint)&&overlaps(shape,b.shape))))return true;
@@ -145,12 +145,18 @@ export function nearestClear(origin:Point,blocked:(p:Point)=>boolean,maxRadius=1
 export function createAmbientTraffic():TrafficVehicle[] {
   return [
     {id:'traffic-0',x:200,y:285,vx:115,vy:0,angle:0,color:'#38BDF8',isPolice:false},
-    {id:'traffic-1',x:1650,y:365,vx:-125,vy:0,angle:Math.PI,color:'#F472B6',isPolice:false},
+    {id:'traffic-1',x:2650,y:393,vx:-125,vy:0,angle:Math.PI,color:'#F472B6',isPolice:false},
     // Shift the eastbound lane slightly away from the parked Synthline GT.
     {id:'traffic-2',x:450,y:854,vx:135,vy:0,angle:0,color:'#F59E0B',isPolice:false},
-    {id:'traffic-3',x:1920,y:915,vx:-110,vy:0,angle:Math.PI,color:'#818CF8',isPolice:false},
-    {id:'traffic-4',x:1165,y:120,vx:0,vy:125,angle:Math.PI/2,color:'#0F172A',isPolice:true},
-    {id:'traffic-5',x:625,y:1050,vx:0,vy:-120,angle:-Math.PI/2,color:'#0F172A',isPolice:true},
+    {id:'traffic-3',x:2920,y:915,vx:-110,vy:0,angle:Math.PI,color:'#818CF8',isPolice:false},
+    {id:'traffic-4',x:1255,y:120,vx:0,vy:125,angle:Math.PI/2,color:'#0F172A',isPolice:true},
+    {id:'traffic-5',x:625,y:1650,vx:0,vy:-120,angle:-Math.PI/2,color:'#0F172A',isPolice:true},
+    {id:'traffic-6',x:820,y:1345,vx:132,vy:0,angle:0,color:'#22D3EE',isPolice:false},
+    {id:'traffic-7',x:3180,y:1425,vx:-126,vy:0,angle:Math.PI,color:'#FB7185',isPolice:false},
+    {id:'traffic-8',x:1100,y:1848,vx:125,vy:0,angle:0,color:'#10B981',isPolice:false},
+    {id:'traffic-9',x:2800,y:1945,vx:-120,vy:0,angle:Math.PI,color:'#A855F7',isPolice:false},
+    {id:'traffic-10',x:2550,y:420,vx:0,vy:135,angle:Math.PI/2,color:'#0F172A',isPolice:true},
+    {id:'traffic-11',x:3155,y:1480,vx:0,vy:-130,angle:-Math.PI/2,color:'#F59E0B',isPolice:false},
   ];
 }
 /** Ambient traffic shares the same collision checks as player cars.

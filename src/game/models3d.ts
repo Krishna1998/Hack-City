@@ -1,6 +1,38 @@
 import * as THREE from 'three';
 import { sculptedPositions } from './sculptedMeshes.generated';
 
+/** Procedural glowing neon signboard texture for landmarks */
+export function createNeonSignTexture(
+  label: string,
+  neonHex: string,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 112;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#090714';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.strokeStyle = neonHex;
+  ctx.lineWidth = 6;
+  ctx.strokeRect(8, 8, canvas.width - 16, canvas.height - 16);
+
+  ctx.shadowColor = neonHex;
+  ctx.shadowBlur = 18;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '700 38px "Outfit", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, canvas.width / 2, canvas.height / 2 + 2);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAnisotropy;
+  return tex;
+}
+
 type SculptedPart = keyof typeof sculptedPositions;
 const sculptedGeometry = new Map<SculptedPart, THREE.BufferGeometry>();
 /** Baked, watertight Sculta meshes, shared by all instances at runtime. */
@@ -93,45 +125,86 @@ export function createContactShadowTexture(): THREE.CanvasTexture {
  * Pivots at bottom-center (y = 0) so boots sit flush on the sidewalk.
  */
 export function createCharacterModel(
-  variant: 'player' | 'marco' | 'elena' | 'marcus',
-  shadowTex: THREE.Texture
+  variant: 'player' | 'zoya' | 'marco' | 'elena' | 'marcus' | 'meera' | 'aarav' | 'citizen',
+  shadowTex: THREE.Texture,
+  citizenPalette?: {
+    jacket: number;
+    accent: number;
+    pants: number;
+    skin: number;
+    hair: number;
+  }
 ): CharacterRig {
   const group = new THREE.Group();
 
-  const palette = {
-    player: {
-      jacket: 0x0f172a,
-      accent: 0x22d3ee,
-      pants: 0x1e293b,
-      skin: 0xe6be9c,
-      hair: 0x111827,
-      ring: 0x22d3ee,
-    },
-    marco: {
-      jacket: 0x2b2d26,
-      accent: 0x22d3ee,
-      pants: 0x1c1e1b,
-      skin: 0xd9a882,
-      hair: 0x27272a,
-      ring: 0x22d3ee,
-    },
-    elena: {
-      jacket: 0x3b2f2f,
-      accent: 0xf59e0b,
-      pants: 0x1f2438,
-      skin: 0xf0cbb0,
-      hair: 0x291a16,
-      ring: 0xf59e0b,
-    },
-    marcus: {
-      jacket: 0x1a1c29,
-      accent: 0xf43f8e,
-      pants: 0x11131d,
-      skin: 0xc69572,
-      hair: 0x111116,
-      ring: 0xf43f8e,
-    },
-  }[variant];
+  const palette =
+    variant === 'citizen'
+      ? {
+          jacket: citizenPalette?.jacket ?? 0x252042,
+          accent: citizenPalette?.accent ?? 0x38bdf8,
+          pants: citizenPalette?.pants ?? 0x161a2b,
+          skin: citizenPalette?.skin ?? 0xdba984,
+          hair: citizenPalette?.hair ?? 0x15141c,
+          ring: 0x38bdf8,
+        }
+      : {
+          player: {
+            jacket: 0x0f172a,
+            accent: 0x22d3ee,
+            pants: 0x1e293b,
+            skin: 0xe6be9c,
+            hair: 0x111827,
+            ring: 0x22d3ee,
+          },
+          zoya: {
+            jacket: 0x1c1426,
+            accent: 0xfb7185,
+            pants: 0x141625,
+            skin: 0xe2b18d,
+            hair: 0x1a111b,
+            ring: 0xfb7185,
+          },
+          marco: {
+            jacket: 0x2b2d26,
+            accent: 0x22d3ee,
+            pants: 0x1c1e1b,
+            skin: 0xd9a882,
+            hair: 0x27272a,
+            ring: 0x22d3ee,
+          },
+          elena: {
+            jacket: 0x3b2f2f,
+            accent: 0xf59e0b,
+            pants: 0x1f2438,
+            skin: 0xf0cbb0,
+            hair: 0x291a16,
+            ring: 0xf59e0b,
+          },
+          marcus: {
+            jacket: 0x1a1c29,
+            accent: 0xf43f8e,
+            pants: 0x11131d,
+            skin: 0xc69572,
+            hair: 0x111116,
+            ring: 0xf43f8e,
+          },
+          meera: {
+            jacket: 0xeaf6f4,
+            accent: 0x10b981,
+            pants: 0x0f766e,
+            skin: 0xdca886,
+            hair: 0x171419,
+            ring: 0x10b981,
+          },
+          aarav: {
+            jacket: 0x0ea5e9,
+            accent: 0xf97316,
+            pants: 0x1e293b,
+            skin: 0xd8a37f,
+            hair: 0x12131a,
+            ring: 0x38bdf8,
+          },
+        }[variant];
 
   const jacketMat = new THREE.MeshStandardMaterial({
     color: palette.jacket,
@@ -179,20 +252,23 @@ export function createCharacterModel(
   shadowPlane.position.y = 0.03;
   group.add(shadowPlane);
 
-  // Subtle neon ground locator ring for NPCs & player
-  const ringMesh = new THREE.Mesh(
-    new THREE.RingGeometry(0.72, 0.88, 32),
-    new THREE.MeshBasicMaterial({
-      color: palette.ring,
-      transparent: true,
-      opacity: variant === 'player' ? 0.45 : 0.75,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    })
-  );
-  ringMesh.rotation.x = -Math.PI / 2;
-  ringMesh.position.y = 0.04;
-  group.add(ringMesh);
+  // Subtle neon ground locator ring for NPCs & player (omitted on ambient citizens)
+  let ringMesh: THREE.Mesh | undefined;
+  if (variant !== 'citizen') {
+    ringMesh = new THREE.Mesh(
+      new THREE.RingGeometry(0.72, 0.88, 32),
+      new THREE.MeshBasicMaterial({
+        color: palette.ring,
+        transparent: true,
+        opacity: variant === 'player' ? 0.45 : 0.75,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    ringMesh.rotation.x = -Math.PI / 2;
+    ringMesh.position.y = 0.04;
+    group.add(ringMesh);
+  }
 
   // Articulated Left & Right Legs (pivoting at hip y = 0.84)
   const makeLeg = (xOffset: number) => {
@@ -261,6 +337,70 @@ export function createCharacterModel(
     );
     apron.position.set(0, 0.16, 0.17);
     torso.add(apron);
+  } else if (variant === 'meera') {
+    // Doctor's long crisp white lab coat tail + teal scrub V-panel + stethoscope loop
+    const labCoatTail = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.3, 0.36, 0.5, 12, 1, false),
+      jacketMat
+    );
+    labCoatTail.position.y = -0.06;
+    labCoatTail.castShadow = true;
+    torso.add(labCoatTail);
+
+    const scrubPanel = new THREE.Mesh(
+      new THREE.BoxGeometry(0.24, 0.56, 0.05),
+      pantsMat
+    );
+    scrubPanel.position.set(0, 0.42, 0.16);
+    torso.add(scrubPanel);
+
+    const steth = new THREE.Mesh(
+      new THREE.TorusGeometry(0.18, 0.022, 6, 14, Math.PI * 1.15),
+      new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        metalness: 0.7,
+        roughness: 0.3,
+      })
+    );
+    steth.rotation.x = Math.PI * 0.38;
+    steth.rotation.z = Math.PI;
+    steth.position.set(0, 0.68, 0.12);
+    torso.add(steth);
+  } else if (variant === 'aarav') {
+    // Bright orange hoodie chest stripe + mini backpack
+    const hoodieStripe = new THREE.Mesh(
+      new THREE.BoxGeometry(0.64, 0.16, 0.36),
+      accentMat
+    );
+    hoodieStripe.position.set(0, 0.28, 0);
+    torso.add(hoodieStripe);
+
+    const backpack = new THREE.Mesh(
+      new THREE.BoxGeometry(0.42, 0.48, 0.2),
+      new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.6 })
+    );
+    backpack.position.set(0, 0.4, -0.24);
+    backpack.castShadow = true;
+    torso.add(backpack);
+  } else if (variant === 'zoya') {
+    // Cropped neon-rose street jacket hem + glowing rose heart-locket accent
+    const cropBelt = new THREE.Mesh(
+      new THREE.BoxGeometry(0.64, 0.09, 0.36),
+      accentMat
+    );
+    cropBelt.position.set(0, 0.08, 0);
+    torso.add(cropBelt);
+
+    const crossbodyBag = new THREE.Mesh(
+      new THREE.BoxGeometry(0.16, 0.22, 0.24),
+      new THREE.MeshStandardMaterial({
+        color: 0xfb7185,
+        roughness: 0.35,
+        metalness: 0.3,
+      })
+    );
+    crossbodyBag.position.set(-0.34, 0.08, 0.05);
+    torso.add(crossbodyBag);
   }
 
   // Neck, collar, central fastening, pockets and individual costume details.
@@ -295,7 +435,7 @@ export function createCharacterModel(
   // Articulated Arms
   const makeArm = (
     xOffset: number,
-    prop: 'none' | 'wrench' | 'espresso'
+    prop: 'none' | 'wrench' | 'espresso' | 'medkit' | 'drone_ctrl' | 'phone'
   ) => {
     const armPivot = new THREE.Group();
     armPivot.position.set(xOffset, 0.66, 0);
@@ -348,6 +488,52 @@ export function createCharacterModel(
       );
       sleeveBand.position.set(0, -0.56, 0.12);
       armPivot.add(cup, sleeveBand);
+    } else if (prop === 'medkit') {
+      // Dr. Meera's glowing emerald emergency trauma medkit
+      const kitBox = new THREE.Mesh(
+        new THREE.BoxGeometry(0.14, 0.24, 0.3),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 })
+      );
+      kitBox.position.set(0.02, -0.66, 0.06);
+      const crossV = new THREE.Mesh(
+        new THREE.BoxGeometry(0.15, 0.13, 0.045),
+        accentMat
+      );
+      crossV.position.set(0.02, -0.66, 0.06);
+      const crossH = new THREE.Mesh(
+        new THREE.BoxGeometry(0.15, 0.045, 0.13),
+        accentMat
+      );
+      crossH.position.set(0.02, -0.66, 0.06);
+      armPivot.add(kitBox, crossV, crossH);
+    } else if (prop === 'drone_ctrl') {
+      // Aarav's glowing neon toy drone controller
+      const pad = new THREE.Mesh(
+        new THREE.BoxGeometry(0.24, 0.08, 0.18),
+        new THREE.MeshStandardMaterial({
+          color: 0x0f172a,
+          emissive: 0x38bdf8,
+          emissiveIntensity: 0.85,
+          roughness: 0.25,
+        })
+      );
+      pad.position.set(0, -0.56, 0.14);
+      armPivot.add(pad);
+    } else if (prop === 'phone') {
+      // Zoya's glowing neon-rose smartphone
+      const phone = new THREE.Mesh(
+        new THREE.BoxGeometry(0.1, 0.18, 0.024),
+        new THREE.MeshStandardMaterial({
+          color: 0x0f172a,
+          emissive: 0xfb7185,
+          emissiveIntensity: 0.95,
+          roughness: 0.15,
+          metalness: 0.7,
+        })
+      );
+      phone.position.set(0, -0.56, 0.12);
+      phone.rotation.x = -0.35;
+      armPivot.add(phone);
     }
 
     return armPivot;
@@ -360,7 +546,13 @@ export function createCharacterModel(
       ? 'wrench'
       : variant === 'elena'
         ? 'espresso'
-        : 'none'
+        : variant === 'meera'
+          ? 'medkit'
+          : variant === 'aarav'
+            ? 'drone_ctrl'
+            : variant === 'zoya'
+              ? 'phone'
+              : 'none'
   );
   torso.add(leftArm, rightArm);
 
@@ -381,9 +573,9 @@ export function createCharacterModel(
   hair.position.set(0, 0.02, -0.02);
   head.add(hair);
 
-  if (variant === 'elena') {
+  if (variant === 'elena' || variant === 'meera') {
     const bun = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), hairMat);
-    bun.position.set(0, 0.14, -0.18);
+    bun.position.set(0, variant === 'meera' ? 0.18 : 0.14, -0.16);
     head.add(bun);
   } else if (variant === 'marcus') {
     // Undercover tactical earpiece LED
@@ -393,6 +585,28 @@ export function createCharacterModel(
     );
     earpiece.position.set(0.22, -0.02, 0.02);
     head.add(earpiece);
+  } else if (variant === 'aarav') {
+    // Child-sized shorter body scale + playful hair tuft
+    const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), hairMat);
+    tuft.position.set(0.04, 0.22, 0.08);
+    head.add(tuft);
+    group.scale.set(0.72, 0.72, 0.72);
+  } else if (variant === 'zoya') {
+    // Flowing dark wavy shoulder-length hair + rose-pink streak highlight
+    const hairBack = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.18, 0.28, 6, 10),
+      hairMat
+    );
+    hairBack.position.set(0, -0.06, -0.14);
+    head.add(hairBack);
+
+    const hairStreak = new THREE.Mesh(
+      new THREE.BoxGeometry(0.05, 0.22, 0.05),
+      accentMat
+    );
+    hairStreak.position.set(0.18, -0.06, 0.04);
+    head.add(hairStreak);
+    group.scale.set(0.95, 0.96, 0.95);
   }
 
   // Small ears and facial geometry leave each NPC with a distinct silhouette.
@@ -935,3 +1149,274 @@ export function createQuestBeacon3D(): {
   return { group, crystal, ring };
 }
 
+export interface ImpactBurstRig {
+  group: THREE.Group;
+  ring: THREE.Mesh;
+  ringMat: THREE.MeshBasicMaterial;
+  sparks: Array<{
+    mesh: THREE.Mesh;
+    dirX: number;
+    dirY: number;
+    dirZ: number;
+  }>;
+  sparkMat: THREE.MeshBasicMaterial;
+}
+
+/**
+ * Reusable zero-allocation 3D collision shockwave ring + radial spark burst
+ */
+export function createImpactBurst3D(): ImpactBurstRig {
+  const group = new THREE.Group();
+  group.visible = false;
+
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: 0xf43f5e,
+    transparent: true,
+    opacity: 0.9,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.72, 24), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.12;
+  group.add(ring);
+
+  const sparkMat = new THREE.MeshBasicMaterial({
+    color: 0xfbbf24,
+    transparent: true,
+    opacity: 0.95,
+    depthWrite: false,
+  });
+  const sparkGeo = new THREE.BoxGeometry(0.14, 0.14, 0.36);
+  const sparks: ImpactBurstRig['sparks'] = [];
+  const count = 10;
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2 + (i % 2) * 0.2;
+    const mesh = new THREE.Mesh(sparkGeo, sparkMat);
+    mesh.position.set(0, 0.9, 0);
+    group.add(mesh);
+    sparks.push({
+      mesh,
+      dirX: Math.cos(a),
+      dirY: 0.55 + (i % 3) * 0.32,
+      dirZ: Math.sin(a),
+    });
+  }
+
+  return { group, ring, ringMat, sparks, sparkMat };
+}
+
+export interface PoliceLockupRig {
+  group: THREE.Group;
+  redBeacon: THREE.Mesh;
+  blueBeacon: THREE.Mesh;
+}
+
+/**
+ * Composite 3D VCPD Police Holding Cell / Lockup (concrete plinth, steel bars,
+ * reinforced back wall, roof frame, neon VCPD LOCKUP sign, and siren beacons).
+ */
+export function createPoliceLockupCell3D(maxAnisotropy: number): PoliceLockupRig {
+  const group = new THREE.Group();
+
+  const concreteMat = new THREE.MeshStandardMaterial({
+    color: 0x1e2233,
+    roughness: 0.88,
+    metalness: 0.08,
+  });
+  const wallMat = new THREE.MeshStandardMaterial({
+    color: 0x131726,
+    roughness: 0.78,
+    metalness: 0.18,
+  });
+  const steelMat = new THREE.MeshStandardMaterial({
+    color: 0x94a3b8,
+    roughness: 0.28,
+    metalness: 0.86,
+  });
+  const darkFrameMat = new THREE.MeshStandardMaterial({
+    color: 0x0f172a,
+    roughness: 0.45,
+    metalness: 0.65,
+  });
+
+  // Concrete security pad
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.28, 8.6), concreteMat);
+  pad.position.y = 0.14;
+  pad.receiveShadow = true;
+  group.add(pad);
+
+  // Rear concrete wall (+X side) & steel bench inside cell
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(0.45, 4.2, 7.6), wallMat);
+  backWall.position.set(3.55, 2.24, 0);
+  backWall.castShadow = true;
+  backWall.receiveShadow = true;
+  group.add(backWall);
+
+  const bench = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.55, 2.8), steelMat);
+  bench.position.set(2.85, 0.56, 0);
+  bench.castShadow = true;
+  group.add(bench);
+
+  // Overhead canopy slab & glowing trim
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.36, 8.2), darkFrameMat);
+  roof.position.y = 4.42;
+  roof.castShadow = true;
+  group.add(roof);
+
+  const neonTrimMat = new THREE.MeshStandardMaterial({
+    color: 0xef4444,
+    emissive: 0xef4444,
+    emissiveIntensity: 1.9,
+  });
+  const frontTrim = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 8.28), neonTrimMat);
+  frontTrim.position.set(-4.05, 4.46, 0);
+  group.add(frontTrim);
+
+  // Corner heavy pillars
+  const cornerGeo = new THREE.BoxGeometry(0.32, 4.16, 0.32);
+  for (const [cx, cz] of [
+    [-3.6, -3.6],
+    [-3.6, 3.6],
+    [3.6, -3.6],
+    [3.6, 3.6],
+  ]) {
+    const post = new THREE.Mesh(cornerGeo, darkFrameMat);
+    post.position.set(cx, 2.24, cz);
+    post.castShadow = true;
+    group.add(post);
+  }
+
+  // Vertical iron jail bars on front (-X), north (-Z), and south (+Z) faces
+  const barGeo = new THREE.CylinderGeometry(0.065, 0.065, 4.1, 8);
+  for (let i = -3.0; i <= 3.01; i += 0.6) {
+    // Front gate bars (-X facing Ocean Drive)
+    const frontBar = new THREE.Mesh(barGeo, steelMat);
+    frontBar.position.set(-3.6, 2.22, i);
+    frontBar.castShadow = true;
+    group.add(frontBar);
+
+    // North & South side bars
+    const northBar = new THREE.Mesh(barGeo, steelMat);
+    northBar.position.set(i, 2.22, -3.6);
+    group.add(northBar);
+
+    const southBar = new THREE.Mesh(barGeo, steelMat);
+    southBar.position.set(i, 2.22, 3.6);
+    group.add(southBar);
+  }
+
+  // Horizontal locking cross-bars across the front gate
+  const crossGeo = new THREE.BoxGeometry(0.14, 0.14, 7.2);
+  for (const yPos of [1.45, 2.95]) {
+    const cross = new THREE.Mesh(crossGeo, darkFrameMat);
+    cross.position.set(-3.6, yPos, 0);
+    group.add(cross);
+  }
+
+  // Illuminated "VCPD LOCKUP" neon signboard facing Ocean Drive (-X)
+  const signTex = createNeonSignTexture('VCPD LOCKUP', '#EF4444', maxAnisotropy);
+  const sign = new THREE.Mesh(
+    new THREE.PlaneGeometry(7.2, 1.55),
+    new THREE.MeshBasicMaterial({ map: signTex })
+  );
+  sign.rotation.y = -Math.PI / 2;
+  sign.position.set(-4.18, 5.42, 0);
+  group.add(sign);
+
+  // Flashing roof Red & Blue precinct beacons
+  const redBeacon = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.28, 0.34, 0.38, 12),
+    new THREE.MeshStandardMaterial({
+      color: 0xef4444,
+      emissive: 0xef4444,
+      emissiveIntensity: 2.2,
+    })
+  );
+  redBeacon.position.set(-3.5, 4.78, -2.4);
+  const blueBeacon = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.28, 0.34, 0.38, 12),
+    new THREE.MeshStandardMaterial({
+      color: 0x3b82f6,
+      emissive: 0x3b82f6,
+      emissiveIntensity: 2.2,
+    })
+  );
+  blueBeacon.position.set(-3.5, 4.78, 2.4);
+  group.add(redBeacon, blueBeacon);
+
+  return { group, redBeacon, blueBeacon };
+}
+
+/**
+ * Sleek glowing 3D directional waypoint chevron that orbits cleanly around the player
+ * pointing toward the active quest's (targetX, targetY) for effortless high-speed navigation.
+ * Locally faces +Z so pointerPivot.rotation.y = Math.atan2(dx, dz) points directly at the target.
+ */
+export function createWaypointArrow3D() {
+  const group = new THREE.Group();
+  const pointerPivot = new THREE.Group();
+  group.add(pointerPivot);
+
+  const arrowMat = new THREE.MeshStandardMaterial({
+    color: 0x22d3ee,
+    emissive: 0x22d3ee,
+    emissiveIntensity: 1.9,
+    roughness: 0.18,
+    metalness: 0.25,
+    transparent: true,
+    opacity: 0.92,
+  });
+
+  const glowMat = new THREE.MeshBasicMaterial({
+    color: 0x22d3ee,
+    transparent: true,
+    opacity: 0.3,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+
+  // Subtle ground/orbit compass ring around the player
+  const orbitRing = new THREE.Mesh(
+    new THREE.RingGeometry(2.55, 2.75, 40),
+    glowMat
+  );
+  orbitRing.rotation.x = -Math.PI / 2;
+  orbitRing.position.y = 0.14;
+  group.add(orbitRing);
+
+  // Forward-pointing glowing arrow tip (Cone oriented along +Z)
+  const tipGeo = new THREE.ConeGeometry(0.55, 1.35, 4);
+  tipGeo.rotateX(Math.PI / 2);
+  tipGeo.rotateZ(Math.PI / 4);
+  const tip = new THREE.Mesh(tipGeo, arrowMat);
+  tip.scale.set(1.05, 0.36, 1.15);
+  tip.position.set(0, 0.42, 3.65);
+  pointerPivot.add(tip);
+
+  // Swept inner tail bar for unmistakable directionality at high speed
+  const tailGeo = new THREE.BoxGeometry(0.32, 0.12, 0.72);
+  const tail = new THREE.Mesh(tailGeo, arrowMat);
+  tail.position.set(0, 0.42, 2.85);
+  pointerPivot.add(tail);
+
+  // Soft diamond halo underneath the arrow head
+  const underGlow = new THREE.Mesh(
+    new THREE.CircleGeometry(0.95, 16),
+    glowMat
+  );
+  underGlow.rotation.x = -Math.PI / 2;
+  underGlow.position.set(0, 0.16, 3.45);
+  pointerPivot.add(underGlow);
+
+  let currentHex = 0x22d3ee;
+  const setColor = (hex: number) => {
+    if (currentHex === hex) return;
+    currentHex = hex;
+    arrowMat.color.setHex(hex);
+    arrowMat.emissive.setHex(hex);
+    glowMat.color.setHex(hex);
+  };
+
+  return { group, pointerPivot, orbitRing, arrowMat, glowMat, setColor };
+}

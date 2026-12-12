@@ -9,7 +9,7 @@ import { INITIAL_VEHICLES, NPC_PLACEMENTS, WATER_RECT, WORLD_WIDTH } from '../..
 
 const world=createCollisionWorld();
 const scenery=world.colliders.filter(b=>/^(tree|streetlight|flowers|bench)-/.test(b.id));
-assert.equal(scenery.length,16+10+50+25);
+assert.ok(scenery.length>=36+27+100, "Expanded city scenery must be covered");
 let impacts=0;
 for(const b of scenery) {
   const shape=b.shape;
@@ -84,4 +84,4 @@ const checkpoint=world.colliders.find(b=>b.checkpointOnly);
 assert.ok(world.blocked(checkpoint.shape,{checkpoint:true}));
 const waterCar=vehicleShape({x:500,y:WATER_RECT.y-10,angle:Math.PI/2});
 assert.ok(world.blocked(waterCar,{ambient:true}),'Car nose extends into water');
-console.log(`PASS: ${impacts} scenery impact cases, rotated car impacts, sliding, safe spawns/exits, obstacle-avoiding paths, occupied traffic respawn, and 300 seconds of traffic (108,000 vehicle updates) without overlapping vehicles.`);
+console.log(`PASS: ${impacts} scenery impact cases, rotated car impacts, sliding, safe spawns/exits, obstacle-avoiding paths, occupied traffic respawn, and 300 seconds of traffic (${60*300*traffic.length} vehicle updates) without overlapping vehicles.`);

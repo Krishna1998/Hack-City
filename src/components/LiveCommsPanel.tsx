@@ -53,9 +53,12 @@ interface LiveCaptionItem {
 }
 
 const DEFAULT_VOICE_BY_NPC: Record<NpcId, string> = {
+  zoya: 'Kore',
   marco: 'Fenrir',
   elena: 'Kore',
   marcus: 'Charon',
+  meera: 'Zephyr',
+  aarav: 'Puck',
 };
 
 const PRESET_VOICES = [
@@ -132,8 +135,15 @@ export function LiveCommsPanel({
   const onLogLiveExchangeRef = useRef(onLogLiveExchange);
   onLogLiveExchangeRef.current = onLogLiveExchange;
 
+  const prevNpcIdRef = useRef<NpcId>(profile.id);
   useEffect(() => {
     setVoiceChoice(DEFAULT_VOICE_BY_NPC[profile.id]);
+    if (prevNpcIdRef.current !== profile.id) {
+      prevNpcIdRef.current = profile.id;
+      setVoiceCaptions([]);
+      setLiveUserDraft('');
+      setLiveNpcDraft('');
+    }
   }, [profile.id]);
 
   useEffect(() => {
@@ -190,7 +200,18 @@ export function LiveCommsPanel({
     };
   }, [stopSession, stopClipRecorder]);
 
-  // Mid-session context update when active NPC or world context changes during a Live Voice call
+  // Close live voice call when switching to a different NPC so voices & personas never bleed across characters
+  const voiceSessionNpcRef = useRef<NpcId>(profile.id);
+  useEffect(() => {
+    if (voiceSessionNpcRef.current !== profile.id) {
+      voiceSessionNpcRef.current = profile.id;
+      if (mode === 'voice' && status !== 'idle') {
+        stopSession();
+      }
+    }
+  }, [mode, profile.id, status, stopSession]);
+
+  // Mid-session context update when world context or memories change for the SAME active NPC
   useEffect(() => {
     const ws = wsRef.current;
     if (mode === 'voice' && status === 'live' && ws && ws.readyState === WebSocket.OPEN) {
@@ -206,7 +227,8 @@ export function LiveCommsPanel({
           currentTrust: runtime.trust,
           currentEmotion: runtime.emotion,
           secretUnlocked: runtime.secretUnlocked,
-          memories: runtime.memories.map((m) => m.fact),
+          memories: runtime.memories.slice(-8).map((m) => m.fact),
+          longTermSummary: runtime.longTermSummary,
         })
       );
     }
@@ -221,6 +243,7 @@ export function LiveCommsPanel({
     runtime.emotion,
     runtime.secretUnlocked,
     runtime.memories,
+    runtime.longTermSummary,
   ]);
 
   const handleSwitchMode = (nextMode: LiveCommsMode) => {
@@ -294,7 +317,8 @@ export function LiveCommsPanel({
                 currentTrust: runtime.trust,
                 currentEmotion: runtime.emotion,
                 secretUnlocked: runtime.secretUnlocked,
-                memories: runtime.memories.map((m) => m.fact),
+                memories: runtime.memories.slice(-8).map((m) => m.fact),
+                longTermSummary: runtime.longTermSummary,
               })
             );
           } else if (sessionMode === 'transcribe') {
