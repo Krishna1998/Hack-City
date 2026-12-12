@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { DirectorConsole, DirectorToolbar, type ConsoleTab } from './components/DirectorConsole';
+import { useHackathonDirector } from './hooks/useHackathonDirector';
 import { BurnerPhoneModal } from './components/BurnerPhoneModal';
 import { ChronicleEndingModal } from './components/ChronicleEndingModal';
 import { HackCityWorld } from './components/HackCityWorld';
@@ -549,6 +551,37 @@ export default function App() {
 
   const simRef = useRef(sim);
   simRef.current = sim;
+
+  const [directorTab,setDirectorTab]=useState<ConsoleTab|null>(null);
+  const director=useHackathonDirector({
+    context:()=>{
+      const current=simRef.current;
+      return {wantedLevel:current.player?.wantedLevel??0,reputation:current.cityReputation??0,weather:current.world.weather,event:current.world.cityEvent,
+        history:[...(current.observations??[]).slice(-3).map(o=>o.summary),...(current.sideQuests??[]).filter(q=>q.status==='completed').slice(-3).map(q=>`Completed ${q.title}`)]};
+    },
+    wantedLevel:sim.player?.wantedLevel??0,locked:(sim.player?.lockupUntil??0)>Date.now(),
+    applyDecision:(incident)=>{
+      setSim(prev=>{
+        const p=prev.player??INITIAL_PLAYER_STATE;
+        if(p.lockupUntil>Date.now())return prev;
+        const heat=incident.kind==='city_event'?p.wantedLevel:Math.max(p.wantedLevel,incident.wantedLevel);
+        const event=incident.cityEvent && (incident.kind==='city_event'||incident.strategy==='checkpoint') ? incident.cityEvent:prev.world.cityEvent;
+        return {...prev,world:{...prev.world,cityEvent:event},player:{...p,wantedLevel:Math.min(5,heat),wantedReason:heat>p.wantedLevel?incident.description:p.wantedReason},
+          newsFeed:[...(prev.newsFeed??[]),{id:'director-'+incident.id,category:'BREAKING' as const,headline:incident.radio[0]??incident.eventDescription,cityTime:formatCityTime(prev.world.clockMinutes),createdAt:Date.now()}].slice(-20)};
+      });
+      if(incident.kind==='city_event')showToast(incident.eventDescription||incident.reason);
+    },
+    award:(credits,title)=>setSim(prev=>({...prev,player:{...(prev.player??INITIAL_PLAYER_STATE),credits:(prev.player??INITIAL_PLAYER_STATE).credits+credits},newsFeed:[...(prev.newsFeed??[]),{id:'mission-'+Date.now(),category:'QUEST' as const,headline:`Completed AI mission: ${title} (+${credits} credits)`,cityTime:formatCityTime(prev.world.clockMinutes),createdAt:Date.now()}].slice(-20)})),
+    notify:message=>showToast(message),
+  });
+  const lastDialogueIncident=useRef('');
+  useEffect(()=>{
+    const reason=sim.player?.wantedReason??'';
+    if((sim.player?.wantedLevel??0)>0 && /^(Threatening|Attempted Bribery)/.test(reason)){
+      const key=reason+':'+sim.player?.wantedLevel;
+      if(key!==lastDialogueIncident.current){lastDialogueIncident.current=key;void director.report('dialogue',reason);}
+    } else lastDialogueIncident.current='';
+  },[sim.player?.wantedReason,sim.player?.wantedLevel,director.report]);
 
   const isSendingRef = useRef<boolean>(false);
 
@@ -2432,6 +2465,8 @@ export default function App() {
   );
 
   const handleResetAll = () => {
+    director.reset();
+    setDirectorTab(null);
     speech.stopSpeaking();
     setApiError(null);
     setLastFailedTurn(null);
@@ -4713,7 +4748,7 @@ export default function App() {
 
   // Automatically create a fresh Big City side quest whenever no quest is active
   useEffect(() => {
-    if (activeQuest || isLockedUpNow || chronicleState.open) return;
+    if (activeQuest || director.active || isLockedUpNow || chronicleState.open) return;
     const delayMs = sideQuests.length === 0 ? 4500 : 12000;
     const timer = window.setTimeout(() => {
       handleGenerateAutoSideQuest(false);
@@ -4721,6 +4756,7 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [
     activeQuest,
+    director.active,
     isLockedUpNow,
     chronicleState.open,
     sideQuests.length,
@@ -4754,6 +4790,7 @@ export default function App() {
         newsFeed={sim.newsFeed ?? []}
       />
 
+      <DirectorToolbar director={director} player={playerState} onOpen={setDirectorTab}/>
       <div className="flex-1 min-h-0 flex overflow-hidden relative">
         {worldToast && (
           <div
@@ -4780,6 +4817,12 @@ export default function App() {
 
         <HackCityWorld
           world={sim.world}
+          directorTarget={director.target}
+          directorStrategy={playerState.wantedLevel>0?director.activeStrategy:undefined}
+          directorCommand={director.command}
+          directorOpen={directorTab!==null}
+          onDirectorPosition={director.onPosition}
+          onDirectorInteract={()=>director.advance(true)}
           activeNpcId={sim.activeNpcId}
           npcs={sim.npcs}
           worldEffects={worldEffects}
@@ -4803,11 +4846,16 @@ export default function App() {
           onVehicleChange={setPlayerVehicleName}
           onCompletePier9Sting={handleCompletePier9Sting}
           onCompleteSideQuest={handleCompleteSideQuest}
-          onSpatialObservation={handleSpatialObservation}
+          onSpatialObservation={obs=>{
+            handleSpatialObservation(obs);
+            if(obs.type==='car_hit_npc')void director.report(obs.npcId==='marcus'?'officer_collision':'npc_collision',obs.summary);
+            else if(obs.type==='speeding')void director.report('speeding',obs.summary);
+            else if(obs.type==='crash')void director.report('crash',obs.summary);
+          }}
           onUseMedicalKit={handleUseMedicalKit}
           onBuyMedicalKit={handleBuyMedicalKit}
-          onPlayerDamage={handlePlayerDamage}
-          onCitizenHit={handleCitizenHit}
+          onPlayerDamage={(amount,source)=>{handlePlayerDamage(amount,source);if(source==='crash')void director.report('crash',`Player vehicle crash: ${amount} damage.`);}}
+          onCitizenHit={(name,vehicle)=>{handleCitizenHit(name,vehicle);void director.report('civilian_collision',`Player collided with a simulated citizen ${name} while driving ${vehicle}.`);}}
           onPlayerArrested={handlePlayerArrested}
           onEvadePolice={handleEvadePolice}
           onPayBail={handlePayBail}
@@ -4919,6 +4967,7 @@ export default function App() {
         />
       </div>
 
+      {directorTab&&<DirectorConsole director={director} player={playerState} tab={directorTab} onTab={setDirectorTab} onClose={()=>setDirectorTab(null)}/>}
       <BurnerPhoneModal
         open={phoneOpen}
         messages={phoneMessages}

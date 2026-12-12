@@ -1,3 +1,4 @@
+import { policeUnits, type Position, type Strategy, type WorldCommand } from '../game/hackathon';
 import { useEffect, useRef, useState, type CSSProperties, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -298,6 +299,12 @@ const _targetOceanColor = new THREE.Color();
 
 interface HackCityWorldProps {
   world: WorldState;
+  directorTarget?: {x:number;y:number};
+  directorStrategy?: Strategy;
+  directorCommand?: WorldCommand|null;
+  directorOpen?: boolean;
+  onDirectorPosition?: (position:Position)=>void;
+  onDirectorInteract?: ()=>boolean;
   activeNpcId: NpcId;
   npcs: Record<NpcId, NpcRuntimeState>;
   worldEffects: WorldEffectsState;
@@ -679,6 +686,7 @@ function detectSoftwareWebGL(): boolean {
 
 export function HackCityWorld({
   world,
+  directorTarget, directorStrategy, directorCommand, directorOpen, onDirectorPosition, onDirectorInteract,
   activeNpcId,
   npcs,
   worldEffects,
@@ -731,6 +739,9 @@ export function HackCityWorld({
   const mountRef = useRef<HTMLDivElement | null>(null);
   const radarRef = useRef<HTMLCanvasElement | null>(null);
 
+  const directorRef=useRef({directorTarget,directorStrategy,directorOpen,onDirectorPosition,onDirectorInteract});
+  directorRef.current={directorTarget,directorStrategy,directorOpen,onDirectorPosition,onDirectorInteract};
+  const lastDirectorCommand=useRef(0);
   const worldRef = useRef(world);
   worldRef.current = world;
 
@@ -1368,6 +1379,7 @@ export function HackCityWorld({
   };
 
   const triggerTalkAction = () => {
+    if(directorRef.current.onDirectorInteract?.())return;
     const p = playerRef.current;
     // Check Harbor Pier 9 Sting intercept first
     if (
@@ -1439,9 +1451,22 @@ export function HackCityWorld({
     }));
   };
 
+  useEffect(()=>{
+    const cmd=directorCommand;if(!cmd||cmd.id===lastDirectorCommand.current)return;
+    lastDirectorCommand.current=cmd.id;
+    if(cmd.action==='stop'){keysRef.current.clear();waypointRef.current=null;routesRef.current.delete('player');const car=vehiclesRef.current.find(v=>v.id===playerRef.current.inVehicleId);if(car)car.speed=0;}
+    else if(cmd.action==='navigate'&&cmd.target&&playerStateRef.current.lockupUntil<=Date.now())startWalkTo(cmd.target);
+    else if(cmd.action==='vehicle')toggleVehicleAction();
+    else if(cmd.action==='interact')triggerTalkAction();
+    else if(cmd.action==='camera')toggleCameraMode();
+    else if(cmd.action==='medkit')onUseMedkitRef.current?.();
+  },[directorCommand]);
+  useEffect(()=>{if(directorOpen){keysRef.current.clear();}},[directorOpen]);
+
   // Keyboard listener (ignores inputs/selects)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if(directorRef.current.directorOpen)return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
@@ -2439,7 +2464,7 @@ export function HackCityWorld({
       }
 
       // Bank Heist Emergency Strobes & Helicopter (tracks player at Wanted 3, or Pier 9 during Sting!)
-      const chopperChasingPlayer = wantedLevel >= 3 && !isLockedUp;
+      const chopperChasingPlayer = !isLockedUp && (wantedLevel>=5 || (wantedLevel>=3 && (!directorRef.current.directorStrategy || directorRef.current.directorStrategy==='air_support')));
       chopper.group.visible = isHeist || showStingBoat || chopperChasingPlayer;
       if (isHeist || showStingBoat || chopperChasingPlayer) {
         const flashRed = Math.floor(elapsed * 8) % 2 === 0;
@@ -3901,15 +3926,7 @@ export function HackCityWorld({
       }
 
       // 3c. VCPD Police Pursuit Cruisers (2-5 Stars): Active Chase, Alley Stealth, Arrest & Evasion
-      const targetPoliceCount = isLockedUp
-        ? 0
-        : wantedLevel >= 4
-          ? 4
-          : wantedLevel === 3
-            ? 3
-            : wantedLevel === 2
-              ? 2
-              : 0;
+      const targetPoliceCount = isLockedUp ? 0 : policeUnits(wantedLevel,directorRef.current.directorStrategy);
 
       // Toggle glowing teal alley hideout rings when player has Police Heat
       for (let i = 0; i < alleyRingMeshes.length; i++) {
@@ -3958,7 +3975,8 @@ export function HackCityWorld({
                 : wantedLevel === 2
                   ? 280
                   : 245;
-        const desiredSpeed = dist < 54 ? 0 : maxCopSpeed;
+        const strategy=directorRef.current.directorStrategy;
+        const desiredSpeed = dist < 54 ? 0 : maxCopSpeed*(strategy==='patrol'?.72:strategy==='checkpoint'?.85:1);
         cop.speed = THREE.MathUtils.damp(cop.speed, desiredSpeed, 3.8, dt);
 
         const blocked = carBlocked(cop.id,false,isCheckpoint);
@@ -4203,20 +4221,22 @@ export function HackCityWorld({
 
       // Animate 3D Active Side-Quest Beacon & Glowing Directional Waypoint Arrow around Player
       const liveQuest = activeQuestRef.current;
-      if (liveQuest && liveQuest.status === 'active') {
+      const directorTarget=directorRef.current.directorTarget;
+      const marker=directorTarget?{targetX:directorTarget.x,targetY:directorTarget.y,questType:undefined}:liveQuest?.status==='active'?liveQuest:null;
+      if (marker) {
         questBeacon.group.visible = true;
         questBeacon.group.position.set(
-          liveQuest.targetX / SCALE,
+          marker.targetX / SCALE,
           0,
-          liveQuest.targetY / SCALE
+          marker.targetY / SCALE
         );
         questBeacon.crystal.rotation.y = elapsed * 2.4;
         questBeacon.crystal.position.y = 2.6 + Math.sin(elapsed * 3.2) * 0.35;
         const qPulse = 1 + Math.sin(elapsed * 5) * 0.14;
         questBeacon.ring.scale.set(qPulse, qPulse, 1);
 
-        const qdx = liveQuest.targetX - p.x;
-        const qdy = liveQuest.targetY - p.y;
+        const qdx = marker.targetX - p.x;
+        const qdy = marker.targetY - p.y;
         const qDist = Math.hypot(qdx, qdy);
         if (!isLockedUp && qDist > 68) {
           waypointArrow.group.visible = true;
@@ -4224,11 +4244,11 @@ export function HackCityWorld({
           const arrowScale = activeCar ? 1.24 : 0.84;
           waypointArrow.group.scale.set(arrowScale, 1, arrowScale);
           waypointArrow.pointerPivot.rotation.y = Math.atan2(qdx, qdy);
-          const arrowHex =
-            liveQuest.questType === 'finale'
+          const arrowHex = directorTarget ? 0xa78bfa :
+            marker.questType === 'finale'
               ? 0xfbbf24
-              : liveQuest.questType === 'street_race' ||
-                  liveQuest.questType === 'getaway'
+              : marker.questType === 'street_race' ||
+                  marker.questType === 'getaway'
                 ? 0xf59e0b
                 : 0x22d3ee;
           waypointArrow.setColor(arrowHex);
@@ -4252,6 +4272,7 @@ export function HackCityWorld({
       hudTimer += dt;
       if (hudTimer >= 0.065) {
         hudTimer = 0;
+        directorRef.current.onDirectorPosition?.({x:p.x,y:p.y,driving:Boolean(p.inVehicleId)});
         // Update Corner Radar Minimap
         if (radarRef.current) {
           drawRadarOverlay(
@@ -4261,9 +4282,7 @@ export function HackCityWorld({
             p.angle,
             isHeist,
             showStingBoat,
-            liveQuest && liveQuest.status === 'active'
-              ? { x: liveQuest.targetX, y: liveQuest.targetY }
-              : null,
+            directorTarget ?? (liveQuest && liveQuest.status === 'active' ? {x:liveQuest.targetX,y:liveQuest.targetY}:null),
             vehiclesRef.current,
             npcAgentsRef.current, pursuitList, wantedLevel > 0 && !isLockedUp, Math.floor(elapsed * 8) % 2 === 0
           );
@@ -5118,7 +5137,7 @@ export function HackCityWorld({
               <div className="text-[10px] sm:text-[11px] font-mono text-rose-300/90 text-center">
                 {hud.activePoliceCount} Unit
                 {hud.activePoliceCount > 1 ? 's' : ''} Chasing
-                {player.wantedLevel >= 3 ? ' + Chopper' : ''} · Duck into Teal Alley or Respray
+                {player.wantedLevel >= 5 || (player.wantedLevel >= 3 && (!directorStrategy || directorStrategy==='air_support')) ? ' + Chopper' : ''} · Duck into Teal Alley or Respray
               </div>
             )}
 

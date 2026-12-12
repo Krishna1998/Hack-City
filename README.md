@@ -29,6 +29,18 @@ Traditional game NPCs rely on rigid, pre-written dialogue trees. They forget wha
 
 ---
 
+## Hackathon: Three AI challenges in one world
+
+- **NPC interaction:** talk to distinct NPC personalities with context, conversation memory, relationships and voice input/output.
+- **AI Police Director:** player incidents feed server-side Gemini classification, bounded 1–5 star severity, contextual dispatch, radio dialogue, pursuit strategies, incident markers and dynamic city events. Open **AI Police** in the game HUD to see decisions, heat, health and the incident map. AI events can change the actual game state.
+- **Dynamic Mission Control:** open **AI Missions**, choose Racing, Delivery, Exploration, Rescue or Treasure Hunt and Easy, Medium or Hard, optionally describe preferences, then generate a mission. Accept either narrative branch or reject the offer. Follow numbered map targets, drive to checkpoints, and use E to collect/deliver at the correct location. Objective progress, time limits, XP, credits, history and a local saved-run leaderboard are tracked. Voice/text commands can help navigate and interact.
+
+The director uses structured, validated Gemini output on the server; all destinations and actions are constrained to playable world locations. Set `GEMINI_API_KEY` on the server for live generation. Offline fallback decisions and missions are explicitly labeled, so the game remains playable without a key or network. Mission routes use the existing city map rather than procedurally generating buildings. The leaderboard is local to the browser.
+
+### Verification
+
+Run `npm run lint`, `npm run build`, and `npm run test:hackathon` to verify TypeScript, production bundling, all category/difficulty/branch combinations, reachable destinations, incident classification bounds, and the HTTP endpoints (offline and mocked Gemini responses). For a live AI demo, set a valid server-side Gemini key and verify that NPC, incident and mission requests return live model responses.
+
 ## 3D Graphics & Performance
 
 - Original low-poly Sculta-Pipe sculpts for car bodywork, tapered cabins, clothing, boots and architecture, baked into reusable Three.js geometry. No extra runtime modeling dependency.
