@@ -37,11 +37,12 @@ import {
 import { computeDayNightTheme } from '../game/dayNightTheme';
 import { createRoadNetwork, createSurfaceTexture, tileTop } from '../game/citySurfaces';
 import { createCityBuilding, cityBuildingHeight } from '../game/architecture';
+import { createRenderQuality, renderPixelRatio, RENDER_TIERS } from '../game/renderQuality';
 import { behindYaw, cameraClearance, cameraElevation, createFollowCamera, orbitCamera, recenterFollowCamera,
   updateCameraClearance, updateFollowCamera, walkInput, wrapAngle } from '../game/followCamera';
 import { createPalmTree3D, createStreetLandscaping } from '../game/landscaping';
 import {
-  PLAYER_RADIUS, NPC_RADIUS, advanceTraffic, circle, clearSegment, createAmbientTraffic, createCollisionWorld,
+  PLAYER_RADIUS, NPC_RADIUS, advanceTraffic, circle, clearSegment, createAmbientTraffic, createCollisionWorld, createDynamicCollisionIndex,
   findVehicleExit, moveVehicle, moveWalker, nearestClear, overlaps, planWalk, vehicleShape,
   type Body, type Point, type TrafficVehicle, type VehiclePose,
 } from '../game/collision';
@@ -1164,16 +1165,16 @@ export function HackCityWorld({
   };
   const checkpointActive=()=>worldRef.current.cityEvent==='Police Checkpoint Lockdown';
   const walkerBlocked=(id:string,radius:number,checkpoint=checkpointActive())=>{
-    const dynamic=dynamicBodies(id);
-    return (pos:Point)=>cityPhysics.blocked(circle(pos.x,pos.y,radius),{checkpoint,allowPier:true,dynamic});
+    const dynamicIndex=createDynamicCollisionIndex(dynamicBodies(id));
+    return (pos:Point)=>cityPhysics.blocked(circle(pos.x,pos.y,radius),{checkpoint,allowPier:true,dynamicIndex});
   };
   const carBlocked=(id:string,ambient=false,checkpoint=checkpointActive())=>{
-    const dynamic=dynamicBodies(id);
-    return (pos:VehiclePose)=>cityPhysics.blocked(vehicleShape(pos,ambient),{checkpoint,ambient,dynamic});
+    const dynamicIndex=createDynamicCollisionIndex(dynamicBodies(id));
+    return (pos:VehiclePose)=>cityPhysics.blocked(vehicleShape(pos,ambient),{checkpoint,ambient,dynamicIndex});
   };
   const doorCorridorBlocked=(carId:string,checkpoint=checkpointActive())=>{
-    const dynamic=dynamicBodies('player').filter(body=>body.id!=='vehicle:'+carId);
-    return (pos:Point)=>cityPhysics.blocked(circle(pos.x,pos.y,PLAYER_RADIUS),{checkpoint,allowPier:true,dynamic});
+    const dynamicIndex=createDynamicCollisionIndex(dynamicBodies('player').filter(body=>body.id!=='vehicle:'+carId));
+    return (pos:Point)=>cityPhysics.blocked(circle(pos.x,pos.y,PLAYER_RADIUS),{checkpoint,allowPier:true,dynamicIndex});
   };
   const reachableCar=(p:Point,checkpoint=checkpointActive())=>{
     let best:ParkedVehicle|null=null,bestDist=72;
@@ -1188,12 +1189,23 @@ export function HackCityWorld({
   };
   // Cached navigation paths are calculated only when a goal changes or a route is obstructed.
   const routesRef=useRef(new Map<string,{goal:Point;points:Point[]|null;retryAt:number}>());
+  const nextNpcSearchRef=useRef(0);
   const routePoint=(id:string,from:Point,goal:Point,blocked:(p:Point)=>boolean,now:number)=>{
     let route=routesRef.current.get(id);
-    if(!route||Math.hypot(route.goal.x-goal.x,route.goal.y-goal.y)>12||(!route.points&&now>=route.retryAt)) {
-      route={goal:{...goal},points:planWalk(from,goal,blocked),retryAt:now+900};
-      routesRef.current.set(id,route);
+    const changed=!route||Math.hypot(route.goal.x-goal.x,route.goal.y-goal.y)>12;
+    const due=!route||now>=route.retryAt;
+    const player=id==='player';
+    if((changed&&(player||due))||(!route?.points&&due)) {
+      // Moving targets often need only a straight segment; spread costly A* jobs across frames.
+      if(!player&&clearSegment(from,goal,blocked)) {
+        route={goal:{...goal},points:[{...goal}],retryAt:now+250};
+      } else if(player||now>=nextNpcSearchRef.current) {
+        if(!player)nextNpcSearchRef.current=now+45;
+        route={goal:{...goal},points:planWalk(from,goal,blocked),retryAt:now+(player?900:450)};
+      }
+      if(route)routesRef.current.set(id,route);
     }
+    if(!route)return {point:null,done:false};
     if(!route.points)return {point:null,done:false};
     while(route.points.length&&Math.hypot(route.points[0].x-from.x,route.points[0].y-from.y)<4)route.points.shift();
     return {point:route.points[0]??null,done:route.points.length===0};
@@ -1544,11 +1556,9 @@ export function HackCityWorld({
     renderer.toneMappingExposure = 1.15;
     renderer.setClearColor(0x000000, 0);
     const mobile = matchMedia('(pointer: coarse)').matches;
-    const maxPixelRatio = isSoftwareGl ? .85 : Math.min(window.devicePixelRatio || 1, mobile ? 1.25 : 1.75);
-    const minPixelRatio = Math.min(maxPixelRatio, isSoftwareGl ? .55 : .70);
-    let pixelRatio = maxPixelRatio;
-    renderer.setPixelRatio(pixelRatio);
-    renderer.shadowMap.enabled = !isSoftwareGl;
+    const quality=createRenderQuality(mobile,isSoftwareGl);
+    let viewportWidth=200, viewportHeight=200;
+    renderer.shadowMap.enabled = RENDER_TIERS[quality.tier].shadowMs!==Infinity;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
@@ -1586,7 +1596,7 @@ export function HackCityWorld({
     environmentRoom.dispose();
     pmrem.dispose();
 
-    const camera = new THREE.PerspectiveCamera(56, 1, 0.12, 720);
+    const camera = new THREE.PerspectiveCamera(56, 1, 0.12, RENDER_TIERS[quality.tier].far);
     const initX = playerRef.current.x / SCALE;
     const initZ = playerRef.current.y / SCALE;
     const initYaw = behindYaw(playerRef.current.angle);
@@ -1600,9 +1610,9 @@ export function HackCityWorld({
     const moonKey = new THREE.DirectionalLight(0xe0e7ff, 1.35);
     moonKey.position.set(initX + 90, 95, initZ - 45);
     moonKey.target.position.set(initX, 0, initZ);
-    moonKey.castShadow = !isSoftwareGl;
+    moonKey.castShadow = renderer.shadowMap.enabled;
     if (!isSoftwareGl) {
-      moonKey.shadow.mapSize.set(mobile ? 1024 : 1536, mobile ? 1024 : 1536);
+      moonKey.shadow.mapSize.set(mobile ? 512 : 1024, mobile ? 512 : 1024);
       moonKey.shadow.camera.near = 20;
       moonKey.shadow.camera.far = 260;
       moonKey.shadow.camera.left = -48;
@@ -1703,8 +1713,25 @@ export function HackCityWorld({
     const { group: roadNetwork, material: roadMat } = createRoadNetwork(SCALE,asphaltTex);
     scene.add(roadNetwork);
 
-    // ==================== 3D BUILDINGS, PALMS & LAMPS ====================
-    for (const b of BUILDINGS) scene.add(createCityBuilding(b,SCALE,maxAniso));
+    // Skip whole off-camera visual groups, preserving nearby shadow casters.
+    const cullables:{root:THREE.Object3D;wrapper:THREE.Group;radius:number;centerY:number}[]=[];
+    const addCullable=(root:THREE.Object3D,radius:number,centerY=0,stationary=false)=>{
+      const wrapper=new THREE.Group();
+      wrapper.add(root);scene.add(wrapper);
+      if(stationary) {
+        wrapper.updateMatrixWorld(true);
+        wrapper.traverse(object=>{object.matrixAutoUpdate=false;object.matrixWorldAutoUpdate=false;});
+      }
+      cullables.push({root,wrapper,radius,centerY});
+    };
+    const visibilityFrustum=new THREE.Frustum(), viewProjection=new THREE.Matrix4();
+    const visibilitySphere=new THREE.Sphere();
+    for (const b of BUILDINGS) {
+      const building=createCityBuilding(b,SCALE,maxAniso);
+      // Tall roofs and exterior decorations are included in the conservative sphere.
+      const height=cityBuildingHeight(b);
+      addCullable(building,Math.hypot(b.w/SCALE/2,b.h/SCALE/2,height/2)+8,height/2,true);
+    }
     scene.add(createStreetLandscaping(SCALE));
 
     // Distant Perimeter Skyline Silhouette Towers framing the Big City horizon
@@ -1726,7 +1753,7 @@ export function HackCityWorld({
         h / 2 - 1,
         WORLD_HEIGHT / (2 * SCALE) + Math.sin(angle) * dist - 30
       );
-      scene.add(tower);
+      addCullable(tower,Math.hypot(h/2,25),0,true);
     }
 
     // 3D Swaying Palm Trees
@@ -1737,7 +1764,7 @@ export function HackCityWorld({
       palm.rotation.y = pt.phase * 2.1;
       const s = 0.88 + (pt.radius - 21) * 0.08;
       palm.scale.setScalar(s);
-      scene.add(palm);
+      addCullable(palm,15,5);
       palmGroups.push({ group: palm, crown, phase: pt.phase });
     }
 
@@ -1747,7 +1774,7 @@ export function HackCityWorld({
     for (const sl of STREET_LIGHTS) {
       const lamp = createStreetLamp3D(sl.color);
       lamp.position.set(sl.x / SCALE,0,sl.y / SCALE);
-      scene.add(lamp);
+      addCullable(lamp,12,4,true);
       let glowMat=lampGlowMaterials.get(sl.color);
       if(!glowMat) {
         glowMat=new THREE.MeshBasicMaterial({color:sl.color,map:createLightFalloff(shadowTex),
@@ -1756,7 +1783,7 @@ export function HackCityWorld({
       }
       const pool=new THREE.Mesh(lampGlowGeometry,glowMat);
       pool.position.set(sl.x/SCALE+1.3,.052,sl.y/SCALE);
-      scene.add(pool);
+      addCullable(pool,8,0,true);
     }
 
     // 3D Police Checkpoint Barricades (toggled dynamically by cityEvent)
@@ -1812,7 +1839,7 @@ export function HackCityWorld({
         Math.cos(spot.facing),
         Math.sin(spot.facing)
       );
-      scene.add(npcRigs[id].group);
+      addCullable(npcRigs[id].group,7,1.5);
     }
 
     // Click-to-Walk 3D Waypoint Ring
@@ -1842,7 +1869,7 @@ export function HackCityWorld({
       });
       rig.group.position.set(v.x / SCALE, 0, v.y / SCALE);
       rig.group.rotation.y = Math.atan2(Math.cos(v.angle), Math.sin(v.angle));
-      scene.add(rig.group);
+      addCullable(rig.group,10,2);
       drivableRigs.set(v.id, rig);
     }
 
@@ -1852,7 +1879,7 @@ export function HackCityWorld({
       });
       rig.group.position.set(car.x/SCALE,0,car.y/SCALE);
       rig.group.rotation.y=Math.atan2(Math.cos(car.angle),Math.sin(car.angle));
-      scene.add(rig.group);
+      addCullable(rig.group,10,2);
       return Object.assign(car, {rig, brakeTimer: 0});
     });
 
@@ -1862,7 +1889,7 @@ export function HackCityWorld({
       const rig = createCharacterModel('citizen', shadowTex, def.palette);
       const startPt = nearestClear(def.route[0],walkerBlocked(def.id,NPC_RADIUS),130) ?? def.route[0];
       rig.group.position.set(startPt.x / SCALE, 0, startPt.y / SCALE);
-      scene.add(rig.group);
+      addCullable(rig.group,10,2);
       const citizen = {
         id: def.id,
         name: def.name,
@@ -1902,7 +1929,7 @@ export function HackCityWorld({
         shadowTex,
       });
       rig.group.visible = false;
-      scene.add(rig.group);
+      addCullable(rig.group,10,2);
       return {
         id: `vcpd-pursuit-${idx}`,
         active: false,
@@ -1992,7 +2019,7 @@ export function HackCityWorld({
       active: boolean;
     }> = [0, 1, 2].map(() => {
       const rig = createImpactBurst3D();
-      scene.add(rig.group);
+      addCullable(rig.group,10,2);
       return { rig, age: 0, active: false };
     });
     let nextBurstIdx = 0;
@@ -2191,6 +2218,8 @@ export function HackCityWorld({
       const rect = container.getBoundingClientRect();
       const w = Math.max(200, Math.floor(rect.width));
       const h = Math.max(200, Math.floor(rect.height));
+      viewportWidth=w;viewportHeight=h;
+      renderer.setPixelRatio(renderPixelRatio(quality.tier,w,h,window.devicePixelRatio));
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h, false);
@@ -2203,44 +2232,26 @@ export function HackCityWorld({
     const clock = new THREE.Clock();
     let frameId = 0;
     let disposed = false;
-    let hudTimer = .065;
+    let hudTimer = .1;
     let lastNearbyNpcId: NpcId | null = null;
-    let frameCount=0, sampleFrames=0, sampleStart=performance.now(), lastQualityChange=sampleStart;
+    let sampleFrames=0, sampleStart=performance.now(), lastShadowAt=-Infinity;
     let elapsed=0;
     let lastFrameAt=performance.now();
-    const updateQuality = (now:number) => {
+    const updateQuality=(now:number)=>{
       sampleFrames++;
       const duration=now-sampleStart;
-      if(duration<2000) return;
+      if(duration<1500)return;
       const fps=sampleFrames*1000/duration;
-      sampleFrames=0; sampleStart=now;
-      if(now-lastQualityChange<2500) return;
-      const next=fps<43 ? Math.max(minPixelRatio,pixelRatio-.15)
-        : fps>57 ? Math.min(maxPixelRatio,pixelRatio+.10) : pixelRatio;
-      if(Math.abs(next-pixelRatio)>.025) {
-        pixelRatio=next; renderer.setPixelRatio(pixelRatio); lastQualityChange=now;
-      }
+      sampleFrames=0;sampleStart=now;
+      if(!quality.sample(fps,now))return;
+      const tier=RENDER_TIERS[quality.tier];
+      renderer.setPixelRatio(renderPixelRatio(quality.tier,viewportWidth,viewportHeight,window.devicePixelRatio));
+      camera.far=tier.far;
+      camera.updateProjectionMatrix();
+      renderer.shadowMap.enabled=tier.shadowMs!==Infinity;
+      moonKey.castShadow=renderer.shadowMap.enabled;
+      lastShadowAt=-Infinity;
     };
-
-    function afterDraw(cb: () => void) {
-      const gl = renderer.getContext() as WebGL2RenderingContext;
-      const sync = gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      gl.flush();
-      const poll = () => {
-        if (disposed) {
-          if (sync) gl.deleteSync(sync);
-          return;
-        }
-        const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
-        if (state === gl.UNSIGNALED) {
-          frameId = window.setTimeout(poll, 5);
-        } else {
-          if (sync) gl.deleteSync(sync);
-          frameId = requestAnimationFrame(cb);
-        }
-      };
-      frameId = window.setTimeout(poll, 5);
-    }
 
     let previousCheckpoint=false;
     function resolveNewCheckpoint() {
@@ -2287,14 +2298,19 @@ export function HackCityWorld({
     }
     function tick() {
       if (disposed) return;
-      const dt = Math.min(0.05, clock.getDelta());
-      elapsed += dt;
       const frameNow=performance.now();
       if(document.hidden) {
-        sampleStart=frameNow; sampleFrames=0; lastFrameAt=frameNow;
-        frameId=requestAnimationFrame(tick); return;
+        clock.getDelta();
+        sampleStart=frameNow;sampleFrames=0;lastFrameAt=frameNow;quality.reset();
+        frameId=requestAnimationFrame(tick);return;
       }
-      if(frameNow-lastFrameAt>1500) {sampleStart=frameNow;sampleFrames=0;}
+      // Software rendering cannot sustain high refresh rates; avoid GPU fence stalls.
+      if(isSoftwareGl&&frameNow-lastFrameAt<1000/30-1) {
+        frameId=requestAnimationFrame(tick);return;
+      }
+      const dt=Math.min(.05,clock.getDelta());
+      elapsed+=dt;
+      if(frameNow-lastFrameAt>1500){sampleStart=frameNow;sampleFrames=0;quality.reset();}
       lastFrameAt=frameNow;
       updateQuality(frameNow);
 
@@ -2317,7 +2333,7 @@ export function HackCityWorld({
         const baseFogDensity = isRain ? 0.0072 : isHeat ? 0.0062 : 0.0044;
         scene.fog.density = THREE.MathUtils.damp(
           scene.fog.density,
-          baseFogDensity * dayNight.fogDensityMult,
+          Math.max(baseFogDensity * dayNight.fogDensityMult, RENDER_TIERS[quality.tier].fog),
           2.6,
           dt
         );
@@ -4138,6 +4154,7 @@ export function HackCityWorld({
 
       // 4. Gentle 3D Palm Sway
       for (const pt of palmGroups) {
+        if(pt.group.parent?.visible===false)continue;
         pt.group.rotation.z = Math.sin(elapsed * 1.1 + pt.phase) * .012;
         pt.crown.rotation.z = Math.sin(elapsed * 1.6 + pt.phase) * .045;
       }
@@ -4264,13 +4281,28 @@ export function HackCityWorld({
         waypointArrow.group.visible = false;
       }
 
-      // Reuse the shadow atlas across frames; refresh at the chosen quality cadence.
-      if (!isSoftwareGl && frameCount++ % (pixelRatio < 1 ? 3 : 2) === 0) renderer.shadowMap.needsUpdate = true;
+      // Broad-phase visual culling avoids traversing hundreds of hidden child meshes.
+      // Do not cull nearby offscreen shadow casters; no actor logic is skipped.
+      camera.updateMatrixWorld();
+      viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+      visibilityFrustum.setFromProjectionMatrix(viewProjection);
+      for(const {root,wrapper,radius,centerY} of cullables) {
+        const x=root.position.x,z=root.position.z;
+        visibilitySphere.center.set(x,root.position.y+centerY,z);
+        visibilitySphere.radius=radius;
+        const shadowRange=70+radius;
+        const nearShadow=renderer.shadowMap.enabled&&(x-px3)**2+(z-pz3)**2<shadowRange**2;
+        wrapper.visible=nearShadow||visibilityFrustum.intersectsSphere(visibilitySphere);
+      }
+      const shadowMs=RENDER_TIERS[quality.tier].shadowMs;
+      if(renderer.shadowMap.enabled&&frameNow-lastShadowAt>=shadowMs) {
+        renderer.shadowMap.needsUpdate=true;lastShadowAt=frameNow;
+      }
       renderer.render(scene, camera);
 
-      // Update React HUD & Projected 3D NPC Nameplates + Floating Speech Bubbles at ~15 Hz
+      // Update React HUD & Projected 3D NPC Nameplates + Floating Speech Bubbles at 10 Hz
       hudTimer += dt;
-      if (hudTimer >= 0.065) {
+      if (hudTimer >= 0.1) {
         hudTimer = 0;
         directorRef.current.onDirectorPosition?.({x:p.x,y:p.y,driving:Boolean(p.inVehicleId)});
         // Update Corner Radar Minimap
@@ -4288,7 +4320,7 @@ export function HackCityWorld({
           );
         }
 
-        const rect = canvas.getBoundingClientRect();
+        const rect = {width:viewportWidth,height:viewportHeight};
         const labels = {} as Record<NpcId, ProjectedNpcLabel>;
         for (const id of NPC_ORDER) {
           const agent = npcAgentsRef.current[id];
@@ -4488,8 +4520,7 @@ export function HackCityWorld({
         });
       }
 
-      if (isSoftwareGl) afterDraw(tick);
-      else frameId = requestAnimationFrame(tick);
+      frameId = requestAnimationFrame(tick);
     }
 
     frameId = requestAnimationFrame(tick);
@@ -4497,7 +4528,6 @@ export function HackCityWorld({
     return () => {
       disposed = true;
       cancelAnimationFrame(frameId);
-      clearTimeout(frameId);
       ro.disconnect();
       canvas.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
