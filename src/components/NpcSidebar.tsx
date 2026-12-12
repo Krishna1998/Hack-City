@@ -1,15 +1,13 @@
 import { useState } from 'react';
-import { LockOpen, MapPin, RotateCcw, X } from 'lucide-react';
+import { LockOpen, MapPin, RotateCcw } from 'lucide-react';
 import { EMOTION_STYLES, NPC_ORDER, NPC_PROFILES } from '../data/npcs';
 import type { NpcId, NpcRuntimeState } from '../types/simulation';
 
 interface NpcSidebarProps {
   activeNpcId: NpcId;
   npcs: Record<NpcId, NpcRuntimeState>;
-  mobileOpen: boolean;
   onSelectNpc: (id: NpcId) => void;
   onResetAll: () => void;
-  onCloseMobile: () => void;
 }
 
 function NpcAvatar({
@@ -66,10 +64,8 @@ function NpcAvatar({
 export function NpcSidebar({
   activeNpcId,
   npcs,
-  mobileOpen,
   onSelectNpc,
   onResetAll,
-  onCloseMobile,
 }: NpcSidebarProps) {
   const [confirmingReset, setConfirmingReset] = useState(false);
 
@@ -78,9 +74,9 @@ export function NpcSidebar({
     setConfirmingReset(false);
   };
 
-  const sidebarContent = (
-    <aside className="w-[284px] h-full bg-[#100D20] border-r border-slate-400/15 flex flex-col justify-between shrink-0">
-      <div className="p-4 flex flex-col gap-4 overflow-y-auto">
+  return (
+    <aside className="w-full bg-[#100D20] rounded-xl border border-slate-400/15 flex flex-col overflow-hidden">
+      <div className="p-3 sm:p-4 flex flex-col gap-3">
         <div className="flex items-center justify-between">
           <div>
             <h2 className="font-display text-sm font-semibold text-slate-100">
@@ -90,17 +86,10 @@ export function NpcSidebar({
               Select a district contact to interrogate
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onCloseMobile}
-            aria-label="Close sidebar"
-            className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/5"
-          >
-            <X className="w-4 h-4" />
-          </button>
+
         </div>
 
-        <nav aria-label="NPC Locations" className="flex flex-col gap-2.5">
+        <nav aria-label="NPC Locations" className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           {NPC_ORDER.map((id) => {
             const profile = NPC_PROFILES[id];
             const runtime = npcs[id];
@@ -137,10 +126,7 @@ export function NpcSidebar({
               <button
                 key={id}
                 type="button"
-                onClick={() => {
-                  onSelectNpc(id);
-                  onCloseMobile();
-                }}
+                onClick={() => onSelectNpc(id)}
                 className={`w-full text-left p-3.5 rounded-xl border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                   isActive
                     ? activeBorder
@@ -247,22 +233,4 @@ export function NpcSidebar({
     </aside>
   );
 
-  return (
-    <>
-      {/* Desktop persistent sidebar */}
-      <div className="hidden lg:block h-full shrink-0">{sidebarContent}</div>
-
-      {/* Mobile slide-over drawer */}
-      {mobileOpen && (
-        <div className="fixed inset-0 z-40 lg:hidden flex">
-          <div
-            className="fixed inset-0 bg-black/70 backdrop-blur-xs"
-            onClick={onCloseMobile}
-            aria-hidden="true"
-          />
-          <div className="relative z-50 h-full">{sidebarContent}</div>
-        </div>
-      )}
-    </>
-  );
 }
