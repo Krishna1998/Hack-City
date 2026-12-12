@@ -1476,6 +1476,9 @@ export default function App() {
           body: JSON.stringify(payload),
         });
 
+        if (!res.headers.get('content-type')?.includes('application/json')) {
+          throw new Error('Game API backend is unavailable. Start the Express server (npm start), not a static-only preview, and check the hosting configuration.');
+        }
         const data = (await res.json()) as NpcChatResponse & { error?: string };
         if (!res.ok) {
           throw new Error(
