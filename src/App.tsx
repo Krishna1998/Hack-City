@@ -477,9 +477,7 @@ function loadAutoSpeakPref(): boolean {
 
 export default function App() {
   const [sim, setSim] = useState<SimulationState>(loadPersistedState);
-  const [dockOpen, setDockOpen] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
-  );
+  const [dockOpen, setDockOpen] = useState(false);
   const [dockTab, setDockTab] = useState<RightDockTab>('chat');
   const [teleportTarget, setTeleportTarget] = useState<{
     npcId: NpcId;
@@ -487,7 +485,7 @@ export default function App() {
   } | null>(null);
   const [autoSpeak, setAutoSpeak] = useState<boolean>(loadAutoSpeakPref);
   const [speechLang, setSpeechLang] = useState<SpeechInputLang>('auto');
-  const [mobileSidebarOpen, setMobileSidebarOpen] = useState<boolean>(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [isSending, setIsSending] = useState<boolean>(false);
   const [apiError, setApiError] = useState<string | null>(null);
   const [lastFailedTurn, setLastFailedTurn] = useState<{
@@ -2316,6 +2314,8 @@ export default function App() {
     setLastFailedTurn(null);
     setSim((prev) => ({ ...prev, activeNpcId: id }));
     setTeleportTarget({ npcId: id, nonce: Date.now() });
+    setSettingsOpen(false);
+    setDockTab('chat');
     setDockOpen(true);
   };
 
@@ -2332,12 +2332,9 @@ export default function App() {
   }, []);
 
   const handleSelectDockTabFromBar = (tab: RightDockTab) => {
-    if (dockOpen && dockTab === tab) {
-      setDockOpen(false);
-    } else {
-      setDockTab(tab);
-      setDockOpen(true);
-    }
+    setSettingsOpen(false);
+    setDockTab(tab);
+    setDockOpen(true);
   };
 
   const [chronicleState, setChronicleState] = useState<{
@@ -4768,32 +4765,6 @@ export default function App() {
 
   return (
     <div className="h-dvh w-screen overflow-hidden flex flex-col bg-[#0B0917] text-slate-100">
-      <WorldContextBar
-        world={sim.world}
-        dockOpen={dockOpen}
-        dockTab={dockTab}
-        totalMemories={totalMemories}
-        totalClues={sim.clues.length}
-        onSelectDockTab={handleSelectDockTabFromBar}
-        onToggleClock={handleToggleClock}
-        onStepClock={handleStepClock}
-        onChangeWeather={handleChangeWeather}
-        onToggleAutoWeather={handleToggleAutoWeather}
-        onChangeCityEvent={handleChangeCityEvent}
-        onToggleMobileSidebar={() => setMobileSidebarOpen((prev) => !prev)}
-      />
-
-      <RadioTickerBar
-        world={sim.world}
-        worldEffects={worldEffects}
-        cityReputation={cityReputation}
-        wantedLevel={playerState.wantedLevel}
-        sideQuests={sideQuests}
-        rumors={streetRumors}
-        newsFeed={sim.newsFeed ?? []}
-      />
-
-      <DirectorToolbar director={director} player={playerState} onOpen={setDirectorTab}/>
       <div className="flex-1 min-h-0 flex overflow-hidden relative">
         {worldToast && (
           <div
@@ -4809,21 +4780,49 @@ export default function App() {
           </div>
         )}
 
-        <NpcSidebar
-          activeNpcId={sim.activeNpcId}
-          npcs={sim.npcs}
-          mobileOpen={mobileSidebarOpen}
-          onSelectNpc={handleSelectNpc}
-          onResetAll={handleResetAll}
-          onCloseMobile={() => setMobileSidebarOpen(false)}
-        />
-
         <HackCityWorld
           world={sim.world}
           directorTarget={director.target}
           directorStrategy={playerState.wantedLevel>0?director.activeStrategy:undefined}
           directorCommand={director.command}
-          directorOpen={directorTab!==null}
+          directorOpen={directorTab!==null || settingsOpen}
+          settingsOpen={settingsOpen}
+          onOpenSettings={() => { setDockOpen(false); setSettingsOpen(true); }}
+          onCloseSettings={() => setSettingsOpen(false)}
+          missionSummary={director.active && director.objective ? `${director.active.step+1}/${director.active.objectives.length} · ${QUEST_LANDMARKS[director.objective.landmark].label}` : undefined}
+          settingsContent={
+            <>
+              <DirectorToolbar director={director} player={playerState} onOpen={tab => { setSettingsOpen(false); setDirectorTab(tab); }}/>
+              <WorldContextBar
+                world={sim.world}
+                dockOpen={dockOpen}
+                dockTab={dockTab}
+                totalMemories={totalMemories}
+                totalClues={sim.clues.length}
+                onSelectDockTab={handleSelectDockTabFromBar}
+                onToggleClock={handleToggleClock}
+                onStepClock={handleStepClock}
+                onChangeWeather={handleChangeWeather}
+                onToggleAutoWeather={handleToggleAutoWeather}
+                onChangeCityEvent={handleChangeCityEvent}
+              />
+              <RadioTickerBar
+                world={sim.world}
+                worldEffects={worldEffects}
+                cityReputation={cityReputation}
+                wantedLevel={playerState.wantedLevel}
+                sideQuests={sideQuests}
+                rumors={streetRumors}
+                newsFeed={sim.newsFeed ?? []}
+              />
+              <NpcSidebar
+                activeNpcId={sim.activeNpcId}
+                npcs={sim.npcs}
+                onSelectNpc={handleSelectNpc}
+                onResetAll={handleResetAll}
+              />
+            </>
+          }
           onDirectorPosition={director.onPosition}
           onDirectorInteract={()=>director.advance(true)}
           activeNpcId={sim.activeNpcId}
@@ -4882,6 +4881,7 @@ export default function App() {
           onDismissCompanion={() => handleRecruitCompanion(null)}
           unreadPhoneCount={unreadPhoneCount}
           onOpenBurnerPhone={() => {
+            setSettingsOpen(false);
             setPhoneOpen(true);
             handleMarkAllPhoneRead();
           }}
