@@ -36,25 +36,53 @@ function material(color:number,roughness=.7,metalness=.1) {
   return new THREE.MeshStandardMaterial({color,roughness,metalness});
 }
 
-let facadeMap:THREE.CanvasTexture|undefined;
 function surfaceTexture(maxAniso:number) {
-  if(facadeMap) return facadeMap;
-  const canvas=document.createElement('canvas');canvas.width=canvas.height=128;
-  const ctx=canvas.getContext('2d')!,image=ctx.createImageData(128,128);
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
+  const ctx=canvas.getContext('2d')!,image=ctx.createImageData(256,256);
   let seed=6621;
-  for(let y=0;y<128;y++)for(let x=0;x<128;x++) {
+  for(let y=0;y<256;y++)for(let x=0;x<256;x++) {
     seed=(Math.imul(seed,1664525)+1013904223)>>>0;
-    const grain=(seed/4294967296-.5)*22;
-    const seam=y%43===0?-8:0;
-    const tone=225+grain+seam;
-    const index=(y*128+x)*4;
-    image.data[index]=tone;image.data[index+1]=tone;image.data[index+2]=tone;image.data[index+3]=255;
+    const fine=(seed/4294967296-.5)*20;
+    // Architectural precast concrete / cut-stone panel courses + subtle weathering
+    const hJoint = y % 64 < 2 ? -22 : y % 64 === 2 ? 7 : 0;
+    const vJoint = (x + (Math.floor(y / 64) % 2) * 64) % 128 < 2 ? -15 : 0;
+    const subtleStreak = Math.sin(x * 0.14) * 3.5 + Math.cos(y * 0.08) * 3;
+    const tone=Math.max(150, Math.min(252, 224 + fine + hJoint + vJoint + subtleStreak));
+    const index=(y*256+x)*4;
+    image.data[index]=tone;image.data[index+1]=tone-1;image.data[index+2]=tone-3;image.data[index+3]=255;
   }
   ctx.putImageData(image,0,0);
-  facadeMap=new THREE.CanvasTexture(canvas);
-  facadeMap.wrapS=facadeMap.wrapT=THREE.RepeatWrapping;
-  facadeMap.colorSpace=THREE.SRGBColorSpace;facadeMap.anisotropy=Math.min(8,maxAniso);
-  return facadeMap;
+  const tex=new THREE.CanvasTexture(canvas);
+  tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+  tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=Math.min(8,maxAniso);
+  return tex;
+}
+
+/** Procedural warm interior window texture simulating rooms, ceiling fixtures, and Venetian blinds */
+function interiorWindowTexture(maxAniso:number) {
+  const canvas=document.createElement('canvas');canvas.width=128;canvas.height=128;
+  const ctx=canvas.getContext('2d')!;
+  const grad=ctx.createLinearGradient(0,0,0,128);
+  grad.addColorStop(0,'#fff3d6');
+  grad.addColorStop(0.28,'#e8c68e');
+  grad.addColorStop(0.72,'#8f6b47');
+  grad.addColorStop(1,'#3a2b22');
+  ctx.fillStyle=grad;
+  ctx.fillRect(0,0,128,128);
+  // Subtle recessed ceiling light bar + warm desk lamp glow
+  ctx.fillStyle='rgba(255,250,235,0.68)';
+  ctx.fillRect(18,8,92,10);
+  // Subtle vertical interior curtain / office partition shadow
+  ctx.fillStyle='rgba(20,16,28,0.28)';
+  ctx.fillRect(0,0,22,128);
+  ctx.fillRect(108,0,20,128);
+  // Faint horizontal Venetian blind slats across upper half
+  ctx.fillStyle='rgba(30,22,20,0.16)';
+  for(let y=16;y<58;y+=7) ctx.fillRect(0,y,128,2);
+  const tex=new THREE.CanvasTexture(canvas);
+  tex.colorSpace=THREE.SRGBColorSpace;
+  tex.anisotropy=Math.min(4,maxAniso);
+  return tex;
 }
 function tiledBuildingGeometry(w:number,h:number,d:number) {
   const geo=new THREE.BoxGeometry(w,h,d);
@@ -70,12 +98,17 @@ function signTexture(label:string, accent:string, aniso:number) {
   const canvas=document.createElement('canvas');
   canvas.width=512;canvas.height=80;
   const c=canvas.getContext('2d')!;
-  c.fillStyle='#17212a';c.fillRect(0,0,512,80);
-  c.fillStyle='#283640';c.fillRect(0,0,512,3);
-  c.fillStyle=accent;c.fillRect(12,65,488,3);
-  c.fillStyle='#f4f2df';
-  c.font='600 36px system-ui, sans-serif';c.textAlign='center';c.textBaseline='middle';
-  c.fillText(label,256,35,476);
+  const bg=c.createLinearGradient(0,0,0,80);
+  bg.addColorStop(0,'#1e2935');
+  bg.addColorStop(1,'#111822');
+  c.fillStyle=bg;c.fillRect(0,0,512,80);
+  c.fillStyle='#334352';c.fillRect(0,0,512,3);
+  c.fillStyle='#0a0f16';c.fillRect(0,76,512,4);
+  c.fillStyle=accent;c.fillRect(14,64,484,3);
+  c.shadowColor=accent;c.shadowBlur=8;
+  c.fillStyle='#f8f6e8';
+  c.font='600 35px system-ui, sans-serif';c.textAlign='center';c.textBaseline='middle';
+  c.fillText(label,256,35,472);
   const t=new THREE.CanvasTexture(canvas);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=aniso;
   return t;
 }
@@ -106,14 +139,32 @@ export function createCityBuilding(b:CityBuilding, scale:number, maxAniso:number
   const group=new THREE.Group();
   group.name=b.id;
   group.position.set((b.x+b.w/2)/scale,0,(b.y+b.h/2)/scale);
-  const wall=material(profile.stone,.84,.04);
-  wall.map=surfaceTexture(maxAniso);wall.bumpMap=wall.map;wall.bumpScale=.045;
-  const trim=material(profile.trim,.62,.24);
-  const roof=material(profile.roof,.85,.12);
-  const glass=material(profile.glass,.24,.52);
-  glass.envMapIntensity=.68;
-  const lit=new THREE.MeshStandardMaterial({color:0xc1a784,emissive:0xe8bd79,emissiveIntensity:.35,roughness:.44,metalness:.12});
-  const inset=material(0x182631,.8,.06);
+  const facadeTex=surfaceTexture(maxAniso);
+  const wall=material(profile.stone,.86,.04);
+  wall.map=facadeTex;wall.bumpMap=facadeTex;wall.bumpScale=.055;
+  const trim=material(profile.trim,.42,.52);
+  const roof=material(profile.roof,.88,.14);
+  roof.bumpMap=facadeTex;roof.bumpScale=.03;
+  // Architectural curtain-wall tinted glass with true sky/horizon reflections
+  const glass=new THREE.MeshPhysicalMaterial({
+    color:profile.glass,
+    roughness:.09,
+    metalness:.26,
+    clearcoat:.95,
+    clearcoatRoughness:.08,
+    envMapIntensity:1.25,
+  });
+  const roomTex=interiorWindowTexture(maxAniso);
+  const lit=new THREE.MeshStandardMaterial({
+    color:0xfff1d6,
+    map:roomTex,
+    emissive:0xffcc80,
+    emissiveMap:roomTex,
+    emissiveIntensity:.58,
+    roughness:.24,
+    metalness:.14,
+  });
+  const inset=material(0x141f28,.82,.08);
   const neon=new THREE.MeshStandardMaterial({color:b.neonColor,emissive:b.neonColor,emissiveIntensity:1.15,roughness:.45});
   const body=new THREE.Mesh(tiledBuildingGeometry(w,h,d),wall);
   body.position.y=h/2;body.castShadow=true;body.receiveShadow=true;group.add(body);

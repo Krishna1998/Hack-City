@@ -6557,8 +6557,8 @@ export function HackCityWorld({
         <div className="relative">
           <canvas
             ref={radarRef}
-            width={384}
-            height={260}
+            width={760}
+            height={512}
             onMouseMove={(e) => {
               const rect = e.currentTarget.getBoundingClientRect();
               const wx = ((e.clientX - rect.left) / rect.width) * WORLD_WIDTH;
@@ -6608,26 +6608,45 @@ export function HackCityWorld({
                 return;
               }
 
+              // Check exact building footprint first for precise area name
+              for (const b of BUILDINGS) {
+                if (
+                  b.label &&
+                  wx >= b.x &&
+                  wx <= b.x + b.w &&
+                  wy >= b.y &&
+                  wy <= b.y + b.h
+                ) {
+                  setRadarHoverLabel(formatRadarAreaTitle(b.label));
+                  return;
+                }
+              }
+
+              // Check Piers & Ocean
               if (
-                wx >= PALM_GRAND_INTERIOR.x &&
-                wx <= PALM_GRAND_INTERIOR.x + PALM_GRAND_INTERIOR.w &&
-                wy >= PALM_GRAND_INTERIOR.y &&
-                wy <= PALM_GRAND_INTERIOR.y + PALM_GRAND_INTERIOR.h
+                wx >= PIER_RECT.x &&
+                wx <= PIER_RECT.x + PIER_RECT.w &&
+                wy >= PIER_RECT.y &&
+                wy <= PIER_RECT.y + PIER_RECT.h
               ) {
-                setRadarHoverLabel('Palm Grand Hotel');
+                setRadarHoverLabel('Harbor Pier 9');
                 return;
               }
               if (
-                wx >= APEX_OFFICE_INTERIOR.x &&
-                wx <= APEX_OFFICE_INTERIOR.x + APEX_OFFICE_INTERIOR.w &&
-                wy >= APEX_OFFICE_INTERIOR.y &&
-                wy <= APEX_OFFICE_INTERIOR.y + APEX_OFFICE_INTERIOR.h
+                wx >= EAST_PIER_RECT.x &&
+                wx <= EAST_PIER_RECT.x + EAST_PIER_RECT.w &&
+                wy >= EAST_PIER_RECT.y &&
+                wy <= EAST_PIER_RECT.y + EAST_PIER_RECT.h
               ) {
-                setRadarHoverLabel('Apex Corp HQ');
+                setRadarHoverLabel('East Bay Boardwalk Pier');
+                return;
+              }
+              if (wy >= WATER_RECT.y) {
+                setRadarHoverLabel('Oceanfront Bay');
                 return;
               }
 
-              setRadarHoverLabel(null);
+              setRadarHoverLabel(getDistrictLabel(wx, wy));
             }}
             onMouseLeave={() => setRadarHoverLabel(null)}
             onClick={(e) => {
@@ -6663,11 +6682,11 @@ export function HackCityWorld({
 
               startWalkTo({ x: wx, y: wy });
             }}
-            title="Click anywhere on radar to set waypoint or track an NPC"
+            title="Click anywhere on map to walk there, or hover to inspect area names"
             className={`block cursor-pointer transition-all duration-200 ${
               radarExpanded
-                ? 'w-[260px] h-[176px] sm:w-[320px] sm:h-[216px]'
-                : 'w-[120px] h-[82px] sm:w-[192px] sm:h-[130px]'
+                ? 'w-[288px] h-[194px] sm:w-[380px] sm:h-[256px]'
+                : 'w-[152px] h-[102px] sm:w-[232px] sm:h-[156px]'
             }`}
           />
 
@@ -6676,7 +6695,7 @@ export function HackCityWorld({
             type="button"
             onClick={() => setRadarExpanded((prev) => !prev)}
             aria-label={radarExpanded ? 'Collapse radar minimap' : 'Expand radar minimap'}
-            title={radarExpanded ? 'Compact radar' : 'Expand radar with NPC names'}
+            title={radarExpanded ? 'Compact map' : 'Expand map with all area & NPC names'}
             className="absolute top-1.5 right-1.5 w-6 h-6 rounded-md bg-[#090714]/82 border border-white/15 hover:border-cyan-400/50 text-slate-300 hover:text-white flex items-center justify-center transition-colors"
           >
             {radarExpanded ? (
@@ -6687,29 +6706,30 @@ export function HackCityWorld({
           </button>
         </div>
 
-        {/* Quiet Single-Line Radar Readout */}
+        {/* Single-Line Area Name & Quest Readout */}
         <div className="px-2 py-1 border-t border-white/10 bg-[#0B0917]/95 flex items-center justify-between gap-2 text-[10px] font-mono">
-          <span className="text-slate-300 truncate">
-            {radarHoverLabel
-              ? radarHoverLabel
-              : directorTarget
-                ? 'Mission Waypoint'
-                : activeQuest && activeQuest.status === 'active'
-                  ? `Quest · ${hud.activeQuestDistanceM > 0 ? `${hud.activeQuestDistanceM}m` : activeQuest.targetLabel}`
-                  : 'Radar · Click to walk'}
+          <span className={`truncate ${radarHoverLabel ? 'text-cyan-300' : 'text-slate-200'}`}>
+            {radarHoverLabel ? radarHoverLabel : hud.districtName}
           </span>
-          {radarExpanded && (
-            <span className="hidden sm:inline-flex items-center gap-1.5 text-[9px] text-slate-400 shrink-0">
-              <span className="inline-flex items-center gap-0.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-white inline-block" />
-                You
+          {!radarHoverLabel &&
+            (directorTarget ? (
+              <span className="text-[9px] text-violet-300 shrink-0">Mission</span>
+            ) : activeQuest && activeQuest.status === 'active' ? (
+              <span className="text-[9px] text-cyan-300 shrink-0 tabular-nums">
+                {hud.activeQuestDistanceM > 0 ? `${hud.activeQuestDistanceM}m` : 'Quest'}
               </span>
-              <span className="inline-flex items-center gap-0.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 inline-block" />
-                Quest
+            ) : radarExpanded ? (
+              <span className="hidden sm:inline-flex items-center gap-1.5 text-[9px] text-slate-400 shrink-0">
+                <span className="inline-flex items-center gap-0.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-white inline-block" />
+                  You
+                </span>
+                <span className="inline-flex items-center gap-0.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 inline-block" />
+                  Quest
+                </span>
               </span>
-            </span>
-          )}
+            ) : null)}
         </div>
       </div>
 
@@ -7195,12 +7215,73 @@ export function HackCityWorld({
   );
 }
 
+function formatRadarAreaTitle(rawLabel: string): string {
+  const keepUpper = new Set(['HQ', 'VCPD']);
+  return rawLabel
+    .split(' ')
+    .map((word) =>
+      keepUpper.has(word.toUpperCase())
+        ? word.toUpperCase()
+        : word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
+    )
+    .join(' ');
+}
+
+interface RadarAreaLabel {
+  text: string;
+  x: number;
+  y: number;
+  compact: boolean;
+  color?: string;
+}
+
+const RADAR_AREA_LABELS: readonly RadarAreaLabel[] = [
+  // Row 0: North Skyline & Downtown
+  { text: 'BANK', x: 260, y: 122, compact: true },
+  { text: 'OVERLOOK', x: 895, y: 122, compact: false },
+  { text: 'ARCADE', x: 1525, y: 125, compact: true },
+  { text: 'MIRAGE', x: 2162, y: 125, compact: false },
+  { text: 'CYBERTECH', x: 2812, y: 122, compact: true },
+  { text: 'APEX HQ', x: 3425, y: 122, compact: true, color: '#7DD3FC' },
+  // Row 1: Midtown Strip & Casino Row
+  { text: 'DOCKS', x: 255, y: 587, compact: false },
+  { text: 'CLINIC', x: 892, y: 587, compact: true, color: '#6EE7B7' },
+  { text: 'CAFÉ', x: 1527, y: 585, compact: true, color: '#FCD34D' },
+  { text: 'HOTEL', x: 2162, y: 592, compact: true, color: '#FDA4AF' },
+  { text: 'CASINO', x: 2812, y: 590, compact: true, color: '#F9A8D4' },
+  { text: 'OBSIDIAN', x: 3395, y: 587, compact: false },
+  // Row 2: Docks, Precinct & Night Market
+  { text: 'GARAGE', x: 257, y: 1092, compact: true, color: '#67E8F9' },
+  { text: 'MARINA', x: 895, y: 1095, compact: false },
+  { text: 'VINYL', x: 1532, y: 1095, compact: false },
+  { text: 'VCPD HQ', x: 2210, y: 1117, compact: true, color: '#93C5FD' },
+  { text: 'MARKET', x: 2812, y: 1115, compact: true, color: '#FCD34D' },
+  { text: 'SKYLINE', x: 3395, y: 1115, compact: true },
+  // Row 3: Sunset Strip & Oceanfront Resort
+  { text: 'CUSTOMS', x: 257, y: 1645, compact: false },
+  { text: 'CINEMA', x: 897, y: 1645, compact: true },
+  { text: 'MALL', x: 1530, y: 1645, compact: true },
+  { text: 'BAYVIEW', x: 2162, y: 1645, compact: false },
+  { text: 'RESORT', x: 2812, y: 1645, compact: true, color: '#FCD34D' },
+  { text: 'CLUB', x: 3395, y: 1645, compact: false },
+  // Waterfront & Piers
+  { text: 'PIER 9', x: 275, y: 2195, compact: true, color: '#67E8F9' },
+  { text: 'OCEANFRONT BAY', x: 1540, y: 2235, compact: false, color: 'rgba(125, 211, 252, 0.72)' },
+  { text: 'EAST PIER', x: 2805, y: 2195, compact: true, color: '#67E8F9' },
+];
+
 let cachedRadarBackdrop: HTMLCanvasElement | null = null;
 let cachedRadarW = 0;
 let cachedRadarH = 0;
+let cachedRadarExpanded = false;
 
-function getRadarBackdrop(w: number, h: number): HTMLCanvasElement {
-  if (cachedRadarBackdrop && cachedRadarW === w && cachedRadarH === h) {
+function getRadarBackdrop(w: number, h: number, expanded: boolean): HTMLCanvasElement {
+  if (
+    cachedRadarBackdrop &&
+    cachedRadarW === w &&
+    cachedRadarH === h &&
+    cachedRadarExpanded === expanded
+  ) {
     return cachedRadarBackdrop;
   }
   const off = document.createElement('canvas');
@@ -7232,16 +7313,16 @@ function getRadarBackdrop(w: number, h: number): HTMLCanvasElement {
     }
 
     // Water & Piers
-    octx.fillStyle = 'rgba(14, 116, 144, 0.32)';
+    octx.fillStyle = 'rgba(14, 116, 144, 0.34)';
     octx.fillRect(0, WATER_RECT.y * sy, w, WATER_RECT.h * sy);
-    octx.strokeStyle = 'rgba(34, 211, 238, 0.22)';
-    octx.lineWidth = 1.2;
+    octx.strokeStyle = 'rgba(34, 211, 238, 0.26)';
+    octx.lineWidth = 1.6;
     octx.beginPath();
     octx.moveTo(0, WATER_RECT.y * sy);
     octx.lineTo(w, WATER_RECT.y * sy);
     octx.stroke();
 
-    octx.fillStyle = 'rgba(71, 85, 105, 0.58)';
+    octx.fillStyle = 'rgba(71, 85, 105, 0.62)';
     octx.fillRect(PIER_RECT.x * sx, PIER_RECT.y * sy, PIER_RECT.w * sx, PIER_RECT.h * sy);
     octx.fillRect(
       EAST_PIER_RECT.x * sx,
@@ -7257,23 +7338,23 @@ function getRadarBackdrop(w: number, h: number): HTMLCanvasElement {
     }
 
     // City Block Building Footprints
-    octx.fillStyle = 'rgba(30, 41, 59, 0.72)';
-    octx.strokeStyle = 'rgba(100, 116, 139, 0.25)';
-    octx.lineWidth = 1;
+    octx.fillStyle = 'rgba(30, 41, 59, 0.76)';
+    octx.strokeStyle = 'rgba(100, 116, 139, 0.28)';
+    octx.lineWidth = 1.2;
     for (const b of BUILDINGS) {
       octx.fillRect(b.x * sx, b.y * sy, b.w * sx, b.h * sy);
       octx.strokeRect(b.x * sx, b.y * sy, b.w * sx, b.h * sy);
     }
 
     // Highlight Walk-In Palm Grand Hotel & Apex Corp HQ subtly on Radar
-    octx.fillStyle = 'rgba(244, 114, 182, 0.36)';
+    octx.fillStyle = 'rgba(244, 114, 182, 0.34)';
     octx.fillRect(
       PALM_GRAND_INTERIOR.x * sx,
       PALM_GRAND_INTERIOR.y * sy,
       PALM_GRAND_INTERIOR.w * sx,
       PALM_GRAND_INTERIOR.h * sy
     );
-    octx.fillStyle = 'rgba(56, 189, 248, 0.36)';
+    octx.fillStyle = 'rgba(56, 189, 248, 0.34)';
     octx.fillRect(
       APEX_OFFICE_INTERIOR.x * sx,
       APEX_OFFICE_INTERIOR.y * sy,
@@ -7281,16 +7362,36 @@ function getRadarBackdrop(w: number, h: number): HTMLCanvasElement {
       APEX_OFFICE_INTERIOR.h * sy
     );
 
+    // Crisp Area & District Names directly over city blocks & piers
+    const labelFontSize = Math.round(w * (expanded ? 0.0175 : 0.022));
+    octx.font = `700 ${labelFontSize}px system-ui, -apple-system, sans-serif`;
+    octx.textAlign = 'center';
+    octx.textBaseline = 'middle';
+    octx.lineJoin = 'round';
+    octx.lineWidth = Math.max(2.5, w * 0.0048);
+    octx.strokeStyle = 'rgba(9, 7, 20, 0.92)';
+
+    for (const area of RADAR_AREA_LABELS) {
+      if (!expanded && !area.compact) continue;
+      const ax = area.x * sx;
+      const ay = area.y * sy;
+      octx.strokeText(area.text, ax, ay);
+      octx.fillStyle =
+        area.color ?? (area.compact ? 'rgba(226, 232, 240, 0.88)' : 'rgba(148, 163, 184, 0.82)');
+      octx.fillText(area.text, ax, ay);
+    }
+
     // Subtle North compass badge at top-center
-    octx.fillStyle = 'rgba(148, 163, 184, 0.55)';
-    octx.font = `700 ${Math.round(w * 0.032)}px ui-monospace, SFMono-Regular, monospace`;
+    octx.fillStyle = 'rgba(148, 163, 184, 0.65)';
+    octx.font = `700 ${Math.round(w * 0.026)}px ui-monospace, SFMono-Regular, monospace`;
     octx.textAlign = 'center';
     octx.textBaseline = 'top';
-    octx.fillText('N', w * 0.5, 4);
+    octx.fillText('N', w * 0.5, 6);
   }
   cachedRadarBackdrop = off;
   cachedRadarW = w;
   cachedRadarH = h;
+  cachedRadarExpanded = expanded;
   return off;
 }
 
@@ -7321,10 +7422,10 @@ function drawRadarOverlay(
   const h = canvas.height;
   const sx = w / WORLD_WIDTH;
   const sy = h / WORLD_HEIGHT;
-  const uiScale = w / 192;
+  const uiScale = w / 230;
 
-  // Blit cached static city map in 1 drawImage call
-  ctx.drawImage(getRadarBackdrop(w, h), 0, 0);
+  // Blit cached static city map + area names in 1 drawImage call
+  ctx.drawImage(getRadarBackdrop(w, h, showLabels), 0, 0);
 
   // Shadow Alley Hideouts (glowing teal rings when player has Police Heat)
   if (showAlleyHideouts) {
