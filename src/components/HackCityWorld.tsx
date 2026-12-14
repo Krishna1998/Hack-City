@@ -42,11 +42,13 @@ import { createCityBuilding, cityBuildingHeight } from '../game/architecture';
 import { createFramePacer, createRenderQuality, renderPixelRatio, renderFogRange, RENDER_TIERS, type GraphicsMode, type RenderStats } from '../game/renderQuality';
 import { behindYaw, cameraClearance, cameraElevation, createFollowCamera, orbitCamera, recenterFollowCamera,
   updateCameraClearance, updateFollowCamera, walkInput, wrapAngle } from '../game/followCamera';
+import { batchRigidMeshes, rigControls, createFastMaterialPipeline, createDistanceCar } from '../game/renderOptimizations';
+import { createNavigationBudget, type PendingRoute } from '../game/navigationBudget';
 import { createPalmTree3D, createStreetLandscaping } from '../game/landscaping';
 import {
   AMBIENT_TRAFFIC_PRIORITY, PLAYER_RADIUS, NPC_RADIUS, advanceTraffic, circle, clearSegment, createAmbientTraffic,
   createCollisionWorld, createDynamicCollisionIndex, findVehicleExit, getAmbientTrafficLimit, moveVehicle, moveWalker,
-  nearestClear, overlaps, planWalk, vehicleShape,
+  nearestClear, overlaps, planWalkSteps, vehicleShape,
   type Body, type DynamicCollisionIndex, type Point, type TrafficVehicle, type VehiclePose,
 } from '../game/collision';
 import {
@@ -1923,31 +1925,29 @@ export function HackCityWorld({
     return best;
   };
   // Cached navigation paths are calculated only when a goal changes or a route is obstructed.
-  const routesRef=useRef(new Map<string,{goal:Point;points:Point[]|null;retryAt:number}>());
-  const nextNpcSearchRef=useRef(0);
+  const routesRef=useRef(new Map<string,PendingRoute>());
+  const navBudgetRef=useRef(createNavigationBudget());
   const routePoint=(id:string,from:Point,goal:Point,blocked:(p:Point)=>boolean,now:number)=>{
     let route=routesRef.current.get(id);
     const changed=!route||Math.hypot(route.goal.x-goal.x,route.goal.y-goal.y)>12;
     const due=!route||now>=route.retryAt;
     const player=id==='player';
-    if((changed&&(player||due))||(!route?.points&&due)) {
-      // Moving targets often need only a straight segment; spread costly A* jobs across frames.
-      if(!player&&clearSegment(from,goal,blocked)) {
-        route={goal:{...goal},points:[{...goal}],retryAt:now+250};
-      } else if(player||now>=nextNpcSearchRef.current) {
-        if(!player)nextNpcSearchRef.current=now+45;
-        route={goal:{...goal},points:planWalk(from,goal,blocked),retryAt:now+(player?900:450)};
+    if((!route?.planner&&(changed&&(player||due)||(!route?.points&&due)))||(player&&changed)){
+      // Nearby clear routes are cheap; longer or obstructed routes run in a capped cooperative queue.
+      if(Math.hypot(goal.x-from.x,goal.y-from.y)<180&&clearSegment(from,goal,blocked)){
+        route={goal:{...goal},points:[{...goal}],retryAt:now+300};
+      }else{
+        route={goal:{...goal},points:null,retryAt:now+700,planner:planWalkSteps({...from},{...goal},blocked)};
       }
-      if(route)routesRef.current.set(id,route);
+      routesRef.current.set(id,route);
     }
-    if(!route)return {point:null,done:false};
-    if(!route.points)return {point:null,done:false};
+    if(!route||!route.points)return {point:null,done:false};
     while(route.points.length&&Math.hypot(route.points[0].x-from.x,route.points[0].y-from.y)<4)route.points.shift();
     return {point:route.points[0]??null,done:route.points.length===0};
   };
   const replanIfBlocked=(id:string,now:number)=>{
     const route=routesRef.current.get(id);
-    if(route&&now>=route.retryAt){route.points=null;route.retryAt=now;}
+    if(route&&!route.planner&&now>=route.retryAt){route.points=null;route.retryAt=now;}
   };
   const exitDrivenCar=()=>{
     const p=playerRef.current;
@@ -2357,7 +2357,7 @@ export function HackCityWorld({
     const container = mountRef.current;
     if (!container) return;
 
-    const isSoftwareGl = detectSoftwareWebGL();
+    let isSoftwareGl = detectSoftwareWebGL();
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
@@ -2371,6 +2371,11 @@ export function HackCityWorld({
       return;
     }
 
+    const actualGl=renderer.getContext();
+    const gpuExtension=actualGl.getExtension('WEBGL_debug_renderer_info');
+    const gpuName=String(actualGl.getParameter(gpuExtension?gpuExtension.UNMASKED_RENDERER_WEBGL:actualGl.RENDERER)||'Unknown GPU');
+    const rendererAA=actualGl.getContextAttributes()?.antialias===true;
+    isSoftwareGl=/SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpuName)||(!gpuExtension&&isSoftwareGl);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.15;
@@ -2543,10 +2548,24 @@ export function HackCityWorld({
     freezeStatic(roadNetwork);
 
     // Skip whole off-camera visual groups, preserving nearby shadow casters.
-    const cullables:{root:THREE.Object3D;wrapper:THREE.Group;radius:number;centerY:number}[]=[];
-    const addCullable=(root:THREE.Object3D,radius:number,centerY=0,stationary=false)=>{
+    const retiredGeometries=new Set<THREE.BufferGeometry>();
+    let batchedDrawCalls=0;
+    const batchRig=(rig:{group:THREE.Group})=>{
+      batchedDrawCalls+=batchRigidMeshes(rig.group,rigControls(rig),retiredGeometries);
+    };
+    const skipHiddenMatrices=(object:THREE.Object3D)=>{
+      const update=object.updateMatrixWorld.bind(object);
+      object.updateMatrixWorld=(force?:boolean)=>{if(object.visible)update(force);};
+    };
+    const cullables:{root:THREE.Object3D;wrapper:THREE.Group;radius:number;centerY:number;detail?:THREE.Group;proxy?:THREE.Group}[]=[];
+    const addCullable=(root:THREE.Object3D,radius:number,centerY=0,stationary=false,proxy?:THREE.Group)=>{
       const wrapper=new THREE.Group();
-      wrapper.add(root);scene.add(wrapper);
+      let detail:THREE.Group|undefined;
+      if(proxy){
+        detail=new THREE.Group();detail.add(root);skipHiddenMatrices(detail);
+        proxy.visible=false;wrapper.add(detail,proxy);
+      }else wrapper.add(root);
+      scene.add(wrapper);
       if(stationary) freezeStatic(wrapper);
       else {
         // Three normally visits even invisible descendants during its matrix update.
@@ -2554,7 +2573,7 @@ export function HackCityWorld({
         const update=wrapper.updateMatrixWorld.bind(wrapper);
         wrapper.updateMatrixWorld=(force?:boolean)=>{if(wrapper.visible)update(force);};
       }
-      cullables.push({root,wrapper,radius,centerY});
+      cullables.push({root,wrapper,radius,centerY,detail,proxy});
     };
     const visibilityFrustum=new THREE.Frustum(), viewProjection=new THREE.Matrix4();
     const visibilitySphere=new THREE.Sphere();
@@ -2608,6 +2627,7 @@ export function HackCityWorld({
     for (const sl of STREET_LIGHTS) {
       const lamp = createStreetLamp3D('#FFD1A0');
       lamp.position.set(sl.x / SCALE,0,sl.y / SCALE);
+      batchedDrawCalls+=batchRigidMeshes(lamp,new Set(),retiredGeometries);
       addCullable(lamp,12,4,true);
       let glowMat=lampGlowMaterials.get('#FFD1A0');
       if(!glowMat) {
@@ -2656,7 +2676,7 @@ export function HackCityWorld({
     // ==================== 3D PLAYABLE CHARACTER & 3 NPCs ====================
     const playerRig = createCharacterModel('player', shadowTex);
     playerRig.group.position.set(initX, 0, initZ);
-    scene.add(playerRig.group);
+    batchRig(playerRig);scene.add(playerRig.group);
 
     const npcRigs = {} as Record<NpcId, CharacterRig>;
     for (const id of NPC_ORDER) {
@@ -2667,7 +2687,7 @@ export function HackCityWorld({
         Math.cos(spot.facing),
         Math.sin(spot.facing)
       );
-      addCullable(npcRigs[id].group,7,1.5);
+      batchRig(npcRigs[id]);addCullable(npcRigs[id].group,7,1.5);
     }
 
     // Click-to-Walk 3D Waypoint Ring
@@ -2697,7 +2717,8 @@ export function HackCityWorld({
       });
       rig.group.position.set(v.x / SCALE, 0, v.y / SCALE);
       rig.group.rotation.y = Math.atan2(Math.cos(v.angle), Math.sin(v.angle));
-      addCullable(rig.group,10,2);
+      batchRig(rig);
+      addCullable(rig.group,10,2,false,createDistanceCar(v.bodyColor,v.stripeColor,true,shadowTex));
       drivableRigs.set(v.id, rig);
     }
 
@@ -2719,7 +2740,8 @@ export function HackCityWorld({
       rig.group.visible = startActive;
       rig.group.position.set(car.x / SCALE, 0, car.y / SCALE);
       rig.group.rotation.y = Math.atan2(Math.cos(car.angle), Math.sin(car.angle));
-      addCullable(rig.group, 10, 2);
+      batchRig(rig);
+      addCullable(rig.group,10,2,false,createDistanceCar(car.color,car.isPolice?'#38BDF8':'#E2E8F0',false,shadowTex,car.isPolice));
       return Object.assign(car, { rig, brakeTimer: 0, trafficRank });
     });
     let prevTrafficClockMin = worldRef.current.clockMinutes;
@@ -2735,7 +2757,7 @@ export function HackCityWorld({
       if (typeof def.stationaryFacing === 'number') {
         rig.group.rotation.y = def.stationaryFacing;
       }
-      addCullable(rig.group,10,2);
+      batchRig(rig);addCullable(rig.group,10,2);
       const citizen: AmbientCitizen = {
         id: def.id,
         name: def.name,
@@ -2771,7 +2793,7 @@ export function HackCityWorld({
     // 3D VCPD Precinct Lockup Holding Cell (East Waterfront Precinct Lot) — frustum-culled
     const policeLockup = createPoliceLockupCell3D(maxAniso);
     policeLockup.group.position.set(LOCKUP_POS.x / SCALE, 0, LOCKUP_POS.y / SCALE);
-    addCullable(policeLockup.group, 14, 3);
+    batchRig(policeLockup);addCullable(policeLockup.group, 14, 3);
 
     // 3D Apex Corp Outdoor Office Workspace & Filter-Chai Plaza for Siddharth "Sid" Sharma — frustum-culled
     const officeWorkspace = createOfficeWorkspace3D(maxAniso);
@@ -2780,7 +2802,7 @@ export function HackCityWorld({
       0,
       SID_OFFICE_PLAZA.pavilionY / SCALE
     );
-    addCullable(officeWorkspace.group, 18, 3);
+    batchRig(officeWorkspace);addCullable(officeWorkspace.group, 18, 3);
 
     // 3D Walk-In Apex Corp Office Building Interior + Redesigned 10G Fiber Internet Hub — frustum-culled
     const apexOfficeInterior = createApexOfficeInterior3D(maxAniso);
@@ -2789,7 +2811,7 @@ export function HackCityWorld({
       0,
       APEX_OFFICE_INTERIOR.centerY / SCALE
     );
-    addCullable(apexOfficeInterior.group, 28, 12);
+    batchRig(apexOfficeInterior);addCullable(apexOfficeInterior.group, 28, 12);
 
     // 3D Walk-In Palm Grand Luxury Hotel Interior + Sunset Lounge & Suite — frustum-culled
     const palmGrandHotel = createPalmGrandHotel3D(maxAniso);
@@ -2798,7 +2820,9 @@ export function HackCityWorld({
       0,
       PALM_GRAND_INTERIOR.centerY / SCALE
     );
-    addCullable(palmGrandHotel.group, 34, 8);
+    batchRig(palmGrandHotel);addCullable(palmGrandHotel.group, 34, 8);
+    // Hidden interior floors otherwise still traverse large mesh hierarchies each frame.
+    [apexOfficeInterior.interiorGroup,apexOfficeInterior.upperFloorsGroup,palmGrandHotel.interiorGroup,palmGrandHotel.upperFloorsGroup].forEach(skipHiddenMatrices);
 
     // 4 Dedicated 3D VCPD Police Pursuit Cruisers (scale dynamically across 1-5 Wanted Stars!)
     const pursuitList: PolicePursuitUnit[] = [0, 1, 2, 3].map((idx) => {
@@ -2809,7 +2833,7 @@ export function HackCityWorld({
         shadowTex,
       });
       rig.group.visible = false;
-      addCullable(rig.group,10,2);
+      batchRig(rig);addCullable(rig.group,10,2,false,createDistanceCar('#090F1E','#38BDF8',false,shadowTex,true));
       return {
         id: `vcpd-pursuit-${idx}`,
         active: false,
@@ -2920,7 +2944,7 @@ export function HackCityWorld({
     // 3D Police Helicopter for Downtown Bank Heist
     const chopper = createPoliceChopper3D();
     chopper.group.position.set(58, 28, 48);
-    scene.add(chopper.group);
+    batchRig(chopper);scene.add(chopper.group);
 
     // 3D Harbor Pier 9 Getaway Speedboat & Sting Beacon
     const getawayBoat = createGetawayBoat3D();
@@ -2931,7 +2955,7 @@ export function HackCityWorld({
     );
     getawayBoat.group.rotation.y = Math.PI * 0.15;
     getawayBoat.group.visible = false;
-    scene.add(getawayBoat.group);
+    batchRig(getawayBoat);scene.add(getawayBoat.group);
 
     // 3D Dynamic Side-Quest Beacon
     const questBeacon = createQuestBeacon3D();
@@ -3151,6 +3175,13 @@ export function HackCityWorld({
         softwareTimerId = window.setTimeout(tick, 34);
       }
     };
+    const directEffects=new Set<THREE.Object3D>([policeLockup.redBeacon,policeLockup.blueBeacon]);
+    for(const rig of [...drivableRigs.values(),...trafficList.map(c=>c.rig),...pursuitList.map(c=>c.rig)]){
+      if(rig.sirenRed)directEffects.add(rig.sirenRed);
+      if(rig.sirenBlue)directEffects.add(rig.sirenBlue);
+    }
+    const fastPipeline=createFastMaterialPipeline(scene,directEffects);
+    let sampleSim=0,sampleRender=0,sampleCount=0;
     const surfaceBumps=new Map<THREE.MeshStandardMaterial,THREE.Texture>();
     scene.traverse(o=>{
       if(o instanceof THREE.Mesh){
@@ -3161,6 +3192,10 @@ export function HackCityWorld({
     });
     const applyQuality=()=>{
       const tier=RENDER_TIERS[quality.tier];
+      const fast=quality.tier>=2;
+      fastPipeline.setActive(fast);
+      scene.environment=fast?null:envTex;
+      neonRimLight.visible=!fast;bankStrobeLight.visible=!fast;localGlowLight.visible=!fast;
       const ratio=renderPixelRatio(quality.tier,viewportWidth,viewportHeight,window.devicePixelRatio);
       if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio);
       camera.far=tier.far;
@@ -3181,7 +3216,7 @@ export function HackCityWorld({
     applyQuality();
     const updateQuality=(now:number)=>{
       if(quality.setMode(graphicsRef.current.graphicsMode,now)){
-        applyQuality();sampleFrames=0;sampleStart=now;
+        applyQuality();sampleFrames=0;sampleStart=now;sampleSim=0;sampleRender=0;sampleCount=0;
       }
       sampleFrames++;
       const duration=now-sampleStart;
@@ -3190,7 +3225,11 @@ export function HackCityWorld({
       sampleFrames=0;sampleStart=now;
       if(quality.sample(fps,now))applyQuality();
       graphicsRef.current.onRenderStats?.({fps:Math.round(fps),tier:quality.tier,software:isSoftwareGl,
-        width:canvas.width,height:canvas.height,antialias:renderer.getContext().getContextAttributes()?.antialias===true});
+        width:canvas.width,height:canvas.height,antialias:rendererAA,fast:fastPipeline.active,
+        drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,
+        simMs:Math.round(sampleSim/Math.max(1,sampleCount)*10)/10,
+        renderMs:Math.round(sampleRender/Math.max(1,sampleCount)*10)/10,gpu:gpuName,batched:batchedDrawCalls});
+      sampleSim=0;sampleRender=0;sampleCount=0;
     };
 
     let previousCheckpoint=false;
@@ -3241,7 +3280,7 @@ export function HackCityWorld({
       const frameNow=performance.now();
       if(document.hidden) {
         clock.getDelta();
-        sampleStart=frameNow;sampleFrames=0;lastFrameAt=frameNow;quality.reset();pacer.reset();
+        sampleStart=frameNow;sampleFrames=0;sampleSim=0;sampleRender=0;sampleCount=0;lastFrameAt=frameNow;quality.reset();pacer.reset();
         frameId=requestAnimationFrame(tick);return;
       }
       if(!isSoftwareGl&&!pacer.shouldRender(frameNow)){scheduleNextFrame();return;}
@@ -3263,6 +3302,7 @@ export function HackCityWorld({
       if(isCheckpoint&&!previousCheckpoint)resolveNewCheckpoint();
       if(isCheckpoint!==previousCheckpoint)routesRef.current.clear();
       previousCheckpoint=isCheckpoint;
+      navBudgetRef.current.advance(routesRef.current,Date.now(),2.5);
 
       // Dynamic Day/Night (Neon Sunset <-> Deep Midnight) & Weather Lighting
       const themeKey = `${wState.clockMinutes}:${wState.weather}:${cityLightingRef.current}`;
@@ -5530,7 +5570,7 @@ export function HackCityWorld({
       visibilityFrustum.setFromProjectionMatrix(viewProjection);
       const shadowMs=RENDER_TIERS[quality.tier].shadowMs;
       const refreshShadow=renderer.shadowMap.enabled&&frameNow-lastShadowAt>=shadowMs;
-      for(const {root,wrapper,radius,centerY} of cullables) {
+      for(const {root,wrapper,radius,centerY,detail,proxy} of cullables) {
         if(!root.visible){wrapper.visible=false;continue;}
         const x=root.position.x,z=root.position.z;
         visibilitySphere.center.set(x,root.position.y+centerY,z);
@@ -5538,12 +5578,23 @@ export function HackCityWorld({
         const shadowRange=48+radius;
         const nearShadow=refreshShadow&&(x-px3)**2+(z-pz3)**2<shadowRange**2;
         wrapper.visible=nearShadow||visibilityFrustum.intersectsSphere(visibilitySphere);
+        if(detail&&proxy&&wrapper.visible){
+          const limit=quality.tier>=3?30:42;
+          const distance=(x-px3)**2+(z-pz3)**2;
+          const far=fastPipeline.active&&distance>limit*limit;
+          detail.visible=!far;proxy.visible=far;
+          if(far){proxy.position.copy(root.position);proxy.quaternion.copy(root.quaternion);proxy.scale.copy(root.scale);}
+        }
       }
       if(refreshShadow) {
         renderer.shadowMap.needsUpdate=true;lastShadowAt=frameNow;
       }
       frameDynamicIndexRef.current = null;
+      fastPipeline.sync();
+      const submitStart=performance.now();
+      sampleSim+=submitStart-frameNow;
       renderer.render(scene, camera);
+      sampleRender+=performance.now()-submitStart;sampleCount++;
 
       // Update Corner Radar Minimap at 10 Hz (using cached HiDPI static city backdrop)
       radarTimer += dt;
@@ -5861,7 +5912,9 @@ export function HackCityWorld({
       canvas.removeEventListener('webglcontextlost', onContextLost);
       canvas.removeEventListener('webglcontextrestored', onContextRestored);
 
-      const geometries = new Set<THREE.BufferGeometry>();
+      fastPipeline.dispose();
+      routesRef.current.clear();
+      const geometries = new Set<THREE.BufferGeometry>(retiredGeometries);
       const materials = new Set<THREE.Material>();
       const textures = new Set<THREE.Texture>([shadowTex,asphaltTex,pavingTex,woodTex,waterTex]);
       scene.traverse((obj) => {

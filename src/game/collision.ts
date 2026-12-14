@@ -247,10 +247,22 @@ export function clearSegment(from:Point,to:Point,blocked:(p:Point)=>boolean):boo
 }
 
 /** On-demand A* for click-to-walk and NPC patrols. Direct clear paths cost no grid search. */
-export function planWalk(from:Point,requested:Point,blocked:(p:Point)=>boolean):Point[]|null {
-  const goal=nearestClear(requested,blocked,95);
+/** Incremental A*: callers can pause between small search batches without changing collision rules. */
+export function* planWalkSteps(from:Point,requested:Point,blocked:(p:Point)=>boolean):Generator<void,Point[]|null,unknown> {
+  // Yield during the nearest-clear search too (blocked destination inside a building).
+  let goal:Point|null=!blocked(requested)?{...requested}:null;
+  let probes=0;
+  for(let r=5;r<=95&&!goal;r+=5){
+    const count=Math.max(8,Math.ceil(2*Math.PI*r/7));
+    for(let i=0;i<count;i++){
+      const angle=i/count*2*Math.PI,p={x:requested.x+Math.cos(angle)*r,y:requested.y+Math.sin(angle)*r};
+      if(!blocked(p)){goal=p;break;}
+      if(++probes%24===0)yield;
+    }
+  }
   if(!goal)return null;
   if(clearSegment(from,goal,blocked))return [goal];
+  yield;
   const step=12,cols=Math.ceil(WORLD_WIDTH/step)+1,rows=Math.ceil(WORLD_HEIGHT/step)+1;
   const size=cols*rows,g=new Float64Array(size);g.fill(Infinity);
   const previous=new Int32Array(size);previous.fill(-1);
@@ -275,6 +287,7 @@ export function planWalk(from:Point,requested:Point,blocked:(p:Point)=>boolean):
   const sx=Math.round(from.x/step),sy=Math.round(from.y/step);
   // A current character need not be standing exactly on the navigation grid.
   for(let y=Math.max(0,sy-2);y<=Math.min(rows-1,sy+2);y++)for(let x=Math.max(0,sx-2);x<=Math.min(cols-1,sx+2);x++){
+    if(++probes%16===0)yield;
     const id=y*cols+x,p=point(id);
     if(!valid(id)||!clearSegment(from,p,blocked))continue;
     g[id]=Math.hypot(p.x-from.x,p.y-from.y);push({id,score:g[id]+heuristic(p)});
@@ -282,6 +295,7 @@ export function planWalk(from:Point,requested:Point,blocked:(p:Point)=>boolean):
   let end=-1,visits=0;
   while(heap.length&&visits<20000){
     const {id}=pop();if(closed[id])continue;closed[id]=1;visits++;
+    if(visits%12===0)yield;
     const p=point(id);
     if(heuristic(p)<step*2.2&&clearSegment(p,goal,blocked)){end=id;break;}
     const x=id%cols,y=Math.floor(id/cols);
@@ -304,10 +318,19 @@ export function planWalk(from:Point,requested:Point,blocked:(p:Point)=>boolean):
   let pos=from,index=0;
   while(index<points.length) {
     let next=index;
-    while(next+1<points.length&&clearSegment(pos,points[next+1],blocked))next++;
+    while(next+1<points.length&&clearSegment(pos,points[next+1],blocked)){next++;if(++probes%12===0)yield;}
     result.push(points[next]);pos=points[next];index=next+1;
+    if(++probes%12===0)yield;
   }
   return result;
+}
+
+/** Synchronous compatibility API for non-frame-loop callers and regression tests. */
+export function planWalk(from:Point,requested:Point,blocked:(p:Point)=>boolean):Point[]|null {
+  const planner=planWalkSteps(from,requested,blocked);
+  let result=planner.next();
+  while(!result.done)result=planner.next();
+  return result.value;
 }
 
 export function findVehicleExit(car:VehiclePose,blocked:(p:Point)=>boolean,corridorBlocked?:(p:Point)=>boolean):Point|null {

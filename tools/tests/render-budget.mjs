@@ -1,16 +1,14 @@
 import assert from 'node:assert/strict';
 import {createRenderQuality,createFramePacer,parseGraphicsMode,renderPixelRatio,renderFogRange,RENDER_TIERS} from '../../src/game/renderQuality.ts';
 const q=createRenderQuality(false,false);
-assert.equal(q.tier,1);
-assert(!q.sample(15,1000),'one short stutter must not degrade imagery');
-assert(!q.sample(60,2000));
-assert(!q.sample(40,3000));assert(!q.sample(40,4000));assert(q.sample(40,5000));assert.equal(q.tier,2);
-assert(!q.sample(30,6000));assert(!q.sample(30,7000));assert(q.sample(30,8000));assert.equal(q.tier,3);
-for(let i=1;i<=29;i++)assert(!q.sample(10,8000+i*1000),'hardware GPU must never enter software fallback');
-for(let i=1;i<=30;i++)q.sample(60,37000+i*1000);
-assert.equal(q.tier,1,'recover detail after sustained good FPS');
+assert.equal(q.tier,2,'start on the fast HD renderer');
+assert(!q.sample(15,1000));assert(!q.sample(60,2000));
+assert(!q.sample(40,3000));assert(!q.sample(40,4000));assert(q.sample(40,5000));assert.equal(q.tier,3);
+for(let i=1;i<=29;i++)assert(!q.sample(10,5000+i*1000),'hardware GPU must never enter software fallback');
+for(let i=1;i<=30;i++)q.sample(60,34000+i*1000);
+assert.equal(q.tier,2,'recover sharp detail without falling back to heavy PBR');
 assert(q.setMode('high',68000));assert.equal(q.tier,0);
-assert(!q.sample(12,69000),'explicit high override stays high');
+assert(!q.sample(12,69000));
 assert(q.setMode('smooth',70000));assert.equal(q.tier,2);
 assert(!q.sample(32,71000));assert(!q.sample(32,72000));assert(q.sample(32,73000));assert.equal(q.tier,3);
 assert.equal(createRenderQuality(true,false).tier,2);
@@ -36,6 +34,7 @@ for(let i=0;i<4;i++){
   }
 }
 assert.equal(renderPixelRatio(2,1920,1080,1),1,'Smooth HD renders full HD at standard DPR');
+assert.equal(renderPixelRatio(3,1920,1080,1),1,'Adaptive HD also retains full HD on 1080p hardware');
 console.log('Hardware 1080p clarity floor, distance-only fog and graphics recovery passed.');
 for(const refresh of [30,60,75,90,120,144,165,240]){
   const pacer=createFramePacer();let frames=0;

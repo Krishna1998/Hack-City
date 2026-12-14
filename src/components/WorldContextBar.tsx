@@ -232,6 +232,13 @@ export function WorldContextBar({
                 <span>{renderStats.width} × {renderStats.height} render</span>
                 <span>{renderStats.antialias?'Anti-aliasing on':'Anti-aliasing off'}</span>
               </div>}
+              {renderStats&&<details className="text-[10px] text-slate-400 border border-white/10 rounded-lg p-2">
+                <summary className="cursor-pointer text-slate-300">Renderer diagnostics</summary>
+                <div className="mt-1.5 break-words">{renderStats.gpu}</div>
+                <div>{renderStats.fast?'Fast HD renderer':'Full PBR renderer'} · {renderStats.drawCalls} draw calls</div>
+                <div>{renderStats.triangles.toLocaleString()} triangles · {renderStats.batched} merged draws</div>
+                <div>CPU simulation {renderStats.simMs} ms · render submission {renderStats.renderMs} ms</div>
+              </details>}
               <div className="grid grid-cols-3 gap-1">
                 {(['auto','smooth','high'] as const).map(mode=>(
                   <button key={mode} type="button" aria-pressed={graphicsMode===mode}
@@ -239,7 +246,7 @@ export function WorldContextBar({
                     className={`capitalize py-2 rounded-lg text-xs font-semibold border ${graphicsMode===mode?'bg-cyan-500/20 border-cyan-400/55 text-cyan-100':'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'}`}>{mode}</button>
                 ))}
               </div>
-              <p className="text-[10px] leading-snug text-slate-400">{renderStats?.software?'Software renderer detected. Enable browser hardware acceleration for best performance.':'Auto balances clear visuals and FPS. Smooth retains HD clarity and reduces expensive effects; High maximizes detail.'}</p>
+              <p className="text-[10px] leading-snug text-slate-400">{renderStats?.software?'Software renderer detected. Enable browser graphics acceleration; FPS depends on the hardware GPU.':'Fast HD v3: Auto and Smooth use an optimized lighting engine at sharp resolution. High uses full reflections and shadows.'}</p>
             </fieldset>
             <div className="h-px bg-white/10" />
             {/* Art direction is separate from the simulation clock. */}
