@@ -228,6 +228,10 @@ export function WorldContextBar({
                 <span className="text-slate-300">{renderStats?RENDER_TIERS[renderStats.tier].label:'Starting renderer…'}</span>
                 <span className="font-mono tabular-nums text-cyan-300">{renderStats?renderStats.fps+' FPS':'— FPS'}</span>
               </div>
+              {renderStats&&<div className="flex justify-between text-[10px] text-slate-400">
+                <span>{renderStats.width} × {renderStats.height} render</span>
+                <span>{renderStats.antialias?'Anti-aliasing on':'Anti-aliasing off'}</span>
+              </div>}
               <div className="grid grid-cols-3 gap-1">
                 {(['auto','smooth','high'] as const).map(mode=>(
                   <button key={mode} type="button" aria-pressed={graphicsMode===mode}
@@ -235,7 +239,7 @@ export function WorldContextBar({
                     className={`capitalize py-2 rounded-lg text-xs font-semibold border ${graphicsMode===mode?'bg-cyan-500/20 border-cyan-400/55 text-cyan-100':'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'}`}>{mode}</button>
                 ))}
               </div>
-              <p className="text-[10px] leading-snug text-slate-400">{renderStats?.software?'Software renderer detected. Enable browser hardware acceleration for best performance.':'Auto adjusts graphics to reduce lag. Smooth prioritizes FPS; High prioritizes detail.'}</p>
+              <p className="text-[10px] leading-snug text-slate-400">{renderStats?.software?'Software renderer detected. Enable browser hardware acceleration for best performance.':'Auto balances clear visuals and FPS. Smooth retains HD clarity and reduces expensive effects; High maximizes detail.'}</p>
             </fieldset>
             <div className="h-px bg-white/10" />
             {/* Art direction is separate from the simulation clock. */}

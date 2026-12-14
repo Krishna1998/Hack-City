@@ -24,11 +24,11 @@ export function createSurfaceTexture(kind: Surface, anisotropy: number): THREE.C
     let base:number[], noise = (random()-.5)*17;
     if(kind==='asphalt') {
       // Neutral warm aggregate, with compacted binder and flecks of stone.
-      base = [125,120,113];
+      base = [107,107,104];
       const patch=sample(layers[0],x,y),aggregate=sample(layers[1],x,y),grain=sample(layers[2],x,y);
-      noise=(patch-.5)*30+(aggregate-.5)*25+(grain-.5)*95+(random()-.5)*35;
-      if(grain>.78)noise+=22;
-      if(grain<.18)noise-=19;
+      noise=(patch-.5)*12+(aggregate-.5)*14+(grain-.5)*40+(random()-.5)*14;
+      if(grain>.78)noise+=8;
+      if(grain<.18)noise-=8;
     } else if(kind==='paving') {
       const seam = x%64<2 || (y+(Math.floor(x/64)%2)*32)%64<2;
       base = seam ? [102,86,75] : [183,164,141];
@@ -98,7 +98,7 @@ function roadMarkBatch(marks: Mark[], mat: THREE.Material, height:number) {
 export function createRoadNetwork(scale:number, asphalt:THREE.Texture) {
   const group=new THREE.Group();
   const material=new THREE.MeshStandardMaterial({
-    color:0xd5c4ae,map:asphalt,bumpMap:asphalt,bumpScale:.018,
+    color:0xc4c2ba,map:asphalt,bumpMap:asphalt,bumpScale:.009,
     roughness:.98,metalness:0,envMapIntensity:.04,
   });
   const horizontal=ROAD_RECTS.filter(r=>r.w>r.h);

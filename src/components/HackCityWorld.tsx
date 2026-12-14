@@ -39,7 +39,7 @@ import {
 import { computeCityVisualTheme, type CityLightingMode } from '../game/dayNightTheme';
 import { createRoadNetwork, createSurfaceTexture, tileTop } from '../game/citySurfaces';
 import { createCityBuilding, cityBuildingHeight } from '../game/architecture';
-import { createFramePacer, createRenderQuality, renderPixelRatio, RENDER_TIERS, type GraphicsMode, type RenderStats } from '../game/renderQuality';
+import { createFramePacer, createRenderQuality, renderPixelRatio, renderFogRange, RENDER_TIERS, type GraphicsMode, type RenderStats } from '../game/renderQuality';
 import { behindYaw, cameraClearance, cameraElevation, createFollowCamera, orbitCamera, recenterFollowCamera,
   updateCameraClearance, updateFollowCamera, walkInput, wrapAngle } from '../game/followCamera';
 import { createPalmTree3D, createStreetLandscaping } from '../game/landscaping';
@@ -1128,7 +1128,7 @@ function getDistrictLabel(x: number, y: number): string {
 function detectSoftwareWebGL(): boolean {
   try {
     const probe = document.createElement('canvas');
-    const gl = probe.getContext('webgl2') || probe.getContext('webgl');
+    const gl = probe.getContext('webgl2',{powerPreference:'high-performance'}) || probe.getContext('webgl',{powerPreference:'high-performance'});
     if (!gl) return true;
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
     const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
@@ -2361,8 +2361,8 @@ export function HackCityWorld({
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        // Avoid multisampling the full 3D framebuffer on every frame.
-        antialias: false,
+        // Native hardware edge smoothing: no jagged, pixelated building borders.
+        antialias: !isSoftwareGl,
         alpha: true,
         powerPreference: 'high-performance',
       });
@@ -2380,7 +2380,7 @@ export function HackCityWorld({
     const pacer=createFramePacer(60);
     let viewportWidth=0, viewportHeight=0;
     renderer.shadowMap.enabled = RENDER_TIERS[quality.tier].shadowMs!==Infinity;
-    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
 
@@ -2409,7 +2409,8 @@ export function HackCityWorld({
     let renderTheme = initialTheme;
     const scene = new THREE.Scene();
     scene.background = null;
-    scene.fog = new THREE.FogExp2(initialTheme.fogHex, 0.0044 * initialTheme.fogDensityMult);
+    const initialFog=renderFogRange(quality.tier,initialTheme.fogDensityMult);
+    scene.fog = new THREE.Fog(initialTheme.fogHex,initialFog.near,initialFog.far);
 
     // Mandatory studio environment map for metallic cars & neon glass
     const pmrem = new THREE.PMREMGenerator(renderer);
@@ -2436,7 +2437,7 @@ export function HackCityWorld({
     moonKey.target.position.set(initX, 0, initZ);
     moonKey.castShadow = renderer.shadowMap.enabled;
     if (!isSoftwareGl) {
-      moonKey.shadow.mapSize.set(512,512);
+      moonKey.shadow.mapSize.set(1024,1024);
       moonKey.shadow.camera.near = 20;
       moonKey.shadow.camera.far = 260;
       moonKey.shadow.camera.left = -48;
@@ -2463,7 +2464,7 @@ export function HackCityWorld({
     localGlowLight.position.set(152.5, 5.5, 73.5);
     scene.add(localGlowLight);
 
-    const maxAniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+    const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     const shadowTex = createContactShadowTexture();
     const asphaltTex = createSurfaceTexture('asphalt',maxAniso);
     const pavingTex = createSurfaceTexture('paving',maxAniso);
@@ -2496,7 +2497,7 @@ export function HackCityWorld({
         color: 0xd9c3a4,
         map:pavingTex,
         bumpMap:pavingTex,
-        bumpScale:.033,
+        bumpScale:.017,
         roughness: 0.86,
         metalness: 0.08,
       })
@@ -3164,11 +3165,15 @@ export function HackCityWorld({
       if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio);
       camera.far=tier.far;
       camera.updateProjectionMatrix();
+      if(scene.fog instanceof THREE.Fog){
+        const haze=renderFogRange(quality.tier,renderTheme.fogDensityMult);
+        scene.fog.near=haze.near;scene.fog.far=haze.far;
+      }
       renderer.shadowMap.enabled=tier.shadowMs!==Infinity;
       moonKey.castShadow=renderer.shadowMap.enabled;
       rainGeo.setDrawRange(0,tier.rain*2);
       for(const [mat,texture] of surfaceBumps){
-        const bump=quality.tier<=1?texture:null;
+        const bump=quality.tier<=2?texture:null;
         if(mat.bumpMap!==bump){mat.bumpMap=bump;mat.needsUpdate=true;}
       }
       lastShadowAt=-Infinity;
@@ -3184,7 +3189,8 @@ export function HackCityWorld({
       const fps=sampleFrames*1000/duration;
       sampleFrames=0;sampleStart=now;
       if(quality.sample(fps,now))applyQuality();
-      graphicsRef.current.onRenderStats?.({fps:Math.round(fps),tier:quality.tier,software:isSoftwareGl});
+      graphicsRef.current.onRenderStats?.({fps:Math.round(fps),tier:quality.tier,software:isSoftwareGl,
+        width:canvas.width,height:canvas.height,antialias:renderer.getContext().getContextAttributes()?.antialias===true});
     };
 
     let previousCheckpoint=false;
@@ -3268,15 +3274,11 @@ export function HackCityWorld({
       const blendRate = Math.min(1, dt * 2.6);
 
       _targetFogColor.setHex(dayNight.fogHex);
-      if (scene.fog instanceof THREE.FogExp2) {
+      if (scene.fog instanceof THREE.Fog) {
         scene.fog.color.lerp(_targetFogColor, blendRate);
-        const baseFogDensity = isRain ? 0.0064 : isHeat ? 0.0056 : 0.0038;
-        scene.fog.density = THREE.MathUtils.damp(
-          scene.fog.density,
-          Math.max(baseFogDensity * dayNight.fogDensityMult, RENDER_TIERS[quality.tier].fog),
-          2.6,
-          dt
-        );
+        const haze=renderFogRange(quality.tier,dayNight.fogDensityMult);
+        scene.fog.near=THREE.MathUtils.damp(scene.fog.near,haze.near,2.6,dt);
+        scene.fog.far=THREE.MathUtils.damp(scene.fog.far,haze.far,2.6,dt);
       }
 
       _targetHemiSky.setHex(dayNight.hemiSkyHex);
@@ -3285,7 +3287,7 @@ export function HackCityWorld({
       hemiLight.groundColor.lerp(_targetHemiGround, blendRate);
       hemiLight.intensity = THREE.MathUtils.damp(
         hemiLight.intensity,
-        dayNight.hemiIntensity,
+        dayNight.hemiIntensity*.86,
         2.6,
         dt
       );
@@ -3338,7 +3340,7 @@ export function HackCityWorld({
 
       renderer.toneMappingExposure = THREE.MathUtils.damp(
         renderer.toneMappingExposure,
-        dayNight.exposure,
+        dayNight.exposure*.96,
         2.6,
         dt
       );
@@ -5390,7 +5392,7 @@ export function HackCityWorld({
         const palmDistance=RENDER_TIERS[quality.tier].palmDistance;
         const dx=pt.group.position.x-p.x/SCALE,dz=pt.group.position.z-p.y/SCALE;
         const distanceSquared=dx*dx+dz*dz;
-        const threshold=quality.tier===0?85:quality.tier===1?55:quality.tier===2?32:quality.tier===3?20:9;
+        const threshold=quality.tier===0?100:quality.tier===1?68:quality.tier===2?48:quality.tier===3?35:14;
         const lodDistance=threshold+(pt.low?-3:3);
         const low=distanceSquared>lodDistance*lodDistance;
         if(low!==pt.low){pt.setLowDetail(low);pt.low=low;}
@@ -5915,7 +5917,7 @@ export function HackCityWorld({
       {/* Atmospheric Theme Lighting Overlay (Neon Sunset <-> Deep Midnight) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-[5] hack-city-lighting-veil"
+        className="pointer-events-none absolute inset-0 z-[5] opacity-50 hack-city-lighting-veil"
       />
 
       {/* Brief Crimson Impact Vignette when Player is Hit by Oncoming Traffic */}
