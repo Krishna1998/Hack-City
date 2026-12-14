@@ -3,7 +3,9 @@ import { DirectorConsole, DirectorToolbar, type ConsoleTab } from './components/
 import { useHackathonDirector } from './hooks/useHackathonDirector';
 import { BurnerPhoneModal } from './components/BurnerPhoneModal';
 import { ChronicleEndingModal } from './components/ChronicleEndingModal';
+import { ControlsIntelModal } from './components/ControlsIntelModal';
 import { HackCityWorld } from './components/HackCityWorld';
+import { LandingShowcase } from './components/LandingShowcase';
 import { NpcSidebar } from './components/NpcSidebar';
 import { RightSideDock, type RightDockTab } from './components/RightSideDock';
 import { WorldContextBar } from './components/WorldContextBar';
@@ -86,6 +88,7 @@ import type {
 
 const STORAGE_KEY = 'hack_city_npc_sim_v1';
 const AUTOSPEAK_STORAGE_KEY = 'hack_city_autospeak_v1';
+const SKIP_LANDING_STORAGE_KEY = 'hack_city_skip_landing_v1';
 const MAX_MESSAGES_PER_NPC = 40;
 const MEMORY_COMPACT_THRESHOLD = 8;
 const MEMORY_KEEP_KEY_FACTS = 6;
@@ -455,6 +458,47 @@ export default function App() {
     nonce: number;
   } | null>(null);
   const [phoneOpen, setPhoneOpen] = useState<boolean>(false);
+  const [controlsOpen, setControlsOpen] = useState<boolean>(false);
+  const [skipLanding, setSkipLanding] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(SKIP_LANDING_STORAGE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [showLanding, setShowLanding] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(SKIP_LANDING_STORAGE_KEY) !== 'true';
+    } catch {
+      return true;
+    }
+  });
+
+  const handleToggleSkipLanding = useCallback((skip: boolean) => {
+    setSkipLanding(skip);
+    try {
+      window.localStorage.setItem(SKIP_LANDING_STORAGE_KEY, String(skip));
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  useEffect(() => {
+    if (showLanding) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+        return;
+      }
+      if (e.key === '?') {
+        e.preventDefault();
+        setControlsOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showLanding]);
   const [groupPartnerId, setGroupPartnerId] = useState<NpcId | null>(null);
   const [companionSkillCooldownUntil, setCompanionSkillCooldownUntil] =
     useState<number>(0);
@@ -5223,6 +5267,30 @@ export default function App() {
     handleGenerateAutoSideQuest,
   ]);
 
+  if (showLanding) {
+    return (
+      <LandingShowcase
+        skipOnNextVisit={skipLanding}
+        onToggleSkipOnNextVisit={handleToggleSkipLanding}
+        onEnterWorld={() => setShowLanding(false)}
+        onEnterWithNpc={(npcId) => {
+          setShowLanding(false);
+          setSim((prev) => ({ ...prev, activeNpcId: npcId }));
+          setDockTab('chat');
+          setDockOpen(true);
+        }}
+        onEnterWithMissions={() => {
+          setShowLanding(false);
+          setDirectorTab('missions');
+        }}
+        totalMemories={totalMemories}
+        totalClues={sim.clues.length}
+        credits={playerState.credits}
+        completedQuests={completedQuestsCount}
+      />
+    );
+  }
+
   return (
     <div className="h-dvh w-screen overflow-hidden flex flex-col bg-[#0B0917] text-slate-100">
       <WorldContextBar
@@ -5235,6 +5303,8 @@ export default function App() {
         hasActiveMission={Boolean(director.active)}
         hasMissionOffer={Boolean(director.offer)}
         sidebarOpen={mobileSidebarOpen}
+        playerCredits={playerState.credits}
+        wantedLevel={playerState.wantedLevel}
         onSelectDockTab={handleSelectDockTabFromBar}
         onToggleClock={handleToggleClock}
         onStepClock={handleStepClock}
@@ -5248,6 +5318,8 @@ export default function App() {
           setPhoneOpen(true);
           handleMarkAllPhoneRead();
         }}
+        onOpenShowcase={() => setShowLanding(true)}
+        onOpenControls={() => setControlsOpen(true)}
       />
 
       <DirectorToolbar director={director} player={playerState} onOpen={setDirectorTab}/>
@@ -5463,6 +5535,24 @@ export default function App() {
         onContinueRoam={() =>
           setChronicleState((prev) => ({ ...prev, open: false }))
         }
+      />
+      <ControlsIntelModal
+        open={controlsOpen}
+        player={playerState}
+        totalMemories={totalMemories}
+        totalClues={sim.clues.length}
+        activeCompanionId={activeCompanionId}
+        onClose={() => setControlsOpen(false)}
+        onOpenMissions={() => setDirectorTab('missions')}
+        onOpenPolice={() => setDirectorTab('police')}
+        onOpenBurnerPhone={() => {
+          setPhoneOpen(true);
+          handleMarkAllPhoneRead();
+        }}
+        onOpenShowcase={() => {
+          setControlsOpen(false);
+          setShowLanding(true);
+        }}
       />
     </div>
   );

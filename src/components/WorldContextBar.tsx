@@ -5,6 +5,8 @@ import {
   CloudRain,
   FastForward,
   Flame,
+  HelpCircle,
+  Home,
   MessageSquare,
   Moon,
   Pause,
@@ -40,6 +42,8 @@ interface WorldContextBarProps {
   hasActiveMission?: boolean;
   hasMissionOffer?: boolean;
   sidebarOpen?: boolean;
+  playerCredits?: number;
+  wantedLevel?: number;
   onSelectDockTab: (tab: RightDockTab) => void;
   onToggleClock: () => void;
   onStepClock: () => void;
@@ -50,6 +54,8 @@ interface WorldContextBarProps {
   onToggleMobileSidebar: () => void;
   onOpenMissions?: () => void;
   onOpenBurnerPhone?: () => void;
+  onOpenShowcase?: () => void;
+  onOpenControls?: () => void;
 }
 
 export function WorldContextBar({
@@ -59,6 +65,8 @@ export function WorldContextBar({
   hasActiveMission = false,
   hasMissionOffer = false,
   sidebarOpen = false,
+  playerCredits,
+  wantedLevel = 0,
   onSelectDockTab,
   onToggleClock,
   onStepClock,
@@ -69,6 +77,8 @@ export function WorldContextBar({
   onToggleMobileSidebar,
   onOpenMissions,
   onOpenBurnerPhone,
+  onOpenShowcase,
+  onOpenControls,
 }: WorldContextBarProps) {
   const [worldMenuOpen, setWorldMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -116,17 +126,17 @@ export function WorldContextBar({
   const isDay = normalizedMin >= 420 && normalizedMin < 1050;
 
   return (
-    <header className="shrink-0 h-12 px-2.5 sm:px-4 bg-[#0D0A1B] border-b border-white/10 z-30 flex items-center justify-between gap-2">
-      {/* Left: Contacts Drawer Trigger + Clean Brand Wordmark */}
-      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+    <header className="shrink-0 h-12 px-2 sm:px-4 bg-[#0D0A1B]/95 backdrop-blur-md border-b border-cyan-400/20 shadow-[0_2px_20px_rgba(34,211,238,0.08)] z-30 flex items-center justify-between gap-1.5 sm:gap-2">
+      {/* Left: Contacts Drawer Trigger + Clean Brand Wordmark + Showcase */}
+      <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
         <button
           type="button"
           onClick={onToggleMobileSidebar}
           aria-pressed={sidebarOpen}
           aria-label="Open city contacts"
-          className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium transition-colors ${
+          className={`inline-flex items-center gap-1.5 h-8 px-2 sm:px-2.5 rounded-lg text-xs font-medium transition-colors ${
             sidebarOpen
-              ? 'bg-white/15 text-white'
+              ? 'bg-cyan-500/20 border border-cyan-400/40 text-cyan-100'
               : 'text-slate-300 hover:text-white hover:bg-white/8'
           }`}
         >
@@ -137,6 +147,34 @@ export function WorldContextBar({
         <h1 className="font-display text-sm sm:text-base font-bold tracking-tight bg-gradient-to-r from-cyan-300 via-fuchsia-300 to-amber-200 bg-clip-text text-transparent whitespace-nowrap">
           Hack City
         </h1>
+
+        {onOpenShowcase && (
+          <button
+            type="button"
+            onClick={onOpenShowcase}
+            title="View Project Showcase"
+            aria-label="View Project Showcase"
+            className="inline-flex items-center justify-center w-7 h-7 rounded-lg text-slate-400 hover:text-cyan-200 hover:bg-white/8 transition-colors"
+          >
+            <Home className="w-3.5 h-3.5" />
+          </button>
+        )}
+
+        {typeof playerCredits === 'number' && (
+          <span className="hidden lg:inline-flex items-center px-2 py-0.5 rounded-md bg-amber-500/12 border border-amber-400/30 font-mono text-[11px] font-semibold text-amber-200 tabular-nums">
+            {playerCredits}₡
+          </span>
+        )}
+
+        {wantedLevel > 0 && (
+          <span
+            title={`Wanted Level: ${wantedLevel} stars`}
+            className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-500/20 border border-rose-400/45 font-mono text-[11px] font-bold text-rose-200 tabular-nums"
+          >
+            <ShieldAlert className="w-3 h-3 text-rose-300" />
+            <span>{wantedLevel}★</span>
+          </span>
+        )}
       </div>
 
       {/* Center: Compact Time & Environment Popover Trigger */}
@@ -319,8 +357,19 @@ export function WorldContextBar({
         )}
       </div>
 
-      {/* Right: 3 Clean Primary Actions (Missions, Phone, Chat Panel) */}
-      <div className="flex items-center gap-1.5 shrink-0">
+      {/* Right: Primary Actions (Controls, Missions, Phone, Chat Panel) */}
+      <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+        {onOpenControls && (
+          <button
+            type="button"
+            onClick={onOpenControls}
+            aria-label="Controls and City Intel"
+            title="Controls & Intel (?)"
+            className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-300 hover:text-cyan-200 hover:bg-white/8 transition-colors"
+          >
+            <HelpCircle className="w-4 h-4" />
+          </button>
+        )}
         {onOpenMissions && (
           <button
             type="button"

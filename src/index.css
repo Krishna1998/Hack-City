@@ -275,5 +275,51 @@
   .hc-wanted-star-neon-5 {
     filter: drop-shadow(0 0 6px rgba(251, 191, 36, 0.95));
   }
+  .hc-cyber-grid-animated,
+  .hc-radio-marquee {
+    animation: none;
+  }
+}
+
+/* Neon Vice City / Cyberpunk Showcase & HUD Utilities */
+.hc-cyber-grid {
+  background-image:
+    linear-gradient(to right, rgba(34, 211, 238, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(244, 63, 142, 0.08) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+@keyframes hc-grid-drift {
+  0% {
+    background-position: 0 0, 0 0;
+  }
+  100% {
+    background-position: 48px 48px, 48px 48px;
+  }
+}
+
+.hc-cyber-grid-animated {
+  animation: hc-grid-drift 18s linear infinite;
+}
+
+.hc-glass-panel {
+  background: linear-gradient(155deg, rgba(23, 19, 43, 0.86) 0%, rgba(11, 9, 23, 0.92) 100%);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(34, 211, 238, 0.18);
+  box-shadow:
+    0 12px 36px rgba(4, 3, 13, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.hc-neon-divider {
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(34, 211, 238, 0.5) 25%,
+    rgba(244, 63, 142, 0.5) 75%,
+    transparent 100%
+  );
 }
 
