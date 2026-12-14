@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {performance} from 'node:perf_hooks';
 import './render-budget.mjs';
 import './fast-render.mjs';
+import './human-characters.mjs';
 import './sunset-theme.mjs';
 import './collision.mjs';
 import './driving-controls.mjs';

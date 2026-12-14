@@ -104,6 +104,7 @@ import {
   type ImpactBurstRig,
   type VehicleRig,
 } from '../game/models3d';
+import { citizenAppearanceForRole } from '../game/humanCharacters';
 import {
   isSfxMuted,
   playCarHitSound,
@@ -2753,7 +2754,7 @@ export function HackCityWorld({
     // Ambient Sidewalk Citizens + Proper Indoor Apex Corp Office Staff
     citizensRef.current = [];
     const citizenList: AmbientCitizen[] = CITIZEN_DEFS.map((def, idx) => {
-      const rig = createCharacterModel('citizen', shadowTex, def.palette);
+      const rig = createCharacterModel('citizen', shadowTex, citizenAppearanceForRole(def.palette, def.id, def.role));
       const startPt = def.isOfficeStaff
         ? def.route[0]
         : (nearestClear(def.route[0],walkerBlocked(def.id,NPC_RADIUS),130) ?? def.route[0]);
