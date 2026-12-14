@@ -8,9 +8,22 @@ const input={...context,kind:'officer_collision',description:'Officer collision 
 assert.equal(parseIncident({...input,kind:'invalid'}),null);
 assert.equal(parseIncident({...input,position:{x:NaN,y:30}}),null);
 assert.equal(parseMissionRequest({...context,category:'Racing',difficulty:'Extreme'}),null);
-assert.equal(fallbackDecision(input).wantedLevel,4);
-assert.equal(normalizeDecision({severity:-99,wantedLevel:-99,strategy:'observe',reason:'test',radio:['Unit 1'],cityEvent:null,eventDescription:''},input).wantedLevel,4);
+assert.equal(fallbackDecision(input).wantedLevel,1);
+assert.equal(normalizeDecision({severity:-99,wantedLevel:-99,strategy:'observe',reason:'test',radio:['Unit 1'],cityEvent:null,eventDescription:''},input).wantedLevel,1);
 assert.equal(normalizeDecision({strategy:'unknown'},input),null);
+for (const kind of ['civilian_collision','npc_collision','officer_collision','speeding','crash','dialogue','city_event']) {
+  for(let current=0;current<=5;current++){
+    const req={...input,kind,wantedLevel:current,history:[kind,kind,kind]};
+    const expected=['civilian_collision','npc_collision','officer_collision'].includes(kind)?Math.min(5,current+1):current;
+    assert.equal(fallbackDecision(req).wantedLevel,expected);
+    for(const predicted of [-10,0,3,5,999]) {
+      const result=normalizeDecision({severity:5,wantedLevel:predicted,strategy:'air_support',reason:'mock',radio:['radio'],cityEvent:null,eventDescription:''},req);
+      assert.equal(result.wantedLevel,expected);
+      if(expected===1)assert(['observe','warning','patrol'].includes(result.strategy));
+    }
+  }
+}
+
 assert.ok(policeUnits(4,'checkpoint')>policeUnits(4,'patrol'));
 assert.equal(policeUnits(0,'air_support'),0);
 // Context-matched dynamic quest recommendations always parse cleanly.

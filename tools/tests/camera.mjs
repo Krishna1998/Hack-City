@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {
-  CLOSE_CHASE_DISTANCE, CLOSE_CHASE_HEIGHT, WALK_FOCUS_HEIGHT, behindYaw, cameraClearance, cameraElevation, createFollowCamera, orbitCamera, recenterFollowCamera,
+  CLOSE_CHASE_DISTANCE, CLOSE_CHASE_HEIGHT, WALK_FOCUS_HEIGHT, createCameraPointerGesture, behindYaw, cameraClearance, cameraElevation, createFollowCamera, orbitCamera, recenterFollowCamera,
   updateCameraClearance, updateFollowCamera, walkInput, wrapAngle,
 } from '../../src/game/followCamera.ts';
 
@@ -105,3 +105,23 @@ for (const keys of [[false, false, true, false], [false, true, false, false],
   check(cameraElevation(1.2, 3.1, .025) > 2.5, 'close wall lifts camera above car');
 }
 console.log(`PASS: ${checks} camera assertions (follow, input, orbit, driving, aerial, occlusion)`);
+
+{
+  const g=createCameraPointerGesture();
+  assert.equal(g.end(1,10,10),null,'UI release without canvas press cannot trigger action');
+  assert(g.begin(1,0,10,10));assert.equal(g.move(1,12,12),null);
+  assert.equal(g.end(1,12,12),'click');
+  assert(g.begin(2,0,10,10));
+  assert.equal(g.move(99,100,100),null);
+  assert.deepEqual(g.move(2,42,20),{dx:32,dy:10});
+  assert(g.dragging);assert.equal(g.end(2,42,20),'drag');
+  assert.equal(g.end(2,42,20),null);
+  assert(g.begin(3,2,10,10));assert(g.dragging);assert.equal(g.cancel(3),true);
+  const s=createFollowCamera(0);
+  orbitCamera(s,.7,100,.3);settle(s,{moved:false});
+  assert(s.height>CLOSE_CHASE_HEIGHT+1);
+  orbitCamera(s,0,1000,-20);settle(s,{moved:false});
+  assert(s.height>WALK_FOCUS_HEIGHT&&s.height<CLOSE_CHASE_HEIGHT);
+  recenterFollowCamera(s,0);settle(s,{moved:false});assert(close(s.height,CLOSE_CHASE_HEIGHT));
+  console.log('PASS: left/right drag vs click, unrelated pointers, pitch adjustment and recenter.');
+}

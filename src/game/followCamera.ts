@@ -2,6 +2,7 @@
 export interface FollowCamera {
   yaw: number;
   targetYaw: number;
+  pitchOffset: number;
   manualUntil: number;
   inputSignature: number;
   inputYaw: number;
@@ -27,7 +28,7 @@ export const WALK_FOCUS_HEIGHT = 1.22;
 export function createFollowCamera(heading: number, zoom = CLOSE_CHASE_DISTANCE): FollowCamera {
   const yaw = behindYaw(heading);
   return {
-    yaw, targetYaw: yaw, manualUntil: 0, inputSignature: 0, inputYaw: yaw,
+    yaw, targetYaw: yaw, pitchOffset: 0, manualUntil: 0, inputSignature: 0, inputYaw: yaw,
     subject: 'walk', reverse: false, distance: zoom, height: CLOSE_CHASE_HEIGHT, lead: .8,
     clearance: 1,
   };
@@ -35,14 +36,16 @@ export function createFollowCamera(heading: number, zoom = CLOSE_CHASE_DISTANCE)
 
 export function recenterFollowCamera(state: FollowCamera, heading: number) {
   state.targetYaw = behindYaw(heading);
+  state.pitchOffset = 0;
   state.manualUntil = 0;
   state.inputSignature = 0;
   state.reverse = false;
 }
 
-export function orbitCamera(state: FollowCamera, delta: number, now: number) {
+export function orbitCamera(state: FollowCamera, delta: number, now: number, pitchDelta = 0) {
   state.targetYaw = wrapAngle(state.targetYaw + delta);
-  state.manualUntil = now + 900;
+  state.pitchOffset = Math.max(-.55,Math.min(.75,state.pitchOffset+pitchDelta));
+  state.manualUntil = now + 2000;
 }
 
 // Keep a held directional input on its original world bearing while the automatic
@@ -74,7 +77,7 @@ export function updateFollowCamera(state: FollowCamera, options: {
   }
   // Hysteresis: don't flip the view at zero speed or on a collision.
   if (driving && moved && Math.abs(signedSpeed) > 12) state.reverse = signedSpeed < 0;
-  if (manualOrbit) state.manualUntil = now + 900;
+  if (manualOrbit) state.manualUntil = now + 2000;
   else if ((moved || changed) && now >= state.manualUntil) {
     state.targetYaw = behindYaw(heading + (driving && state.reverse ? Math.PI : 0));
   }
@@ -86,8 +89,13 @@ export function updateFollowCamera(state: FollowCamera, options: {
   const aerial = mode === 'aerial';
   state.distance = damp(state.distance, aerial ? Math.max(zoom,14.5) * 1.65 * .65 :
     zoom + (driving ? 2.9 + speedRatio * 1.9 : 0), 5.5, dt);
-  state.height = damp(state.height, aerial ? Math.max(zoom,14.5) * 1.65 * 1.25 :
-    driving ? 3.0 + speedRatio * .55 + Math.max(0,zoom-CLOSE_CHASE_DISTANCE)*.12 : CLOSE_CHASE_HEIGHT + Math.max(0,zoom-CLOSE_CHASE_DISTANCE)*.16, 5.5, dt);
+  const baseHeight = aerial ? Math.max(zoom,14.5)*1.65*1.25 :
+    driving ? 3.0 + speedRatio * .55 + Math.max(0,zoom-CLOSE_CHASE_DISTANCE)*.12 : CLOSE_CHASE_HEIGHT + Math.max(0,zoom-CLOSE_CHASE_DISTANCE)*.16;
+  const baseDistance = aerial ? Math.max(zoom,14.5)*1.65*.65 : zoom+(driving?2.9+speedRatio*1.9:0);
+  const focusHeight=driving?1.2:WALK_FOCUS_HEIGHT;
+  const basePitch=Math.atan2(baseHeight-focusHeight,baseDistance);
+  const angle=Math.max(.065,Math.min(1.12,basePitch+state.pitchOffset));
+  state.height = damp(state.height, focusHeight+Math.tan(angle)*baseDistance, 5.5, dt);
   state.lead = damp(state.lead, aerial ? 1.2 :
     driving ? 1.6 + speedRatio * 2.3 : .8, 5, dt);
 }
@@ -130,4 +138,39 @@ export function updateCameraClearance(state: FollowCamera, allowed: number, dt: 
 // above the actor instead of pushing the lens into their head or car chassis.
 export function cameraElevation(focusHeight: number, desiredHeight: number, clearance: number) {
   return focusHeight + Math.max((desiredHeight - focusHeight) * clearance, ((desiredHeight > 10) ? 4.8 : 1.55) * (1 - clearance));
+}
+
+
+/** Distinguish a short canvas click (walk/interact) from an orbit gesture. */
+export function createCameraPointerGesture() {
+  let id:number|null=null,button=0,startX=0,startY=0,lastX=0,lastY=0,dragging=false;
+  return {
+    get active(){return id!==null;},
+    get dragging(){return dragging;},
+    begin(pointerId:number,mouseButton:number,x:number,y:number,altKey=false){
+      if(id!==null||(mouseButton!==0&&mouseButton!==2))return false;
+      id=pointerId;button=mouseButton;startX=lastX=x;startY=lastY=y;
+      dragging=mouseButton===2||altKey;
+      return true;
+    },
+    move(pointerId:number,x:number,y:number){
+      if(id!==pointerId)return null;
+      if(!dragging){
+        if(Math.hypot(x-startX,y-startY)<6)return null;
+        dragging=true;
+      }
+      const delta={dx:x-lastX,dy:y-lastY};
+      lastX=x;lastY=y;
+      return delta;
+    },
+    end(pointerId:number,x:number,y:number){
+      if(id!==pointerId)return null;
+      const result=dragging||Math.hypot(x-startX,y-startY)>=6?'drag':button===0?'click':'drag';
+      id=null;dragging=false;return result;
+    },
+    cancel(pointerId?:number){
+      if(pointerId!==undefined&&id!==pointerId)return false;
+      const wasDragging=dragging;id=null;dragging=false;return wasDragging;
+    },
+  };
 }

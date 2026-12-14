@@ -159,13 +159,22 @@ export function buildVehicleVisual(options:VehicleVisualOptions,falloff?:THREE.T
     for(const sign of [-1,1])box(group,black,sign*wid*.30,.97,-len*.43,.055,.225,.115);
   }
   const wheels:THREE.Mesh[]=[];
+  const frontSteering:THREE.Group[]=[];
   for(const sign of [-1,1])for(const zSign of [-1,1]){
     if(far){
       mesh(group,new THREE.CylinderGeometry(.385,.385,.30,10).rotateZ(Math.PI/2),rubber,sign*wid*.45,.385,zSign*len*.31);
       mesh(group,new THREE.CylinderGeometry(.235,.235,.025,10).rotateZ(Math.PI/2),chrome,sign*(wid*.45+.155),.385,zSign*len*.31);
     }else{
       const wheel=new THREE.Mesh(getWheelGeo(sign),carMat);wheel.castShadow=true;
-      wheel.position.set(sign*wid*.45,.385,zSign*len*.31);group.add(wheel);wheels.push(wheel);
+      if(zSign===1){
+        // Separate yaw pivot: tyre continues rolling around its own axle while steering.
+        const pivot=new THREE.Group();
+        pivot.position.set(sign*wid*.45,.385,zSign*len*.31);
+        pivot.add(wheel);group.add(pivot);frontSteering.push(pivot);
+      }else{
+        wheel.position.set(sign*wid*.45,.385,zSign*len*.31);group.add(wheel);
+      }
+      wheels.push(wheel);
     }
   }
   let sirenRed:THREE.Mesh|undefined,sirenBlue:THREE.Mesh|undefined;
@@ -206,5 +215,15 @@ export function buildVehicleVisual(options:VehicleVisualOptions,falloff?:THREE.T
     if(proxy)group.add(new THREE.Mesh(proxy,new THREE.MeshLambertMaterial({vertexColors:true})));
     group.add(shadow);
   }
-  return {group,wheels,sirenRed,sirenBlue,headlightGlow,underglowMat};
+  return {group,wheels,frontSteering,sirenRed,sirenBlue,headlightGlow,underglowMat};
+}
+
+/** Positive input is right (world heading increases, local Three.js yaw decreases). */
+export function steerVehicleWheels(rig:{frontSteering:THREE.Group[]},input:number,dt:number) {
+  const target=-THREE.MathUtils.clamp(input,-1,1)*.55;
+  const blend=1-Math.exp(-15*Math.max(0,dt));
+  for(const pivot of rig.frontSteering){
+    const delta=target-pivot.rotation.y;
+    pivot.rotation.y=Math.abs(delta)<.001?target:pivot.rotation.y+delta*blend;
+  }
 }

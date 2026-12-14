@@ -84,7 +84,7 @@ The coastal Sunset Boulevard art direction combines turquoise, coral, cream and 
 | D / → | Hold to turn right |
 | Shift | Sprint / vehicle boost |
 | Click on the map or terrain | Click-to-walk / navigation |
-| Q / R or right mouse drag | Orbit camera |
+| Q / R or left/right mouse drag | Orbit camera and adjust vertical angle |
 | E | Talk / interact |
 | F | Enter / exit car |
 | C | Switch chase / aerial camera |
@@ -99,7 +99,7 @@ Police cases and new Wanted Stars are triggered by **player vehicle impacts invo
 - Speeding alone does not create a case or Wanted Star.
 - Hitting scenery or an ordinary civilian vehicle can still cause collision damage, but does not increase wanted heat.
 - Dialogue and mission-start events no longer automatically add Wanted Stars.
-- Genuine collisions can trigger NPC reactions, emergency dispatch and police pursuit. The fictional police force is HCPD (Hack City Police Department).
+- Genuine collisions with NPCs, pedestrians, or police vehicles add exactly one wanted star each (maximum five), with emergency dispatch and NPC reactions. The fictional police force is HCPD (Hack City Police Department).
 - AI-assisted incident assessment uses bounded responses and game-enforced rules; offline rules remain available when the AI service is unavailable.
 
 The AI Police panel provides an incident log, wanted status, dispatch and strategy information. Existing city events are separate from player criminal cases.

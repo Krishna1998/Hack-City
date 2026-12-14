@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { steerWalkInput, isPoliceCollisionIncident } from '../../src/game/drivingRules.ts';
+import { steerWalkInput, isPoliceCollisionIncident, collisionWantedLevel } from '../../src/game/drivingRules.ts';
 import { createCollisionWorld, circle, vehicleShape, moveWalker, moveVehicle, PLAYER_RADIUS } from '../../src/game/collision.ts';
 import { PIER_RECT, EAST_PIER_RECT, WATER_RECT } from '../../src/game/cityLayout.ts';
 
@@ -26,6 +26,7 @@ const reverse=steerWalkInput(0,false,true,false,false,1/60);
 assert.equal(reverse.vx,-1);
 for (const kind of ['speeding','crash','dialogue','city_event','property_collision','ordinary_vehicle_collision']) {
   assert.equal(isPoliceCollisionIncident(kind),false,kind+' cannot create a police case');
+  assert.equal(collisionWantedLevel(0,kind),0);
 }
 for (const kind of ['civilian_collision','npc_collision','officer_collision']) {
   assert.equal(isPoliceCollisionIncident(kind),true,kind+' must create a police case');
@@ -52,3 +53,7 @@ for(const pier of [PIER_RECT,EAST_PIER_RECT]){
   assert.ok(driveBlocked({x:pier.x-40,y:WATER_RECT.y+70,angle:Math.PI/2}),'Car cannot drive into sea beside pier');
 }
 console.log('PASS: 30/60/120Hz held turning, police collision-only rules, and both walkable/drivable pier corridors.');
+
+for(const kind of ['npc_collision','officer_collision','civilian_collision']){
+  for(let heat=0;heat<=5;heat++)assert.equal(collisionWantedLevel(heat,kind),Math.min(5,heat+1));
+}

@@ -51,6 +51,7 @@ assert(routes.get('player').points&&routes.get('npc:test').points);
 console.log(`Incremental navigation: ${yields} search yields, matching collision-safe route, bounded round-robin scheduling passed.`);
 
 // Use the project's real car and character meshes. Canvas drawing is mocked because only geometry is inspected.
+import {steerVehicleWheels} from '../../src/game/vehicleVisuals.ts';
 import {createVehicleModel,createCharacterModel} from '../../src/game/models3d.ts';
 const priorDocument=globalThis.document;
 const ctx=new Proxy({}, {get:(_obj,key)=>key==='createRadialGradient'?()=>({addColorStop(){}}):()=>{},set:()=>true});
@@ -77,4 +78,24 @@ for(const [name,model] of [
   for(const obj of controls)if(obj!==model.group)assert(obj.parent,name+' rig control must remain parented');
   console.log(`${name}: ${before.calls} → ${after.calls} mesh draws; ${after.triangles} unchanged triangles.`);
 }
+
+const steeringRig=createVehicleModel({bodyHex:'#224466',accentHex:'#eeeeee',isSports:true,shadowTex:shadow});
+assert.equal(steeringRig.frontSteering.length,2);
+assert.equal(steeringRig.wheels.length,4);
+const front=steeringRig.frontSteering.flatMap(p=>p.children);
+assert(front.every(w=>steeringRig.wheels.includes(w)));
+const rear=steeringRig.wheels.filter(w=>!front.includes(w));assert.equal(rear.length,2);
+const beforeSteer=count(steeringRig.group);
+for(let i=0;i<60;i++)steerVehicleWheels(steeringRig,1,1/60);
+for(const pivot of steeringRig.frontSteering)assert(pivot.rotation.y<-.5);
+for(const w of steeringRig.wheels)w.rotation.x+=2;
+assert(front.every(w=>w.rotation.x===2&&w.parent.rotation.y<-.5),'Tyre spin independent of steering');
+assert(rear.every(w=>w.rotation.y===0));
+for(let i=0;i<60;i++)steerVehicleWheels(steeringRig,-1,1/60);
+assert(steeringRig.frontSteering.every(p=>p.rotation.y>.5));
+for(let i=0;i<60;i++)steerVehicleWheels(steeringRig,0,1/60);
+assert(steeringRig.frontSteering.every(p=>Math.abs(p.rotation.y)<.002));
+assert.deepEqual(count(steeringRig.group),beforeSteer,'No extra geometry or draw calls from steering');
+console.log('PASS: both front tyres steer and spin independently; rear tyres stay straight, no extra draw calls.');
+
 if(priorDocument===undefined)delete globalThis.document;else globalThis.document=priorDocument;

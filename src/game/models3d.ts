@@ -196,6 +196,7 @@ export interface CharacterRig {
 export interface VehicleRig {
   group: THREE.Group;
   wheels: THREE.Mesh[];
+  frontSteering: THREE.Group[];
   sirenRed?: THREE.Mesh;
   sirenBlue?: THREE.Mesh;
   headlightGlow?: THREE.Mesh;

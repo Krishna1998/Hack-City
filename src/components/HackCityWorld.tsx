@@ -1,3 +1,4 @@
+import { steerVehicleWheels } from '../game/vehicleVisuals';
 import { steerWalkInput } from '../game/drivingRules';
 import { policeUnits, type Position, type Strategy, type WorldCommand } from '../game/hackathon';
 import { useEffect, useRef, useState, type CSSProperties, type MutableRefObject } from 'react';
@@ -41,7 +42,7 @@ import { computeCityVisualTheme } from '../game/dayNightTheme';
 import { createRoadNetwork, createSurfaceTexture, tileTop } from '../game/citySurfaces';
 import { createCityBuilding, cityBuildingHeight } from '../game/architecture';
 import { createFramePacer, createRenderQuality, renderPixelRatio, renderFogRange, RENDER_TIERS, type GraphicsMode, type RenderStats } from '../game/renderQuality';
-import { CLOSE_CHASE_DISTANCE, CLOSE_CHASE_HEIGHT, WALK_FOCUS_HEIGHT, behindYaw, cameraClearance, cameraElevation, createFollowCamera, orbitCamera, recenterFollowCamera,
+import { CLOSE_CHASE_DISTANCE, CLOSE_CHASE_HEIGHT, WALK_FOCUS_HEIGHT, createCameraPointerGesture, behindYaw, cameraClearance, cameraElevation, createFollowCamera, orbitCamera, recenterFollowCamera,
   updateCameraClearance, updateFollowCamera, wrapAngle } from '../game/followCamera';
 import { batchRigidMeshes, rigControls, createFastMaterialPipeline, createDistanceCar } from '../game/renderOptimizations';
 import { createNavigationBudget, type PendingRoute } from '../game/navigationBudget';
@@ -1868,7 +1869,6 @@ export function HackCityWorld({
     follow: createFollowCamera(playerRef.current.angle),
     distance: CLOSE_CHASE_DISTANCE,
     dragging: false,
-    lastMouseX: 0,
   });
 
   const waypointRef = useRef<{ x: number; y: number } | null>(null);
@@ -2400,6 +2400,7 @@ export function HackCityWorld({
     canvas.style.width = '100%';
     canvas.style.height = '100%';
     canvas.style.display = 'block';
+    canvas.style.touchAction = 'none';
     container.appendChild(canvas);
 
     const onContextLost = (e: Event) => {
@@ -3035,36 +3036,30 @@ export function HackCityWorld({
 
     // ==================== POINTER INTERACTION (RAYCAST + ORBIT) ====================
     const raycaster = new THREE.Raycaster();
-    let pointerDownPos = { x: 0, y: 0 };
-
+    const cameraGesture = createCameraPointerGesture();
     const onPointerDown = (e: PointerEvent) => {
-      pointerDownPos = { x: e.clientX, y: e.clientY };
-      if (e.button === 2 || e.altKey) {
-        cameraCtrlRef.current.dragging = true;
-        cameraCtrlRef.current.lastMouseX = e.clientX;
-      }
+      if (!cameraGesture.begin(e.pointerId,e.button,e.clientX,e.clientY,e.altKey)) return;
+      cameraCtrlRef.current.dragging = cameraGesture.dragging;
+      try { canvas.setPointerCapture(e.pointerId); } catch { /* window listeners still handle release */ }
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      if (!cameraCtrlRef.current.dragging) return;
-      const dx = e.clientX - cameraCtrlRef.current.lastMouseX;
-      cameraCtrlRef.current.lastMouseX = e.clientX;
-      orbitCamera(cameraCtrlRef.current.follow, -dx * 0.007, performance.now());
+      const delta=cameraGesture.move(e.pointerId,e.clientX,e.clientY);
+      if(!delta)return;
+      cameraCtrlRef.current.dragging = true;
+      orbitCamera(cameraCtrlRef.current.follow,-delta.dx*.007,performance.now(),delta.dy*.0045);
     };
 
     const onPointerUp = (e: PointerEvent) => {
-      if (cameraCtrlRef.current.dragging) {
-        cameraCtrlRef.current.dragging = false;
-        orbitCamera(cameraCtrlRef.current.follow, 0, performance.now());
+      const result=cameraGesture.end(e.pointerId,e.clientX,e.clientY);
+      if(!result)return;
+      cameraCtrlRef.current.dragging=false;
+      if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId);
+      if(result==='drag'){
+        orbitCamera(cameraCtrlRef.current.follow,0,performance.now());
         return;
       }
-      if (e.button !== 0) return;
-      const moved = Math.hypot(
-        e.clientX - pointerDownPos.x,
-        e.clientY - pointerDownPos.y
-      );
-      if (moved > 8) return;
-
+      // Only genuine simple clicks on the canvas trigger walk or NPC interaction.
       const rect = canvas.getBoundingClientRect();
       _rayMouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       _rayMouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -3098,10 +3093,11 @@ export function HackCityWorld({
       }
     };
 
-    const cancelOrbit = () => {
-      if (cameraCtrlRef.current.dragging) {
-        cameraCtrlRef.current.dragging = false;
-        orbitCamera(cameraCtrlRef.current.follow, 0, performance.now());
+    const cancelOrbit = (e?:Event) => {
+      const pointerId=e instanceof PointerEvent?e.pointerId:undefined;
+      if(cameraGesture.cancel(pointerId)){
+        cameraCtrlRef.current.dragging=false;
+        orbitCamera(cameraCtrlRef.current.follow,0,performance.now());
       }
     };
 
@@ -3120,6 +3116,7 @@ export function HackCityWorld({
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', cancelOrbit);
+    canvas.addEventListener('lostpointercapture', cancelOrbit);
     window.addEventListener('blur', cancelOrbit);
     canvas.addEventListener('wheel', onWheel, { passive: false });
     canvas.addEventListener('contextmenu', onContextMenu);
@@ -3655,6 +3652,8 @@ export function HackCityWorld({
       const p = playerRef.current;
       const frameStartX = p.x, frameStartY = p.y, frameStartAngle = p.angle;
 
+      for(const [id,rig] of drivableRigs)if(id!==p.inVehicleId)steerVehicleWheels(rig,0,dt);
+
       // 1. Update Player or Driven 3D Vehicle
       if (p.inVehicleId) {
         playerRig.group.visible = false;
@@ -3999,6 +3998,7 @@ export function HackCityWorld({
               Math.cos(car.angle),
               Math.sin(car.angle)
             );
+            steerVehicleWheels(rig,Number(right)-Number(left),dt);
             for (const wheel of rig.wheels) {
               wheel.rotation.x += direction * movement.distance / SCALE * 2.2;
             }
@@ -5290,8 +5290,9 @@ export function HackCityWorld({
           Math.cos(cop.angle),
           Math.sin(cop.angle)
         );
+        steerVehicleWheels(cop.rig,THREE.MathUtils.clamp(aDiff/.48,-1,1),dt);
         for (const wheel of cop.rig.wheels) {
-          wheel.rotation.x += (cop.speed / SCALE) * dt * 2.2;
+          wheel.rotation.x += movement.distance / SCALE * 2.2;
         }
         if (cop.rig.sirenRed && cop.rig.sirenBlue) {
           const flash = Math.floor(elapsed * 12 + i) % 2 === 0;
@@ -5913,6 +5914,7 @@ export function HackCityWorld({
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', cancelOrbit);
+      canvas.removeEventListener('lostpointercapture', cancelOrbit);
       window.removeEventListener('blur', cancelOrbit);
       canvas.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('contextmenu', onContextMenu);

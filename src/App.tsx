@@ -1,5 +1,5 @@
 import { normalizePoliceBranding, normalizePoliceBrandingText } from './utils/policeBranding';
-import { isPoliceCollisionIncident } from './game/drivingRules';
+import { collisionWantedLevel } from './game/drivingRules';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DirectorConsole, DirectorToolbar, type ConsoleTab } from './components/DirectorConsole';
 import { useHackathonDirector } from './hooks/useHackathonDirector';
@@ -569,9 +569,9 @@ export default function App() {
       setSim(prev=>{
         const p=prev.player??INITIAL_PLAYER_STATE;
         if(p.lockupUntil>Date.now())return prev;
-        const heat=isPoliceCollisionIncident(incident.kind)?Math.max(p.wantedLevel,incident.wantedLevel):p.wantedLevel;
+        // Collision handlers already apply the one-star penalty synchronously. AI only advises and logs.
         const event=incident.cityEvent && (incident.kind==='city_event'||incident.strategy==='checkpoint') ? incident.cityEvent:prev.world.cityEvent;
-        return {...prev,world:{...prev.world,cityEvent:event},player:{...p,wantedLevel:Math.min(5,heat),wantedReason:heat>p.wantedLevel?incident.description:p.wantedReason},
+        return {...prev,world:{...prev.world,cityEvent:event},player:p,
           newsFeed:[...(prev.newsFeed??[]),{id:'director-'+incident.id,category:'BREAKING' as const,headline:incident.radio[0]??incident.eventDescription,cityTime:formatCityTime(prev.world.clockMinutes),createdAt:Date.now()}].slice(-20)};
       });
       if(incident.kind==='city_event')showToast(incident.eventDescription||incident.reason);
@@ -3016,10 +3016,10 @@ export default function App() {
         let nextWantedReason = prevPlayer.wantedReason ?? null;
         if (obs.type === 'car_hit_npc') {
           if (obs.npcId === 'marcus') {
-            nextWanted = Math.min(MAX_WANTED_STARS, Math.max(4, nextWanted + 2));
+            nextWanted = collisionWantedLevel(nextWanted,'officer_collision',MAX_WANTED_STARS);
             nextWantedReason = 'Assault on HCPD Officer';
           } else {
-            nextWanted = Math.min(MAX_WANTED_STARS, Math.max(2, nextWanted + 1));
+            nextWanted = collisionWantedLevel(nextWanted,'npc_collision',MAX_WANTED_STARS);
             nextWantedReason = `Vehicular Assault on ${NPC_PROFILES[obs.npcId].shortName}`;
           }
         }
@@ -3064,9 +3064,9 @@ export default function App() {
 
       const npcName = NPC_PROFILES[obs.npcId].shortName;
       if (obs.type === 'car_hit_npc') {
-        const stars = obs.npcId === 'marcus' ? 4 : 2;
+        const stars = 1;
         showToast(
-          `CRIME! You hit ${npcName} with your car — HCPD Pursuit (${stars}★+) dispatched! (-${trustPenalty} trust)`
+          `CRIME! You hit ${npcName} with your car — HCPD wanted level +${stars}★! (-${trustPenalty} trust)`
         );
       } else if (obs.type === 'crash') {
         showToast(`${npcName} saw your wreck nearby! (-3 trust, -4 rep)`);
@@ -3078,7 +3078,7 @@ export default function App() {
   const handleCitizenHit = useCallback(
     (citizenName: string, vehicleName: string) => {
       const currPlayer = simRef.current.player ?? INITIAL_PLAYER_STATE;
-      const nextStars = Math.min(MAX_WANTED_STARS, (currPlayer.wantedLevel ?? 0) + 1);
+      const nextStars = collisionWantedLevel(currPlayer.wantedLevel ?? 0,'civilian_collision',MAX_WANTED_STARS);
       setSim((prev) => {
         const p = prev.player ?? { ...INITIAL_PLAYER_STATE };
         const nextReputation = Math.max(
@@ -3090,7 +3090,7 @@ export default function App() {
           cityReputation: nextReputation,
           player: {
             ...p,
-            wantedLevel: Math.min(MAX_WANTED_STARS, (p.wantedLevel ?? 0) + 1),
+            wantedLevel: collisionWantedLevel(p.wantedLevel ?? 0,'civilian_collision',MAX_WANTED_STARS),
             wantedReason: `Hit-and-Run on ${citizenName}`,
           },
           npcs: applyLowReputationHostility(prev.npcs, nextReputation),
@@ -3107,11 +3107,11 @@ export default function App() {
     setSim(prev => {
       const p = prev.player ?? INITIAL_PLAYER_STATE;
       return {...prev, player: {...p,
-        wantedLevel: Math.min(MAX_WANTED_STARS, Math.max(4, (p.wantedLevel ?? 0) + 2)),
+        wantedLevel: collisionWantedLevel(p.wantedLevel ?? 0,'officer_collision',MAX_WANTED_STARS),
         wantedReason: 'Collision with HCPD Police Vehicle',
       }};
     });
-    showToast(`CRIME! Hit a HCPD police car with the ${vehicleName} — police pursuit (4★+).`);
+    showToast(`CRIME! Hit a HCPD police car with the ${vehicleName} — HCPD wanted level +1★.`);
   }, [showToast]);
 
   const handlePlayerArrested = useCallback(() => {

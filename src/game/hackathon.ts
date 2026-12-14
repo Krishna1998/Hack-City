@@ -1,3 +1,4 @@
+import { collisionWantedLevel } from './drivingRules.ts';
 /** Shared, validated contracts for the fictional game directors. AI proposes; the game engine enforces. */
 import { NPC_ORDER, NPC_PROFILES, QUEST_LANDMARKS } from '../data/npcs.ts';
 import { ROAD_RECTS, WORLD_WIDTH, WORLD_HEIGHT } from './cityLayout.ts';
@@ -224,13 +225,13 @@ export function parseMissionRequest(v:unknown):MissionRequest|null {
   }
   return {...parseContext(x),category:x.category,difficulty:x.difficulty,preference:clean(x.preference,200),...(arcContext?{arcContext}:{})};
 }
-const minimumSeverity:Record<IncidentKind,number>={city_event:0,speeding:1,crash:0,dialogue:1,civilian_collision:1,npc_collision:2,officer_collision:4};
+const minimumSeverity:Record<IncidentKind,number>={city_event:0,speeding:1,crash:0,dialogue:1,civilian_collision:1,npc_collision:1,officer_collision:1};
 /** A context-sensitive but bounded response, never letting generated text invent executable instructions. */
 export function normalizeDecision(v:unknown,input:IncidentInput):PoliceDecision|null {
   const x=record(v);
   if(typeof x.severity!=='number'||typeof x.wantedLevel!=='number'||!allowed(STRATEGIES,x.strategy)||!clean(x.reason)||!Array.isArray(x.radio))return null;
   const severity=clamp(x.severity,minimumSeverity[input.kind],5);
-  const wantedLevel=input.kind==='city_event'?input.wantedLevel:Math.max(input.wantedLevel,minimumSeverity[input.kind],clamp(x.wantedLevel,0,5));
+  const wantedLevel=collisionWantedLevel(input.wantedLevel,input.kind);
   let strategy:Strategy=x.strategy;
   if(wantedLevel===0)strategy='observe';
   else if(wantedLevel===1&&!['observe','warning','patrol'].includes(strategy))strategy='warning';
@@ -243,7 +244,7 @@ export function normalizeDecision(v:unknown,input:IncidentInput):PoliceDecision|
 export function fallbackDecision(input:IncidentInput):PoliceDecision {
   const repeated=input.history.filter(s=>s.includes(input.kind)).length;
   const severity=Math.min(5,minimumSeverity[input.kind]+(repeated>=2?1:0));
-  const wantedLevel=input.kind==='city_event'?input.wantedLevel:Math.max(input.wantedLevel,severity);
+  const wantedLevel=collisionWantedLevel(input.wantedLevel,input.kind);
   const strategy:Strategy=wantedLevel>=4?'air_support':wantedLevel===3?'checkpoint':wantedLevel===2?'pursuit':wantedLevel===1?'warning':'observe';
   const cityEvent=input.kind==='city_event'?(input.wantedLevel>=2?'Police Checkpoint Lockdown':input.event==='Quiet Night'?'Downtown Bank Heist in Progress':'Quiet Night'):strategy==='checkpoint'?'Police Checkpoint Lockdown':null;
   return {severity,wantedLevel,strategy,reason:'Local rules assessed the incident and recent history; AI service unavailable.',radio:[`Dispatch: ${input.description.slice(0,100)}.`,`Unit 01: ${strategy.replaceAll('_',' ')} authorized at ${wantedLevel} stars.`],cityEvent,eventDescription:cityEvent?`City conditions changed: ${cityEvent}.`:''};

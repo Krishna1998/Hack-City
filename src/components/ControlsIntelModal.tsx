@@ -32,7 +32,7 @@ const DESKTOP_CONTROLS = [
   { keys: 'E', action: 'Talk to nearby NPC / Collect or Deliver mission item' },
   { keys: 'F', action: 'Enter or exit nearest vehicle' },
   { keys: 'C', action: 'Cycle chase / aerial camera mode' },
-  { keys: 'Mouse Drag', action: 'Manual orbit camera around player' },
+  { keys: 'Left / Right Mouse Drag', action: 'Orbit and tilt camera; scroll to zoom' },
   { keys: '?', action: 'Toggle this Tactical Controls & Intel overlay' },
 ];
 
