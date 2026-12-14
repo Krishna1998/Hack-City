@@ -8,12 +8,13 @@ const palmCache=new Map<number,{trunk:THREE.BufferGeometry; crown:THREE.BufferGe
 
 /** Curved ring-scarred trunk with tapered individual pinnate palm leaflets,
  * rather than billboard leaves. Cached by variant and rendered in two draw calls. */
-function palmGeometries(variant:number) {
-  const cached=palmCache.get(variant);
+function palmGeometries(variant:number,lowDetail=false) {
+  const key=variant*2+Number(lowDetail);
+  const cached=palmCache.get(key);
   if(cached) return cached;
   const rnd=seeded(7149+variant*5203);
   const pos:number[]=[],colors:number[]=[],indices:number[]=[];
-  const ringCount=48, sides=12;
+  const ringCount=lowDetail?12:48, sides=lowDetail?7:12;
   const tan=new THREE.Color(0x8e7660), bark=new THREE.Color(0x4c4034);
   const tilt=.45+variant*.18, height=7.25+variant*.17;
   const center=(t:number)=>new THREE.Vector3(tilt*t*t,height*t,.22*Math.sin(t*Math.PI*.7));
@@ -55,16 +56,18 @@ function palmGeometries(variant:number) {
     const drop=f%3===0?.68:1.25;
     const spine=(t:number)=>radial.clone().multiplyScalar(len*t).addScaledVector(UP,rise*Math.sin(Math.PI*t*.86)-drop*t*t);
     // Central frond midrib with a subtle yellow-green ridge.
-    for(let j=0;j<16;j++) {
-      const t=j/16,u=(j+1)/16;
+    const ribSegments=lowDetail?5:16;
+    for(let j=0;j<ribSegments;j++) {
+      const t=j/ribSegments,u=(j+1)/ribSegments;
       const p=spine(t),q=spine(u),wide=.058*(1-t)+.006;
       const l=p.clone().addScaledVector(across,wide),r=p.clone().addScaledVector(across,-wide);
       const ll=q.clone().addScaledVector(across,wide*.9),rr=q.clone().addScaledVector(across,-wide*.9);
       triangle(l,r,ll,[.60,.69,.58]);triangle(r,rr,ll,[.69,.56,.58]);
     }
     // Each feather-like frond consists of narrow, bent paired leaflets.
-    for(let i=0;i<17;i++) {
-      const t=.10+i*.0515;
+    const leafletPairs=lowDetail?5:17;
+    for(let i=0;i<leafletPairs;i++) {
+      const t=.10+i*.875/leafletPairs;
       const p=spine(t);
       for(const side of [-1,1]) {
         const spread=(.25+.76*Math.pow(Math.sin(t*Math.PI),.65))*(.82+rnd()*.32)*(1-t*.28);
@@ -86,10 +89,10 @@ function palmGeometries(variant:number) {
   crown.setAttribute('position',new THREE.Float32BufferAttribute(crownP,3));
   crown.setAttribute('color',new THREE.Float32BufferAttribute(crownC,3));
   crown.computeVertexNormals();crown.computeBoundingSphere();
-  const result={trunk,crown};palmCache.set(variant,result);return result;
+  const result={trunk,crown};palmCache.set(key,result);return result;
 }
 
-export function createPalmTree3D(variant=0):{group:THREE.Group;crown:THREE.Group} {
+export function createPalmTree3D(variant=0):{group:THREE.Group;crown:THREE.Group;setLowDetail:(low:boolean)=>void} {
   const style=variant%3,{trunk,crown}=palmGeometries(style);
   const group=new THREE.Group(),crownRig=new THREE.Group();
   const stem=new THREE.Mesh(trunk,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.96}));
@@ -97,10 +100,20 @@ export function createPalmTree3D(variant=0):{group:THREE.Group;crown:THREE.Group
   crownRig.position.set(.45+style*.18,7.25+style*.17,.22*Math.sin(Math.PI*.7));
   const leaves=new THREE.Mesh(crown,leafMat());leaves.castShadow=true;
   crownRig.add(leaves);
+  // Keep the same tree position and silhouette, but use far fewer triangles at distance.
+  const low=palmGeometries(style,true);
+  const lowStem=new THREE.Mesh(low.trunk,stem.material);
+  const lowLeaves=new THREE.Mesh(low.crown,leaves.material);
+  lowStem.castShadow=true;lowStem.receiveShadow=true;lowLeaves.castShadow=true;
+  lowStem.visible=false;lowLeaves.visible=false;
+  group.add(lowStem);crownRig.add(lowLeaves);
+  const setLowDetail=(low:boolean)=>{
+    stem.visible=!low;leaves.visible=!low;lowStem.visible=low;lowLeaves.visible=low;
+  };
   // Dense crown core and dried petiole bases hide exposed stem tips.
   const core=new THREE.Mesh(new THREE.SphereGeometry(.32,10,6),new THREE.MeshStandardMaterial({color:0x5b6b35,roughness:.88}));
   core.scale.set(.92,1.45,.92);core.position.y=-.16;crownRig.add(core);
-  group.add(crownRig);return {group,crown:crownRig};
+  group.add(crownRig);return {group,crown:crownRig,setLowDetail};
 }
 
 export interface StreetDecoration { kind:'flowers'|'bench'; x:number; z:number; yaw:number; color:number; }

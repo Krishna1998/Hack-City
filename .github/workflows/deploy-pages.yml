@@ -29,6 +29,8 @@ jobs:
         run: npm ci
       - name: Test offline NPC conversations
         run: node --import tsx tools/tests/offline-chat.mjs
+      - name: Test render budgets and collision regression
+        run: node --import tsx tools/tests/performance.mjs
       - name: Build static site
         env:
           # Use the verified Render service for this repository; forks keep their own override.

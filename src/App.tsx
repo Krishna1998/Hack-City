@@ -38,6 +38,7 @@ import {
 } from './data/npcs';
 import { generateAutomaticSideQuest } from './game/autoSideQuests';
 import { NPC_PLACEMENTS } from './game/cityLayout';
+import { parseGraphicsMode, type GraphicsMode, type RenderStats } from './game/renderQuality';
 import { computeDayNightTheme, type CityLightingMode } from './game/dayNightTheme';
 import {
   playCashEarnedSound,
@@ -436,6 +437,14 @@ export default function App() {
   const handleChangeCityLightingMode = (mode: CityLightingMode) => {
     setCityLightingMode(mode);
     try { window.localStorage.setItem('hack_city_lighting_mode_v1', mode); } catch { /* optional persistence */ }
+  };
+  const [graphicsMode,setGraphicsMode]=useState<GraphicsMode>(()=> {
+    try{return parseGraphicsMode(window.localStorage.getItem('hack_city_graphics_v1'));}catch{return 'auto';}
+  });
+  const [renderStats,setRenderStats]=useState<RenderStats|null>(null);
+  const handleGraphicsMode=(mode:GraphicsMode)=>{
+    setGraphicsMode(mode);
+    try{window.localStorage.setItem('hack_city_graphics_v1',mode);}catch{/* optional */}
   };
   const [dockOpen, setDockOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
@@ -5337,6 +5346,7 @@ export default function App() {
         world={sim.world}
         cityLightingMode={cityLightingMode}
         onChangeCityLightingMode={handleChangeCityLightingMode}
+        graphicsMode={graphicsMode} onChangeGraphicsMode={handleGraphicsMode} renderStats={renderStats}
         dockOpen={dockOpen}
         dockTab={dockTab}
         totalMemories={totalMemories}
@@ -5391,6 +5401,7 @@ export default function App() {
 
         <HackCityWorld
           world={sim.world}
+          graphicsMode={graphicsMode} onRenderStats={setRenderStats}
           cityLightingMode={cityLightingMode}
           directorTarget={director.target}
           directorStrategy={playerState.wantedLevel>0?director.activeStrategy:undefined}

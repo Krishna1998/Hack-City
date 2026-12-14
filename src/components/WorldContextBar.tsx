@@ -30,6 +30,7 @@ import type {
   WeatherOption,
   WorldState,
 } from '../types/simulation';
+import { RENDER_TIERS, type GraphicsMode, type RenderStats } from '../game/renderQuality';
 import type { CityLightingMode } from '../game/dayNightTheme';
 import type { RightDockTab } from './RightSideDock';
 
@@ -37,6 +38,9 @@ interface WorldContextBarProps {
   world: WorldState;
   cityLightingMode: CityLightingMode;
   onChangeCityLightingMode: (mode: CityLightingMode) => void;
+  graphicsMode:GraphicsMode;
+  onChangeGraphicsMode:(mode:GraphicsMode)=>void;
+  renderStats:RenderStats|null;
   dockOpen: boolean;
   dockTab: RightDockTab;
   totalMemories: number;
@@ -65,6 +69,7 @@ export function WorldContextBar({
   world,
   cityLightingMode,
   onChangeCityLightingMode,
+  graphicsMode,onChangeGraphicsMode,renderStats,
   dockOpen,
   unreadPhoneCount = 0,
   hasActiveMission = false,
@@ -188,7 +193,7 @@ export function WorldContextBar({
           type="button"
           onClick={() => setWorldMenuOpen((prev) => !prev)}
           aria-expanded={worldMenuOpen}
-          aria-label="World time, lighting, weather, and city event settings"
+          aria-label="World time, graphics, lighting, weather, and city event settings"
           className={`inline-flex items-center gap-2 h-8 px-2.5 sm:px-3 rounded-lg border text-xs transition-colors ${
             worldMenuOpen
               ? 'bg-[#3C2D28] border-cyan-400/45 text-white'
@@ -217,6 +222,22 @@ export function WorldContextBar({
 
         {worldMenuOpen && (
           <div className="absolute top-10 left-1/2 -translate-x-1/2 w-[280px] sm:w-[310px] max-h-[calc(100dvh-70px)] overflow-y-auto rounded-xl bg-[#302420] border border-white/15 shadow-2xl p-3.5 z-50 flex flex-col gap-3">
+            <fieldset className="flex flex-col gap-1.5 min-w-0">
+              <legend className="text-[11px] font-medium uppercase tracking-wider text-slate-400 mb-1">Graphics & performance</legend>
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-slate-300">{renderStats?RENDER_TIERS[renderStats.tier].label:'Starting renderer…'}</span>
+                <span className="font-mono tabular-nums text-cyan-300">{renderStats?renderStats.fps+' FPS':'— FPS'}</span>
+              </div>
+              <div className="grid grid-cols-3 gap-1">
+                {(['auto','smooth','high'] as const).map(mode=>(
+                  <button key={mode} type="button" aria-pressed={graphicsMode===mode}
+                    onClick={()=>onChangeGraphicsMode(mode)}
+                    className={`capitalize py-2 rounded-lg text-xs font-semibold border ${graphicsMode===mode?'bg-cyan-500/20 border-cyan-400/55 text-cyan-100':'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'}`}>{mode}</button>
+                ))}
+              </div>
+              <p className="text-[10px] leading-snug text-slate-400">{renderStats?.software?'Software renderer detected. Enable browser hardware acceleration for best performance.':'Auto adjusts graphics to reduce lag. Smooth prioritizes FPS; High prioritizes detail.'}</p>
+            </fieldset>
+            <div className="h-px bg-white/10" />
             {/* Art direction is separate from the simulation clock. */}
             <fieldset className="flex flex-col gap-1.5 min-w-0">
               <legend className="text-[11px] font-medium uppercase tracking-wider text-slate-400 mb-1">City lighting</legend>

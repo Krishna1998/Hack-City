@@ -39,7 +39,7 @@ import {
 import { computeCityVisualTheme, type CityLightingMode } from '../game/dayNightTheme';
 import { createRoadNetwork, createSurfaceTexture, tileTop } from '../game/citySurfaces';
 import { createCityBuilding, cityBuildingHeight } from '../game/architecture';
-import { createRenderQuality, renderPixelRatio, RENDER_TIERS } from '../game/renderQuality';
+import { createFramePacer, createRenderQuality, renderPixelRatio, RENDER_TIERS, type GraphicsMode, type RenderStats } from '../game/renderQuality';
 import { behindYaw, cameraClearance, cameraElevation, createFollowCamera, orbitCamera, recenterFollowCamera,
   updateCameraClearance, updateFollowCamera, walkInput, wrapAngle } from '../game/followCamera';
 import { createPalmTree3D, createStreetLandscaping } from '../game/landscaping';
@@ -431,6 +431,8 @@ const _targetOceanColor = new THREE.Color();
 interface HackCityWorldProps {
   world: WorldState;
   cityLightingMode?: CityLightingMode;
+  graphicsMode?: GraphicsMode;
+  onRenderStats?: (stats:RenderStats)=>void;
   directorTarget?: {x:number;y:number};
   directorStrategy?: Strategy;
   directorCommand?: WorldCommand|null;
@@ -1141,6 +1143,7 @@ function detectSoftwareWebGL(): boolean {
 export function HackCityWorld({
   world,
   cityLightingMode = 'golden',
+  graphicsMode = 'auto', onRenderStats,
   directorTarget, directorStrategy, directorCommand, directorOpen, onDirectorPosition, onDirectorInteract,
   activeNpcId,
   npcs,
@@ -1205,6 +1208,8 @@ export function HackCityWorld({
   worldRef.current = world;
   const cityLightingRef = useRef(cityLightingMode);
   cityLightingRef.current = cityLightingMode;
+  const graphicsRef=useRef({graphicsMode,onRenderStats});
+  graphicsRef.current={graphicsMode,onRenderStats};
 
   const npcsRef = useRef(npcs);
   npcsRef.current = npcs;
@@ -2356,7 +2361,8 @@ export function HackCityWorld({
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: !isSoftwareGl,
+        // Avoid multisampling the full 3D framebuffer on every frame.
+        antialias: false,
         alpha: true,
         powerPreference: 'high-performance',
       });
@@ -2370,10 +2376,11 @@ export function HackCityWorld({
     renderer.toneMappingExposure = 1.15;
     renderer.setClearColor(0x000000, 0);
     const mobile = matchMedia('(pointer: coarse)').matches;
-    const quality=createRenderQuality(mobile,isSoftwareGl);
-    let viewportWidth=200, viewportHeight=200;
+    const quality=createRenderQuality(mobile,isSoftwareGl,graphicsRef.current.graphicsMode);
+    const pacer=createFramePacer(60);
+    let viewportWidth=0, viewportHeight=0;
     renderer.shadowMap.enabled = RENDER_TIERS[quality.tier].shadowMs!==Infinity;
-    renderer.shadowMap.type = mobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
 
@@ -2429,7 +2436,7 @@ export function HackCityWorld({
     moonKey.target.position.set(initX, 0, initZ);
     moonKey.castShadow = renderer.shadowMap.enabled;
     if (!isSoftwareGl) {
-      moonKey.shadow.mapSize.set(mobile ? 512 : 1024, mobile ? 512 : 1024);
+      moonKey.shadow.mapSize.set(512,512);
       moonKey.shadow.camera.near = 20;
       moonKey.shadow.camera.far = 260;
       moonKey.shadow.camera.left = -48;
@@ -2456,7 +2463,7 @@ export function HackCityWorld({
     localGlowLight.position.set(152.5, 5.5, 73.5);
     scene.add(localGlowLight);
 
-    const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const maxAniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
     const shadowTex = createContactShadowTexture();
     const asphaltTex = createSurfaceTexture('asphalt',maxAniso);
     const pavingTex = createSurfaceTexture('paving',maxAniso);
@@ -2526,15 +2533,25 @@ export function HackCityWorld({
 
     const { group: roadNetwork, material: roadMat } = createRoadNetwork(SCALE,asphaltTex);
     scene.add(roadNetwork);
+    // Static meshes never need to recompute transforms or revisit their children each frame.
+    const freezeStatic=(root:THREE.Object3D)=>{
+      root.updateMatrixWorld(true);
+      root.traverse(o=>{o.matrixAutoUpdate=false;o.matrixWorldAutoUpdate=false;});
+      root.updateMatrixWorld=()=>{};
+    };
+    freezeStatic(roadNetwork);
 
     // Skip whole off-camera visual groups, preserving nearby shadow casters.
     const cullables:{root:THREE.Object3D;wrapper:THREE.Group;radius:number;centerY:number}[]=[];
     const addCullable=(root:THREE.Object3D,radius:number,centerY=0,stationary=false)=>{
       const wrapper=new THREE.Group();
       wrapper.add(root);scene.add(wrapper);
-      if(stationary) {
-        wrapper.updateMatrixWorld(true);
-        wrapper.traverse(object=>{object.matrixAutoUpdate=false;object.matrixWorldAutoUpdate=false;});
+      if(stationary) freezeStatic(wrapper);
+      else {
+        // Three normally visits even invisible descendants during its matrix update.
+        // Actor simulation continues unchanged; only off-camera visual matrices are skipped.
+        const update=wrapper.updateMatrixWorld.bind(wrapper);
+        wrapper.updateMatrixWorld=(force?:boolean)=>{if(wrapper.visible)update(force);};
       }
       cullables.push({root,wrapper,radius,centerY});
     };
@@ -2547,7 +2564,8 @@ export function HackCityWorld({
       const height=cityBuildingHeight(b);
       addCullable(building,Math.hypot(b.w/SCALE/2,b.h/SCALE/2,height/2)+8,height/2,true);
     }
-    scene.add(createStreetLandscaping(SCALE));
+    const landscaping=createStreetLandscaping(SCALE);
+    scene.add(landscaping);freezeStatic(landscaping);
 
     // Distant Perimeter Skyline Silhouette Towers framing the Big City horizon
     const silhouetteMat = new THREE.MeshStandardMaterial({
@@ -2572,15 +2590,15 @@ export function HackCityWorld({
     }
 
     // 3D Swaying Palm Trees
-    const palmGroups: Array<{ group: THREE.Group; crown: THREE.Group; phase: number }> = [];
+    const palmGroups: Array<{ group: THREE.Group; crown: THREE.Group; phase: number; setLowDetail:(low:boolean)=>void; low:boolean }> = [];
     for (const [index,pt] of PALM_TREES.entries()) {
-      const {group:palm,crown} = createPalmTree3D(index);
+      const {group:palm,crown,setLowDetail} = createPalmTree3D(index);
       palm.position.set(pt.x / SCALE, 0, pt.y / SCALE);
       palm.rotation.y = pt.phase * 2.1;
       const s = 0.88 + (pt.radius - 21) * 0.08;
       palm.scale.setScalar(s);
       addCullable(palm,15,5);
-      palmGroups.push({ group: palm, crown, phase: pt.phase });
+      palmGroups.push({ group: palm, crown, phase: pt.phase, setLowDetail, low:false });
     }
 
     // Street lamps with soft baked neon light pools (no extra dynamic point lights).
@@ -3079,8 +3097,10 @@ export function HackCityWorld({
       const rect = container.getBoundingClientRect();
       const w = Math.max(200, Math.floor(rect.width));
       const h = Math.max(200, Math.floor(rect.height));
+      const ratio=renderPixelRatio(quality.tier,w,h,window.devicePixelRatio);
+      if(w===viewportWidth&&h===viewportHeight&&renderer.getPixelRatio()===ratio&&canvas.width>0)return;
       viewportWidth=w;viewportHeight=h;
-      renderer.setPixelRatio(renderPixelRatio(quality.tier,w,h,window.devicePixelRatio));
+      if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h, false);
@@ -3089,10 +3109,7 @@ export function HackCityWorld({
     const ro = new ResizeObserver(handleResize);
     ro.observe(container);
 
-    // Pre-warm shaders once on hardware GPUs so turning toward buildings never hitches
-    if (!isSoftwareGl) {
-      renderer.compile(scene, camera);
-    }
+    // Compile visible materials on demand, avoiding a synchronous full-city shader stall at startup.
 
     // ==================== MAIN ANIMATION LOOP ====================
     const clock = new THREE.Clock();
@@ -3133,20 +3150,41 @@ export function HackCityWorld({
         softwareTimerId = window.setTimeout(tick, 34);
       }
     };
-    const updateQuality=(now:number)=>{
-      sampleFrames++;
-      const duration=now-sampleStart;
-      if(duration<1500)return;
-      const fps=sampleFrames*1000/duration;
-      sampleFrames=0;sampleStart=now;
-      if(!quality.sample(fps,now))return;
+    const surfaceBumps=new Map<THREE.MeshStandardMaterial,THREE.Texture>();
+    scene.traverse(o=>{
+      if(o instanceof THREE.Mesh){
+        for(const mat of Array.isArray(o.material)?o.material:[o.material]){
+          if(mat instanceof THREE.MeshStandardMaterial&&mat.bumpMap)surfaceBumps.set(mat,mat.bumpMap);
+        }
+      }
+    });
+    const applyQuality=()=>{
       const tier=RENDER_TIERS[quality.tier];
-      renderer.setPixelRatio(renderPixelRatio(quality.tier,viewportWidth,viewportHeight,window.devicePixelRatio));
+      const ratio=renderPixelRatio(quality.tier,viewportWidth,viewportHeight,window.devicePixelRatio);
+      if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio);
       camera.far=tier.far;
       camera.updateProjectionMatrix();
       renderer.shadowMap.enabled=tier.shadowMs!==Infinity;
       moonKey.castShadow=renderer.shadowMap.enabled;
+      rainGeo.setDrawRange(0,tier.rain*2);
+      for(const [mat,texture] of surfaceBumps){
+        const bump=quality.tier<=1?texture:null;
+        if(mat.bumpMap!==bump){mat.bumpMap=bump;mat.needsUpdate=true;}
+      }
       lastShadowAt=-Infinity;
+    };
+    applyQuality();
+    const updateQuality=(now:number)=>{
+      if(quality.setMode(graphicsRef.current.graphicsMode,now)){
+        applyQuality();sampleFrames=0;sampleStart=now;
+      }
+      sampleFrames++;
+      const duration=now-sampleStart;
+      if(duration<1000)return;
+      const fps=sampleFrames*1000/duration;
+      sampleFrames=0;sampleStart=now;
+      if(quality.sample(fps,now))applyQuality();
+      graphicsRef.current.onRenderStats?.({fps:Math.round(fps),tier:quality.tier,software:isSoftwareGl});
     };
 
     let previousCheckpoint=false;
@@ -3197,9 +3235,10 @@ export function HackCityWorld({
       const frameNow=performance.now();
       if(document.hidden) {
         clock.getDelta();
-        sampleStart=frameNow;sampleFrames=0;lastFrameAt=frameNow;quality.reset();
+        sampleStart=frameNow;sampleFrames=0;lastFrameAt=frameNow;quality.reset();pacer.reset();
         frameId=requestAnimationFrame(tick);return;
       }
+      if(!isSoftwareGl&&!pacer.shouldRender(frameNow)){scheduleNextFrame();return;}
       const dt=Math.min(.05,clock.getDelta());
       elapsed+=dt;
       if(frameNow-lastFrameAt>1500){sampleStart=frameNow;sampleFrames=0;quality.reset();}
@@ -5348,7 +5387,14 @@ export function HackCityWorld({
 
       // 4. Gentle 3D Palm Sway
       for (const pt of palmGroups) {
-        if(pt.group.parent?.visible===false)continue;
+        const palmDistance=RENDER_TIERS[quality.tier].palmDistance;
+        const dx=pt.group.position.x-p.x/SCALE,dz=pt.group.position.z-p.y/SCALE;
+        const distanceSquared=dx*dx+dz*dz;
+        const threshold=quality.tier===0?85:quality.tier===1?55:quality.tier===2?32:quality.tier===3?20:9;
+        const lodDistance=threshold+(pt.low?-3:3);
+        const low=distanceSquared>lodDistance*lodDistance;
+        if(low!==pt.low){pt.setLowDetail(low);pt.low=low;}
+        if(pt.group.parent?.visible===false||distanceSquared>palmDistance*palmDistance)continue;
         pt.group.rotation.z = Math.sin(elapsed * 1.1 + pt.phase) * .012;
         pt.crown.rotation.z = Math.sin(elapsed * 1.6 + pt.phase) * .045;
       }
@@ -5421,7 +5467,7 @@ export function HackCityWorld({
         const posAttr = rainGeo.getAttribute('position') as THREE.BufferAttribute;
         const arr = posAttr.array as Float32Array;
         const fall = dt * 36;
-        for (let i = 0; i < RAIN_COUNT; i++) {
+        for (let i = 0; i < RENDER_TIERS[quality.tier].rain; i++) {
           let yTop = arr[i * 6 + 1] - fall;
           if (yTop < 0) yTop = 26 + Math.random() * 4;
           arr[i * 6 + 1] = yTop;
@@ -5480,17 +5526,18 @@ export function HackCityWorld({
       camera.updateMatrixWorld();
       viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
       visibilityFrustum.setFromProjectionMatrix(viewProjection);
+      const shadowMs=RENDER_TIERS[quality.tier].shadowMs;
+      const refreshShadow=renderer.shadowMap.enabled&&frameNow-lastShadowAt>=shadowMs;
       for(const {root,wrapper,radius,centerY} of cullables) {
         if(!root.visible){wrapper.visible=false;continue;}
         const x=root.position.x,z=root.position.z;
         visibilitySphere.center.set(x,root.position.y+centerY,z);
         visibilitySphere.radius=radius;
         const shadowRange=48+radius;
-        const nearShadow=renderer.shadowMap.enabled&&(x-px3)**2+(z-pz3)**2<shadowRange**2;
+        const nearShadow=refreshShadow&&(x-px3)**2+(z-pz3)**2<shadowRange**2;
         wrapper.visible=nearShadow||visibilityFrustum.intersectsSphere(visibilitySphere);
       }
-      const shadowMs=RENDER_TIERS[quality.tier].shadowMs;
-      if(renderer.shadowMap.enabled&&frameNow-lastShadowAt>=shadowMs) {
+      if(refreshShadow) {
         renderer.shadowMap.needsUpdate=true;lastShadowAt=frameNow;
       }
       frameDynamicIndexRef.current = null;
