@@ -256,10 +256,7 @@ export class MicPcmStreamer {
   }
 }
 
-export function buildWebSocketUrl(pathname: string): string {
-  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${protocol}//${window.location.host}${pathname}`;
-}
+export { buildWebSocketUrl } from './backendUrl';
 
 export function fileToBase64(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {

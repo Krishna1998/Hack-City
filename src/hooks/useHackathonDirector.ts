@@ -27,6 +27,7 @@ import {
   type WorldCommand,
 } from '../game/hackathon';
 import { QUEST_LANDMARKS } from '../data/npcs';
+import { buildApiUrl } from '../utils/backendUrl';
 import type { NpcId } from '../types/simulation';
 
 const KEY='hack_city_hackathon_director_v1';
@@ -50,7 +51,7 @@ function load():Board{
 async function post(path:string,body:unknown){
   const ctrl=new AbortController();const t=setTimeout(()=>ctrl.abort(),25000);
   try{
-    const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:ctrl.signal});
+    const response=await fetch(buildApiUrl(path),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:ctrl.signal});
     if(!response.ok)throw new Error('Director unavailable');
     return await response.json();
   }finally{clearTimeout(t)}

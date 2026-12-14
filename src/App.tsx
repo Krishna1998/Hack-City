@@ -45,6 +45,7 @@ import {
   playMissionCompleteSound,
 } from './game/impactAudio';
 import { useSpeech } from './hooks/useSpeech';
+import { buildApiUrl } from './utils/backendUrl';
 import type {
   AutonomousBanterRequest,
   AutonomousBanterResponse,
@@ -1261,7 +1262,7 @@ export default function App() {
         };
 
         try {
-          const res = await fetch('/api/npc/group-chat', {
+          const res = await fetch(buildApiUrl('/api/npc/group-chat'), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(groupPayload),
@@ -1602,7 +1603,7 @@ export default function App() {
       };
 
       try {
-        const res = await fetch('/api/npc/chat', {
+        const res = await fetch(buildApiUrl('/api/npc/chat'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
@@ -2593,7 +2594,7 @@ export default function App() {
       };
 
       try {
-        const res = await fetch('/api/chronicle/generate', {
+        const res = await fetch(buildApiUrl('/api/chronicle/generate'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
@@ -2778,7 +2779,7 @@ export default function App() {
       const snap = simRef.current;
       const targetNpc = snap.npcs[npcId];
       const profile = NPC_PROFILES[npcId];
-      void fetch('/api/npc/extract-voice-memory', {
+      void fetch(buildApiUrl('/api/npc/extract-voice-memory'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -3863,7 +3864,7 @@ export default function App() {
           knownClues: snap.clues.map((c) => `${c.title} (${c.sourceNpcName})`),
         };
 
-        const res = await fetch('/api/npc/autonomous-banter', {
+        const res = await fetch(buildApiUrl('/api/npc/autonomous-banter'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
@@ -4144,7 +4145,7 @@ export default function App() {
           knownClues: snap.clues.map((c) => `${c.title} (${c.sourceNpcName})`),
         };
 
-        const res = await fetch('/api/npc/live-encounter', {
+        const res = await fetch(buildApiUrl('/api/npc/live-encounter'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),

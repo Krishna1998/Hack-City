@@ -25,6 +25,12 @@ import type {
   WorldState,
 } from '../types/simulation';
 import {
+  buildApiUrl,
+  getBackendBaseUrl,
+  isStaticHostWithoutBackend,
+  setBackendBaseUrl,
+} from '../utils/backendUrl';
+import {
   MicPcmStreamer,
   Pcm24kPlayer,
   buildWebSocketUrl,
@@ -123,6 +129,8 @@ export function LiveCommsPanel({
   const [translateItems, setTranslateItems] = useState<LiveCaptionItem[]>([]);
   const [translateInputDraft, setTranslateInputDraft] = useState('');
   const [translateOutputDraft, setTranslateOutputDraft] = useState('');
+  const [backendUrlInput, setBackendUrlInput] = useState(() => getBackendBaseUrl());
+  const [showBackendConfig, setShowBackendConfig] = useState(false);
 
   const wsRef = useRef<WebSocket | null>(null);
   const micRef = useRef<MicPcmStreamer | null>(null);
@@ -498,7 +506,12 @@ export function LiveCommsPanel({
       };
 
       ws.onerror = () => {
-        setError('WebSocket connection error. Please try reconnecting.');
+        if (isStaticHostWithoutBackend()) {
+          setError('No live backend configured for GitHub Pages. Paste your Render/Railway backend URL below to enable Live Voice.');
+          setShowBackendConfig(true);
+        } else {
+          setError('WebSocket connection error. Please try reconnecting.');
+        }
         stopSession();
       };
 
@@ -523,7 +536,7 @@ export function LiveCommsPanel({
           ? blob.type.split(';')[0]
           : fallbackMime;
 
-      const res = await fetch('/api/audio/transcribe', {
+      const res = await fetch(buildApiUrl('/api/audio/transcribe'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ data: base64, mimeType }),
@@ -985,18 +998,44 @@ export function LiveCommsPanel({
 
       {/* Inline Error Banner */}
       {error && (
-        <div className="mx-3 mt-2.5 px-3 py-2 rounded-lg bg-rose-950/60 border border-rose-500/40 flex items-center justify-between gap-2 text-[11px] text-rose-200 shrink-0">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-            <span className="break-words">{error}</span>
+        <div className="mx-3 mt-2.5 px-3 py-2 rounded-lg bg-rose-950/60 border border-rose-500/40 flex flex-col gap-2 text-[11px] text-rose-200 shrink-0">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+              <span className="break-words">{error}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setError(null)}
+              className="text-rose-300 hover:text-white shrink-0"
+            >
+              ×
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => setError(null)}
-            className="text-rose-300 hover:text-white shrink-0"
-          >
-            ×
-          </button>
+          {showBackendConfig && (
+            <div className="flex items-center gap-1.5 pt-1 border-t border-rose-500/25">
+              <input
+                type="url"
+                value={backendUrlInput}
+                onChange={(e) => setBackendUrlInput(e.target.value)}
+                placeholder="https://hack-city-backend.onrender.com"
+                aria-label="Live Backend Server URL"
+                className="flex-1 min-w-0 h-7 px-2 rounded bg-[#0B0917] border border-white/15 text-[11px] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const saved = setBackendBaseUrl(backendUrlInput);
+                  setBackendUrlInput(saved);
+                  setError(null);
+                  setShowBackendConfig(false);
+                }}
+                className="h-7 px-2.5 rounded bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold shrink-0"
+              >
+                Save URL
+              </button>
+            </div>
+          )}
         </div>
       )}
 
