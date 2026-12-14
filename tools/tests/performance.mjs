@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {performance} from 'node:perf_hooks';
-import './render-budget.mjs';\nimport './fast-render.mjs';\nimport './collision.mjs';
+import './render-budget.mjs';
+import './fast-render.mjs';
+import './collision.mjs';
 import {createDynamicCollisionIndex, overlaps, circle, box, createCollisionWorld} from '../../src/game/collision.ts';
 
 let seed=123;
