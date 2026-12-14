@@ -40,7 +40,7 @@ import {
 import { generateAutomaticSideQuest } from './game/autoSideQuests';
 import { NPC_PLACEMENTS } from './game/cityLayout';
 import { parseGraphicsMode, type GraphicsMode, type RenderStats } from './game/renderQuality';
-import { computeDayNightTheme, type CityLightingMode } from './game/dayNightTheme';
+import { computeDayNightTheme } from './game/dayNightTheme';
 import {
   playCashEarnedSound,
   playFinaleUnlockSound,
@@ -430,18 +430,6 @@ function loadAutoSpeakPref(): boolean {
 
 export default function App() {
   const [sim, setSim] = useState<SimulationState>(loadPersistedState);
-  // A visual preference only: never change the mission clock or NPC world state.
-  const [cityLightingMode, setCityLightingMode] = useState<CityLightingMode>(() => {
-    try {
-      return window.localStorage.getItem('hack_city_lighting_mode_v1') === 'clock' ? 'clock' : 'golden';
-    } catch {
-      return 'golden';
-    }
-  });
-  const handleChangeCityLightingMode = (mode: CityLightingMode) => {
-    setCityLightingMode(mode);
-    try { window.localStorage.setItem('hack_city_lighting_mode_v1', mode); } catch { /* optional persistence */ }
-  };
   const [graphicsMode,setGraphicsMode]=useState<GraphicsMode>(()=> {
     try{return parseGraphicsMode(window.localStorage.getItem('hack_city_graphics_v1'));}catch{return 'auto';}
   });
@@ -5314,8 +5302,6 @@ export default function App() {
     <div className="h-dvh w-screen overflow-hidden flex flex-col bg-[#1E1917] text-slate-100">
       <WorldContextBar
         world={sim.world}
-        cityLightingMode={cityLightingMode}
-        onChangeCityLightingMode={handleChangeCityLightingMode}
         graphicsMode={graphicsMode} onChangeGraphicsMode={handleGraphicsMode} renderStats={renderStats}
         dockOpen={dockOpen}
         dockTab={dockTab}
@@ -5372,7 +5358,6 @@ export default function App() {
         <HackCityWorld
           world={sim.world}
           graphicsMode={graphicsMode} onRenderStats={setRenderStats}
-          cityLightingMode={cityLightingMode}
           directorTarget={director.target}
           directorStrategy={playerState.wantedLevel>0?director.activeStrategy:undefined}
           directorCommand={director.command}

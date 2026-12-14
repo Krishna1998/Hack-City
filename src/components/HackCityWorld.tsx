@@ -37,7 +37,7 @@ import {
   Wifi,
   Zap,
 } from 'lucide-react';
-import { computeCityVisualTheme, type CityLightingMode } from '../game/dayNightTheme';
+import { computeCityVisualTheme } from '../game/dayNightTheme';
 import { createRoadNetwork, createSurfaceTexture, tileTop } from '../game/citySurfaces';
 import { createCityBuilding, cityBuildingHeight } from '../game/architecture';
 import { createFramePacer, createRenderQuality, renderPixelRatio, renderFogRange, RENDER_TIERS, type GraphicsMode, type RenderStats } from '../game/renderQuality';
@@ -433,7 +433,6 @@ const _targetOceanColor = new THREE.Color();
 
 interface HackCityWorldProps {
   world: WorldState;
-  cityLightingMode?: CityLightingMode;
   graphicsMode?: GraphicsMode;
   onRenderStats?: (stats:RenderStats)=>void;
   directorTarget?: {x:number;y:number};
@@ -1146,7 +1145,6 @@ function detectSoftwareWebGL(): boolean {
 
 export function HackCityWorld({
   world,
-  cityLightingMode = 'golden',
   graphicsMode = 'auto', onRenderStats,
   directorTarget, directorStrategy, directorCommand, directorOpen, onDirectorPosition, onDirectorInteract,
   activeNpcId,
@@ -1211,8 +1209,6 @@ export function HackCityWorld({
   const lastDirectorCommand=useRef(0);
   const worldRef = useRef(world);
   worldRef.current = world;
-  const cityLightingRef = useRef(cityLightingMode);
-  cityLightingRef.current = cityLightingMode;
   const graphicsRef=useRef({graphicsMode,onRenderStats});
   graphicsRef.current={graphicsMode,onRenderStats};
 
@@ -2416,8 +2412,7 @@ export function HackCityWorld({
 
     const initialTheme = computeCityVisualTheme(
       worldRef.current.clockMinutes,
-      worldRef.current.weather,
-      cityLightingRef.current
+      worldRef.current.weather
     );
     let lastThemeKey = '';
     let renderTheme = initialTheme;
@@ -3314,9 +3309,9 @@ export function HackCityWorld({
       navBudgetRef.current.advance(routesRef.current,Date.now(),2.5);
 
       // Dynamic Day/Night (Neon Sunset <-> Deep Midnight) & Weather Lighting
-      const themeKey = `${wState.clockMinutes}:${wState.weather}:${cityLightingRef.current}`;
+      const themeKey = `${wState.clockMinutes}:${wState.weather}`;
       if (themeKey !== lastThemeKey) {
-        renderTheme = computeCityVisualTheme(wState.clockMinutes, wState.weather, cityLightingRef.current);
+        renderTheme = computeCityVisualTheme(wState.clockMinutes, wState.weather);
         lastThemeKey = themeKey;
       }
       const dayNight = renderTheme;
@@ -5960,7 +5955,7 @@ export function HackCityWorld({
     ? EMOTION_STYLES[nearbyRuntime.emotion]
     : null;
 
-  const dayNight = computeCityVisualTheme(world.clockMinutes, world.weather, cityLightingMode);
+  const dayNight = computeCityVisualTheme(world.clockMinutes, world.weather);
 
   const containerThemeVars = {
     '--hc-sky-top': dayNight.skyTop,
@@ -5968,6 +5963,7 @@ export function HackCityWorld({
     '--hc-sky-low': dayNight.skyLow,
     '--hc-sky-horizon': dayNight.skyHorizon,
     '--hc-horizon-glow': dayNight.horizonGlow,
+    '--hc-cloud-opacity': dayNight.cloudOpacity,
     '--hc-veil-top': dayNight.lightingVeilTop,
     '--hc-veil-bottom': dayNight.lightingVeilBottom,
   } as CSSProperties;
@@ -5975,10 +5971,12 @@ export function HackCityWorld({
   return (
     <main
       data-time-phase={dayNight.phaseKey}
-      data-lighting-mode={cityLightingMode}
+      data-lighting-mode="clock"
       style={containerThemeVars}
       className="flex-1 min-w-0 h-full relative hack-city-sky overflow-hidden select-none"
     >
+      {/* One static sky texture behind the transparent WebGL canvas; never overlaps world geometry. */}
+      <div aria-hidden="true" className="hack-city-clouds" />
       {/* Dedicated Transparent WebGL Mount Container */}
       <div ref={mountRef} className="relative z-[1] w-full h-full cursor-crosshair" />
 

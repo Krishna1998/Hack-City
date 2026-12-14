@@ -140,6 +140,18 @@
     --hc-veil-bottom 1.2s ease;
 }
 
+/* Static alpha WebP: no extra WebGL objects, lights, texture binds or RAF loop. */
+.hack-city-clouds {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 52%;
+  z-index: 0;
+  pointer-events: none;
+  background: url('./assets/day-clouds.webp') center top / 100% 100% no-repeat;
+  opacity: var(--hc-cloud-opacity, 0);
+  transition: opacity 1.2s ease;
+}
+
 .hack-city-lighting-veil {
   background-image:
     radial-gradient(

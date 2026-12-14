@@ -31,13 +31,10 @@ import type {
   WorldState,
 } from '../types/simulation';
 import { RENDER_TIERS, type GraphicsMode, type RenderStats } from '../game/renderQuality';
-import type { CityLightingMode } from '../game/dayNightTheme';
 import type { RightDockTab } from './RightSideDock';
 
 interface WorldContextBarProps {
   world: WorldState;
-  cityLightingMode: CityLightingMode;
-  onChangeCityLightingMode: (mode: CityLightingMode) => void;
   graphicsMode:GraphicsMode;
   onChangeGraphicsMode:(mode:GraphicsMode)=>void;
   renderStats:RenderStats|null;
@@ -67,8 +64,6 @@ interface WorldContextBarProps {
 
 export function WorldContextBar({
   world,
-  cityLightingMode,
-  onChangeCityLightingMode,
   graphicsMode,onChangeGraphicsMode,renderStats,
   dockOpen,
   unreadPhoneCount = 0,
@@ -113,12 +108,16 @@ export function WorldContextBar({
     };
   }, [worldMenuOpen]);
 
+  const normalizedMin = ((world.clockMinutes % 1440) + 1440) % 1440;
+  const isNight = normalizedMin >= 1230 || normalizedMin < 345;
+  const isSunset = normalizedMin >= 1020 && normalizedMin < 1230;
+  const isDay = normalizedMin >= 435 && normalizedMin < 1020;
   const WeatherIcon =
     world.weather === 'Heavy Neon Rain'
       ? CloudRain
       : world.weather === 'Heatwave'
         ? Flame
-        : Moon;
+        : isNight ? Moon : isSunset ? Sunset : Sun;
 
   const EventIcon =
     world.cityEvent === 'Downtown Bank Heist in Progress'
@@ -130,10 +129,6 @@ export function WorldContextBar({
   const hasSpecialEvent =
     world.cityEvent === 'Downtown Bank Heist in Progress' ||
     world.cityEvent === 'Police Checkpoint Lockdown';
-  const normalizedMin = ((world.clockMinutes % 1440) + 1440) % 1440;
-  const isNight = normalizedMin >= 1320 || normalizedMin < 300;
-  const isSunset = normalizedMin >= 1050 && normalizedMin < 1230;
-  const isDay = normalizedMin >= 420 && normalizedMin < 1050;
 
   return (
     <header className="shrink-0 h-12 px-2 sm:px-4 bg-[#231B18]/95 backdrop-blur-md border-b border-cyan-400/20 shadow-[0_2px_20px_rgba(82,217,191,0.08)] z-30 flex items-center justify-between gap-1.5 sm:gap-2">
@@ -249,29 +244,11 @@ export function WorldContextBar({
               <p className="text-[10px] leading-snug text-slate-400">{renderStats?.software?'Software renderer detected. Enable browser graphics acceleration; FPS depends on the hardware GPU.':'Fast HD v3: Auto and Smooth use an optimized lighting engine at sharp resolution. High uses full reflections and shadows.'}</p>
             </fieldset>
             <div className="h-px bg-white/10" />
-            {/* Art direction is separate from the simulation clock. */}
-            <fieldset className="flex flex-col gap-1.5 min-w-0">
-              <legend className="text-[11px] font-medium uppercase tracking-wider text-slate-400 mb-1">City lighting</legend>
-              <div className="grid grid-cols-2 gap-1.5">
-                <button type="button" aria-pressed={cityLightingMode === 'golden'}
-                  onClick={() => onChangeCityLightingMode('golden')}
-                  className={`flex items-center justify-center gap-1 py-2 rounded-lg text-xs font-semibold border ${cityLightingMode === 'golden' ? 'bg-fuchsia-500/20 border-fuchsia-400/55 text-fuchsia-100' : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'}`}>
-                  <Sunset className="w-4 h-4" /> Golden hour
-                </button>
-                <button type="button" aria-pressed={cityLightingMode === 'clock'}
-                  onClick={() => onChangeCityLightingMode('clock')}
-                  className={`flex items-center justify-center gap-1 py-2 rounded-lg text-xs font-semibold border ${cityLightingMode === 'clock' ? 'bg-cyan-500/20 border-cyan-400/55 text-cyan-100' : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'}`}>
-                  <Clock className="w-4 h-4" /> Follow clock
-                </button>
-              </div>
-              <p className="text-[10px] leading-snug text-slate-400">Lighting changes visuals only. The story clock and missions keep their own time.</p>
-            </fieldset>
-            <div className="h-px bg-white/10" />
             {/* Clock & Time of Day */}
             <div className="flex flex-col gap-2">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
-                  City Clock
+                  City Clock · Auto Lighting
                 </span>
                 <div className="flex items-center gap-1">
                   <button
@@ -380,7 +357,7 @@ export function WorldContextBar({
                     value={option}
                     className="bg-[#392B26] text-slate-100"
                   >
-                    {option}
+                    {option === 'Clear Night' ? (isNight ? 'Clear Night' : 'Clear Sky') : option}
                   </option>
                 ))}
               </select>

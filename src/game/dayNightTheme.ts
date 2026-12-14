@@ -15,6 +15,8 @@ export interface DayNightTheme {
   skyMid: string;
   skyLow: string;
   skyHorizon: string;
+  /** Static background cloud texture, faded with the actual game clock. */
+  cloudOpacity: number;
   /** Radial sun/moon horizon glow */
   horizonGlow: string;
   /** Overall theme lighting overlay tints (non-blocking atmospheric color grade) */
@@ -113,28 +115,28 @@ const KEYFRAMES: TimeKeyframe[] = [
   // 00:00 — Deep Midnight
   {
     minute: 0,
-    skyTop: hex(0x10131d),
-    skyMid: hex(0x172b34),
-    skyLow: hex(0x24444a),
-    skyHorizon: hex(0x514044),
-    horizonGlow: hex(0xe7a271),
-    horizonGlowAlpha: 0.14,
+    skyTop: hex(0x081225),
+    skyMid: hex(0x142740),
+    skyLow: hex(0x203950),
+    skyHorizon: hex(0x344963),
+    horizonGlow: hex(0x88a4d6),
+    horizonGlowAlpha: 0.1,
     veilTop: hex(0x294256),
-    veilTopAlpha: 0.14,
-    veilBottom: hex(0xb76d55),
-    veilBottomAlpha: 0.05,
-    fog: hex(0x28393d),
+    veilTopAlpha: 0.1,
+    veilBottom: hex(0x617793),
+    veilBottomAlpha: 0.035,
+    fog: hex(0x24354b),
     fogDensityMult: 1.05,
-    hemiSky: hex(0x809cba),
-    hemiGround: hex(0x38383a),
-    hemiIntensity: 0.88,
-    keyLight: hex(0xe5e5d3),
-    keyLightIntensity: 1.25,
+    hemiSky: hex(0x819bc2),
+    hemiGround: hex(0x383c47),
+    hemiIntensity: 0.78,
+    keyLight: hex(0xc8dbff),
+    keyLightIntensity: 0.58,
     keyPos: [120, 98, 60],
     rimLight: hex(0x5caeaa),
     rimLightIntensity: 0.58,
     ocean: hex(0x113a42),
-    exposure: 1.12,
+    exposure: 1.03,
     neonGlowMult: 1.15,
     nightFactor: 1.0,
     sunsetFactor: 0.0,
@@ -142,28 +144,28 @@ const KEYFRAMES: TimeKeyframe[] = [
   // 03:30 — Deep Midnight (late night hold)
   {
     minute: 210,
-    skyTop: hex(0x10141f),
-    skyMid: hex(0x173039),
-    skyLow: hex(0x2c494b),
-    skyHorizon: hex(0x55464c),
-    horizonGlow: hex(0xd9a783),
-    horizonGlowAlpha: 0.16,
-    veilTop: hex(0x324b5c),
-    veilTopAlpha: 0.13,
-    veilBottom: hex(0xb47b60),
-    veilBottomAlpha: 0.05,
-    fog: hex(0x2c4245),
+    skyTop: hex(0x0d1930),
+    skyMid: hex(0x1c304b),
+    skyLow: hex(0x2b4057),
+    skyHorizon: hex(0x3e526a),
+    horizonGlow: hex(0x88a4d6),
+    horizonGlowAlpha: 0.1,
+    veilTop: hex(0x294256),
+    veilTopAlpha: 0.1,
+    veilBottom: hex(0x617793),
+    veilBottomAlpha: 0.035,
+    fog: hex(0x24354b),
     fogDensityMult: 1.02,
-    hemiSky: hex(0x819fb7),
-    hemiGround: hex(0x403d3d),
-    hemiIntensity: 0.9,
-    keyLight: hex(0xf1e5ce),
-    keyLightIntensity: 1.28,
+    hemiSky: hex(0x819bc2),
+    hemiGround: hex(0x383c47),
+    hemiIntensity: 0.81,
+    keyLight: hex(0xc8dbff),
+    keyLightIntensity: 0.63,
     keyPos: [135, 92, 65],
     rimLight: hex(0x70aea6),
     rimLightIntensity: 0.56,
     ocean: hex(0x12404b),
-    exposure: 1.13,
+    exposure: 1.03,
     neonGlowMult: 1.12,
     nightFactor: 0.98,
     sunsetFactor: 0.0,
@@ -200,25 +202,25 @@ const KEYFRAMES: TimeKeyframe[] = [
   // 10:00 — Synth Daylight
   {
     minute: 600,
-    skyTop: hex(0x448cad),
-    skyMid: hex(0x80b9d0),
-    skyLow: hex(0xc0d9d1),
-    skyHorizon: hex(0xffebc5),
-    horizonGlow: hex(0xfff0be),
-    horizonGlowAlpha: 0.3,
-    veilTop: hex(0xc3e3e4),
-    veilTopAlpha: 0.08,
-    veilBottom: hex(0xead2b8),
-    veilBottomAlpha: 0.07,
-    fog: hex(0xaac8c7),
+    skyTop: hex(0x4ca9ef),
+    skyMid: hex(0x79c6f7),
+    skyLow: hex(0xb5e2ff),
+    skyHorizon: hex(0xe0f3ff),
+    horizonGlow: hex(0xe8f6ff),
+    horizonGlowAlpha: 0.12,
+    veilTop: hex(0xc0def1),
+    veilTopAlpha: 0.035,
+    veilBottom: hex(0xdce7e6),
+    veilBottomAlpha: 0.025,
+    fog: hex(0xb0cbdc),
     fogDensityMult: 0.62,
-    hemiSky: hex(0xd3ebec),
-    hemiGround: hex(0xa9a095),
+    hemiSky: hex(0xddefff),
+    hemiGround: hex(0xa6a5a1),
     hemiIntensity: 1.38,
-    keyLight: hex(0xfff4e3),
+    keyLight: hex(0xfff6e9),
     keyLightIntensity: 2.1,
     keyPos: [95, 130, 55],
-    rimLight: hex(0xf4c0a3),
+    rimLight: hex(0xe1ebf0),
     rimLightIntensity: 0.44,
     ocean: hex(0x279d9b),
     exposure: 1.24,
@@ -226,28 +228,28 @@ const KEYFRAMES: TimeKeyframe[] = [
     nightFactor: 0.0,
     sunsetFactor: 0.0,
   },
-  // 15:00 — Late Afternoon Golden Warmth
+  // 15:00 — Bright Coastal Afternoon
   {
     minute: 900,
-    skyTop: hex(0x6198b5),
-    skyMid: hex(0xa2b0c3),
-    skyLow: hex(0xe6b6ab),
-    skyHorizon: hex(0xffd8a7),
-    horizonGlow: hex(0xffe7ac),
-    horizonGlowAlpha: 0.34,
-    veilTop: hex(0xd1b4b4),
-    veilTopAlpha: 0.09,
-    veilBottom: hex(0xf4c9ac),
-    veilBottomAlpha: 0.1,
-    fog: hex(0xc0aba1),
+    skyTop: hex(0x57adf0),
+    skyMid: hex(0x87cafa),
+    skyLow: hex(0xbde5ff),
+    skyHorizon: hex(0xf0f6f7),
+    horizonGlow: hex(0xfff0d8),
+    horizonGlowAlpha: 0.15,
+    veilTop: hex(0xc0def1),
+    veilTopAlpha: 0.035,
+    veilBottom: hex(0xdce7e6),
+    veilBottomAlpha: 0.025,
+    fog: hex(0xb8c8cf),
     fogDensityMult: 0.72,
-    hemiSky: hex(0xf0dfd5),
-    hemiGround: hex(0xa39a8d),
+    hemiSky: hex(0xddefff),
+    hemiGround: hex(0xa6a5a1),
     hemiIntensity: 1.28,
-    keyLight: hex(0xffe4c8),
+    keyLight: hex(0xffedda),
     keyLightIntensity: 1.98,
     keyPos: [-65, 105, 85],
-    rimLight: hex(0xb4d9c7),
+    rimLight: hex(0xe1ebf0),
     rimLightIntensity: 0.58,
     ocean: hex(0x298d8a),
     exposure: 1.22,
@@ -301,14 +303,14 @@ const KEYFRAMES: TimeKeyframe[] = [
     fogDensityMult: 0.96,
     hemiSky: hex(0xd6bbc2),
     hemiGround: hex(0x70635e),
-    hemiIntensity: 1.02,
+    hemiIntensity: 0.92,
     keyLight: hex(0xf4d7cb),
-    keyLightIntensity: 1.48,
+    keyLightIntensity: 1.05,
     keyPos: [-85, 68, 110],
     rimLight: hex(0x7ec8c0),
     rimLightIntensity: 0.76,
     ocean: hex(0x20636b),
-    exposure: 1.16,
+    exposure: 1.09,
     neonGlowMult: 1.06,
     nightFactor: 0.78,
     sunsetFactor: 0.42,
@@ -316,28 +318,28 @@ const KEYFRAMES: TimeKeyframe[] = [
   // 22:30 — Deep Midnight
   {
     minute: 1350,
-    skyTop: hex(0x10131d),
-    skyMid: hex(0x172b34),
-    skyLow: hex(0x24444a),
-    skyHorizon: hex(0x514044),
-    horizonGlow: hex(0xe7a271),
-    horizonGlowAlpha: 0.15,
+    skyTop: hex(0x081225),
+    skyMid: hex(0x142740),
+    skyLow: hex(0x203950),
+    skyHorizon: hex(0x344963),
+    horizonGlow: hex(0x88a4d6),
+    horizonGlowAlpha: 0.1,
     veilTop: hex(0x294256),
-    veilTopAlpha: 0.14,
-    veilBottom: hex(0xb76d55),
-    veilBottomAlpha: 0.05,
-    fog: hex(0x28393d),
+    veilTopAlpha: 0.1,
+    veilBottom: hex(0x617793),
+    veilBottomAlpha: 0.035,
+    fog: hex(0x24354b),
     fogDensityMult: 1.05,
-    hemiSky: hex(0x809cba),
-    hemiGround: hex(0x38383a),
-    hemiIntensity: 0.88,
-    keyLight: hex(0xe5e5d3),
-    keyLightIntensity: 1.25,
+    hemiSky: hex(0x819bc2),
+    hemiGround: hex(0x383c47),
+    hemiIntensity: 0.78,
+    keyLight: hex(0xc8dbff),
+    keyLightIntensity: 0.58,
     keyPos: [105, 96, 65],
     rimLight: hex(0x5caeaa),
     rimLightIntensity: 0.58,
     ocean: hex(0x113a42),
-    exposure: 1.12,
+    exposure: 1.03,
     neonGlowMult: 1.15,
     nightFactor: 1.0,
     sunsetFactor: 0.0,
@@ -345,28 +347,28 @@ const KEYFRAMES: TimeKeyframe[] = [
   // 24:00 — Wrap back to 00:00 Deep Midnight
   {
     minute: 1440,
-    skyTop: hex(0x10131d),
-    skyMid: hex(0x172b34),
-    skyLow: hex(0x24444a),
-    skyHorizon: hex(0x514044),
-    horizonGlow: hex(0xe7a271),
-    horizonGlowAlpha: 0.14,
+    skyTop: hex(0x081225),
+    skyMid: hex(0x142740),
+    skyLow: hex(0x203950),
+    skyHorizon: hex(0x344963),
+    horizonGlow: hex(0x88a4d6),
+    horizonGlowAlpha: 0.1,
     veilTop: hex(0x294256),
-    veilTopAlpha: 0.14,
-    veilBottom: hex(0xb76d55),
-    veilBottomAlpha: 0.05,
-    fog: hex(0x28393d),
+    veilTopAlpha: 0.1,
+    veilBottom: hex(0x617793),
+    veilBottomAlpha: 0.035,
+    fog: hex(0x24354b),
     fogDensityMult: 1.05,
-    hemiSky: hex(0x809cba),
-    hemiGround: hex(0x38383a),
-    hemiIntensity: 0.88,
-    keyLight: hex(0xe5e5d3),
-    keyLightIntensity: 1.25,
+    hemiSky: hex(0x819bc2),
+    hemiGround: hex(0x383c47),
+    hemiIntensity: 0.78,
+    keyLight: hex(0xc8dbff),
+    keyLightIntensity: 0.58,
     keyPos: [120, 98, 60],
     rimLight: hex(0x5caeaa),
     rimLightIntensity: 0.58,
     ocean: hex(0x113a42),
-    exposure: 1.12,
+    exposure: 1.03,
     neonGlowMult: 1.15,
     nightFactor: 1.0,
     sunsetFactor: 0.0,
@@ -469,15 +471,15 @@ export function computeDayNightTheme(
   if (weather === 'Heavy Neon Rain') {
     skyTop = lerpColor(skyTop, hex(0x37434f), 0.22);
     skyMid = lerpColor(skyMid, hex(0x7b7b8a), 0.18);
-    skyHorizon = lerpColor(skyHorizon, hex(0xd4a28f), 0.15);
+    skyHorizon = lerpColor(skyHorizon, hex(0x8395ad), 0.18);
     fog = lerpColor(fog, hex(0x677c81), 0.18);
     fogDensityMult *= 1.25;
     keyLightIntensity *= 0.76;
     horizonGlowAlpha *= 0.72;
     veilTopAlpha += 0.03;
   } else if (weather === 'Heatwave') {
-    skyLow = lerpColor(skyLow, hex(0xe39776), 0.22);
-    skyHorizon = lerpColor(skyHorizon, hex(0xf59e0b), 0.26);
+    skyLow = lerpColor(skyLow, hex(0xe9cbb8), 0.15);
+    skyHorizon = lerpColor(skyHorizon, hex(0xf5d9a9), 0.14);
     fog = lerpColor(fog, hex(0xb58a68), 0.16);
     hemiSky = lerpColor(hemiSky, hex(0xf5be77), 0.18);
     fogDensityMult *= 1.12;
@@ -486,6 +488,10 @@ export function computeDayNightTheme(
   }
 
   const phase = getPhaseInfo(m);
+  // Clouds are a single small static texture behind the transparent renderer.
+  // Fade continuously at dusk/night, without 3D meshes or per-frame cloud simulation.
+  const cloudOpacity = Math.max(0, Math.min(1, (0.88 - nightFactor) / 0.88)) *
+    (0.96 - sunsetFactor * 0.30) * (weather === 'Heavy Neon Rain' ? 0.72 : 1);
 
   return {
     phaseKey: phase.phaseKey,
@@ -494,6 +500,7 @@ export function computeDayNightTheme(
     skyMid: rgbToCssHex(skyMid),
     skyLow: rgbToCssHex(skyLow),
     skyHorizon: rgbToCssHex(skyHorizon),
+    cloudOpacity,
     horizonGlow: rgbToRgba(horizonGlowRgb, horizonGlowAlpha),
     lightingVeilTop: rgbToRgba(veilTopRgb, veilTopAlpha),
     lightingVeilBottom: rgbToRgba(veilBottomRgb, veilBottomAlpha),
@@ -516,24 +523,13 @@ export function computeDayNightTheme(
   };
 }
 
-/** User-facing lighting preference. 'golden' is a visual override, not a clock change. */
+/** Legacy callers may still pass a lighting preference. Always use clock-driven visuals
+ * so an old saved Golden Hour value cannot freeze daylight or nighttime. */
 export type CityLightingMode = 'golden' | 'clock';
-
-/** Golden-hour art direction with weather response. Preserve the simulation factors
- * consumed by traffic/gameplay even while the rendered sky is held at sunset. */
 export function computeCityVisualTheme(
   clockMinutes: number,
   weather: WeatherOption,
-  mode: CityLightingMode = 'golden'
+  _legacyMode?: CityLightingMode
 ): DayNightTheme {
-  const actual = computeDayNightTheme(clockMinutes, weather);
-  if (mode === 'clock') return actual;
-  const golden = computeDayNightTheme(1110, weather);
-  return {
-    ...golden,
-    phaseLabel: 'Sunset Boulevard — Golden Hour',
-    nightFactor: actual.nightFactor,
-    sunsetFactor: actual.sunsetFactor,
-    hudAccentHex: '#FF826D',
-  };
+  return computeDayNightTheme(clockMinutes, weather);
 }
