@@ -115,7 +115,7 @@ export function getStreetDecorations(scale:number):StreetDecoration[] {
     ...Object.values(NPC_PLACEMENTS).flatMap(p=>[{x:p.x/scale,z:p.y/scale,r:2.25},{x:p.spawnPlayerX/scale,z:p.spawnPlayerY/scale,r:2.3}]),
     ...INITIAL_VEHICLES.map(p=>({x:p.x/scale,z:p.y/scale,r:2.5})),
   ];
-  const palettes=[0xee6695,0xffb45b,0xe5d9bf,0xa682e5,0xe35c58];
+  const palettes=[0xe85d79,0xffb472,0xffe4be,0xf49b8d,0xe7634f];
   const overlap=(a:Rect,b:Rect,gap=0)=>a.x<b.x+b.w+gap&&a.x+a.w>b.x-gap&&a.y<b.y+b.h+gap&&a.y+a.h>b.y-gap;
   function attempt(x:number,z:number,yaw:number,kind:StreetDecoration['kind']) {
     // Two-metre pedestrian clearance behind fixtures; all decorations outside road.
@@ -228,10 +228,10 @@ function buildDecorationChunk(decorations:StreetDecoration[],seed:number) {
     }
   }
   const std=(color:number,roughness:number,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
-  instanced(group,new THREE.BoxGeometry(1,1,1),std(0x777b79,.88),stone,true);
+  instanced(group,new THREE.BoxGeometry(1,1,1),std(0xc0ad91,.88),stone,true);
   instanced(group,new THREE.BoxGeometry(1,1,1),std(0x554233,.98),soil);
-  instanced(group,new THREE.BoxGeometry(1,1,1),std(0xa7744b,.78),wood,true);
-  instanced(group,new THREE.BoxGeometry(1,1,1),std(0x3f4a50,.53,.50),metal);
+  instanced(group,new THREE.BoxGeometry(1,1,1),std(0xba8558,.78),wood,true);
+  instanced(group,new THREE.BoxGeometry(1,1,1),std(0x335b52,.53,.50),metal);
   instanced(group,new THREE.IcosahedronGeometry(1,0),std(0xffffff,.96),foliage);
   // A veined, folded leaf silhouette: four triangles rather than a high-poly sphere.
   const leaf=new THREE.BufferGeometry();
@@ -266,6 +266,6 @@ export function createStreetLandscaping(scale:number) {
   instanced(group,new THREE.CircleGeometry(1,20).rotateX(-Math.PI/2),
     new THREE.MeshStandardMaterial({color:0x584836,roughness:1}),soil);
   instanced(group,new THREE.RingGeometry(.82,1,20).rotateX(-Math.PI/2),
-    new THREE.MeshStandardMaterial({color:0x696c67,roughness:.94}),rim);
+    new THREE.MeshStandardMaterial({color:0xad9e87,roughness:.94}),rim);
   return group;
 }

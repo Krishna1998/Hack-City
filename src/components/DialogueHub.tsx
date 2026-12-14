@@ -205,7 +205,7 @@ export function DialogueHub({
               : 'from-fuchsia-500 to-pink-300';
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col bg-[#0B0917] overflow-hidden">
+    <div className="flex-1 min-h-0 flex flex-col bg-[#1E1917] overflow-hidden">
       {/* Compact Active NPC Header Banner */}
       <section className="relative shrink-0 border-b border-slate-400/15 overflow-hidden">
         {!sceneFailed ? (
@@ -217,10 +217,10 @@ export function DialogueHub({
             className="absolute inset-0 w-full h-full object-cover object-center opacity-40"
           />
         ) : (
-          <div className="absolute inset-0 bg-gradient-to-r from-[#17132B] via-[#1C1436] to-[#110D24]" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#392B26] via-[#422F2A] to-[#2E2420]" />
         )}
         <div
-          className="absolute inset-0 bg-gradient-to-b from-[#0B0917]/80 via-[#0B0917]/88 to-[#0B0917]/95"
+          className="absolute inset-0 bg-gradient-to-b from-[#1E1917]/80 via-[#1E1917]/88 to-[#1E1917]/95"
           aria-hidden="true"
         />
 
@@ -235,7 +235,7 @@ export function DialogueHub({
                 className="w-11 h-11 rounded-lg object-cover border border-white/20 shrink-0"
               />
             ) : (
-              <div className="w-11 h-11 rounded-lg bg-[#17132B] border border-white/20 flex items-center justify-center font-display font-bold text-xs text-slate-200 shrink-0">
+              <div className="w-11 h-11 rounded-lg bg-[#392B26] border border-white/20 flex items-center justify-center font-display font-bold text-xs text-slate-200 shrink-0">
                 {profile.shortName.slice(0, 2)}
               </div>
             )}
@@ -266,7 +266,7 @@ export function DialogueHub({
           </div>
 
           {/* Compact Trust Meter */}
-          <div className="bg-[#100D20]/85 border border-slate-400/15 rounded-lg px-2.5 py-1.5">
+          <div className="bg-[#2B221F]/85 border border-slate-400/15 rounded-lg px-2.5 py-1.5">
             <div className="flex items-center justify-between text-[11px] mb-1">
               <span className="text-slate-300 font-medium">Trust Meter</span>
               <div className="flex items-center gap-1.5 font-mono tabular-nums">
@@ -329,7 +329,7 @@ export function DialogueHub({
                       className={`flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors whitespace-nowrap ${
                         partnerProfile
                           ? 'bg-fuchsia-500/20 border-fuchsia-400/50 text-fuchsia-200 hover:bg-fuchsia-500/30'
-                          : 'bg-[#100D20]/90 border-slate-400/20 text-slate-200 hover:border-cyan-400/45 hover:text-cyan-200'
+                          : 'bg-[#2B221F]/90 border-slate-400/20 text-slate-200 hover:border-cyan-400/45 hover:text-cyan-200'
                       }`}
                     >
                       <Users className="w-3.5 h-3.5 shrink-0" />
@@ -357,8 +357,8 @@ export function DialogueHub({
                         isThisCompanion
                           ? 'bg-emerald-500 text-slate-950 border-emerald-400 hover:bg-emerald-400'
                           : canRecruit
-                            ? 'bg-[#100D20]/90 border-emerald-400/40 text-emerald-200 hover:bg-emerald-500/20'
-                            : 'bg-[#100D20]/60 border-slate-600/30 text-slate-500 cursor-not-allowed'
+                            ? 'bg-[#2B221F]/90 border-emerald-400/40 text-emerald-200 hover:bg-emerald-500/20'
+                            : 'bg-[#2B221F]/60 border-slate-600/30 text-slate-500 cursor-not-allowed'
                       }`}
                     >
                       <UserPlus className="w-3.5 h-3.5 shrink-0" />
@@ -375,7 +375,7 @@ export function DialogueHub({
 
                 {/* Group Chat Partner Picker */}
                 {showGroupPicker && onSetGroupPartner && !partnerProfile && (
-                  <div className="bg-[#100D20]/95 border border-fuchsia-400/35 rounded-lg p-2 space-y-1.5">
+                  <div className="bg-[#2B221F]/95 border border-fuchsia-400/35 rounded-lg p-2 space-y-1.5">
                     <div className="text-[10px] text-fuchsia-200 font-medium">
                       Bring a 2nd NPC into this conversation to confront or cross-check:
                     </div>
@@ -388,7 +388,7 @@ export function DialogueHub({
                             onSetGroupPartner(id);
                             setShowGroupPicker(false);
                           }}
-                          className="px-2 py-1 rounded-md bg-[#1B1633] hover:bg-fuchsia-500/25 border border-slate-400/20 text-[10px] font-medium text-slate-200 transition-colors"
+                          className="px-2 py-1 rounded-md bg-[#40302B] hover:bg-fuchsia-500/25 border border-slate-400/20 text-[10px] font-medium text-slate-200 transition-colors"
                         >
                           + {NPC_PROFILES[id].shortName.split(' ')[0]}
                         </button>
@@ -445,7 +445,7 @@ export function DialogueHub({
                   className={`flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-md text-[10px] font-semibold transition-colors whitespace-nowrap ${
                     zoyaFollowing
                       ? 'bg-rose-500 text-slate-950 hover:bg-rose-400'
-                      : 'bg-[#100D20] text-rose-200 border border-rose-400/35 hover:bg-rose-500/20'
+                      : 'bg-[#2B221F] text-rose-200 border border-rose-400/35 hover:bg-rose-500/20'
                   }`}
                 >
                   <Navigation className="w-3 h-3 shrink-0" />
@@ -454,7 +454,7 @@ export function DialogueHub({
                 <button
                   type="button"
                   onClick={() => onZoyaCommand('zoya_dance')}
-                  className="flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-md bg-[#100D20] hover:bg-fuchsia-500/20 border border-fuchsia-400/35 text-[10px] font-semibold text-fuchsia-200 transition-colors whitespace-nowrap"
+                  className="flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-md bg-[#2B221F] hover:bg-fuchsia-500/20 border border-fuchsia-400/35 text-[10px] font-semibold text-fuchsia-200 transition-colors whitespace-nowrap"
                 >
                   <Music className="w-3 h-3 shrink-0" />
                   <span>Dance</span>
@@ -462,7 +462,7 @@ export function DialogueHub({
                 <button
                   type="button"
                   onClick={() => onZoyaCommand('zoya_chai_heal')}
-                  className="flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-md bg-[#100D20] hover:bg-emerald-500/20 border border-emerald-400/35 text-[10px] font-semibold text-emerald-200 transition-colors whitespace-nowrap"
+                  className="flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-md bg-[#2B221F] hover:bg-emerald-500/20 border border-emerald-400/35 text-[10px] font-semibold text-emerald-200 transition-colors whitespace-nowrap"
                 >
                   <Coffee className="w-3 h-3 shrink-0" />
                   <span>Chai</span>
@@ -473,7 +473,7 @@ export function DialogueHub({
                   className={`flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-md text-[10px] font-semibold transition-colors whitespace-nowrap ${
                     player.wantedLevel > 0
                       ? 'bg-amber-500 text-slate-950 hover:bg-amber-400'
-                      : 'bg-[#100D20] text-amber-200 border border-amber-400/35 hover:bg-amber-500/20'
+                      : 'bg-[#2B221F] text-amber-200 border border-amber-400/35 hover:bg-amber-500/20'
                   }`}
                 >
                   <ShieldAlert className="w-3 h-3 shrink-0" />
@@ -498,7 +498,7 @@ export function DialogueHub({
               </div>
               <div className="grid grid-cols-1 gap-1.5">
                 {onBuyNitroArmor && (
-                  <div className="flex items-center justify-between gap-2 bg-[#100D20]/80 border border-slate-400/15 rounded-md px-2 py-1.5">
+                  <div className="flex items-center justify-between gap-2 bg-[#2B221F]/80 border border-slate-400/15 rounded-md px-2 py-1.5">
                     <div className="min-w-0">
                       <div className="text-[11px] font-semibold text-fuchsia-200 flex items-center gap-1 truncate">
                         <Flame className="w-3 h-3 text-amber-400 shrink-0" />
@@ -525,7 +525,7 @@ export function DialogueHub({
                 )}
 
                 {onBuyBribePass && (
-                  <div className="flex items-center justify-between gap-2 bg-[#100D20]/80 border border-slate-400/15 rounded-md px-2 py-1.5">
+                  <div className="flex items-center justify-between gap-2 bg-[#2B221F]/80 border border-slate-400/15 rounded-md px-2 py-1.5">
                     <div className="min-w-0">
                       <div className="text-[11px] font-semibold text-amber-200 flex items-center gap-1 truncate">
                         <Shield className="w-3 h-3 text-amber-400 shrink-0" />
@@ -570,7 +570,7 @@ export function DialogueHub({
                 )}
 
                 {onResprayCoolDown && (
-                  <div className="flex items-center justify-between gap-2 bg-[#100D20]/80 border border-slate-400/15 rounded-md px-2 py-1.5">
+                  <div className="flex items-center justify-between gap-2 bg-[#2B221F]/80 border border-slate-400/15 rounded-md px-2 py-1.5">
                     <div className="min-w-0">
                       <div className="text-[11px] font-semibold text-teal-200 flex items-center gap-1 truncate">
                         <Paintbrush className="w-3 h-3 text-teal-400 shrink-0" />
@@ -661,7 +661,7 @@ export function DialogueHub({
                       type="button"
                       onClick={onUseMedicalKit}
                       title="Use Medical Kit now [H]"
-                      className="px-2 py-1 rounded-md bg-[#100D20] hover:bg-emerald-500/20 border border-emerald-400/45 text-[11px] font-semibold text-emerald-200 transition-colors"
+                      className="px-2 py-1 rounded-md bg-[#2B221F] hover:bg-emerald-500/20 border border-emerald-400/45 text-[11px] font-semibold text-emerald-200 transition-colors"
                     >
                       Use
                     </button>
@@ -729,7 +729,7 @@ export function DialogueHub({
                     ? 'bg-cyan-500/15 border border-cyan-400/35 text-slate-100 rounded-br-xs'
                     : isCoSpeaker
                       ? 'bg-fuchsia-950/45 border border-fuchsia-400/35 text-slate-100 rounded-bl-xs'
-                      : 'bg-[#17132B] border border-slate-400/15 text-slate-100 rounded-bl-xs'
+                      : 'bg-[#392B26] border border-slate-400/15 text-slate-100 rounded-bl-xs'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 mb-1 text-[11px]">
@@ -856,7 +856,7 @@ export function DialogueHub({
 
         {isSending && (
           <div className="flex justify-start">
-            <div className="bg-[#17132B] border border-slate-400/15 rounded-xl rounded-bl-xs px-3 py-2 flex items-center gap-2 text-xs text-slate-300">
+            <div className="bg-[#392B26] border border-slate-400/15 rounded-xl rounded-bl-xs px-3 py-2 flex items-center gap-2 text-xs text-slate-300">
               <Loader2 className="w-3.5 h-3.5 text-cyan-400 animate-spin" />
               <span>{profile.shortName} is replying…</span>
             </div>
@@ -895,7 +895,7 @@ export function DialogueHub({
       )}
 
       {/* Compact Quick Prompts, Interactive Mechanics & Composer */}
-      <div className="shrink-0 border-t border-slate-400/15 bg-[#100D20] p-3 space-y-2">
+      <div className="shrink-0 border-t border-slate-400/15 bg-[#2B221F] p-3 space-y-2">
         {/* Gift / Bribe & Present Clue Action Triggers */}
         <div className="flex items-center gap-1.5">
           <button
@@ -907,7 +907,7 @@ export function DialogueHub({
             className={`flex-1 flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors whitespace-nowrap disabled:opacity-50 ${
               activeActionTray === 'gift'
                 ? 'bg-amber-500/20 border-amber-400/60 text-amber-200'
-                : 'bg-[#17132B] border-slate-400/20 text-amber-200/90 hover:border-amber-400/45 hover:bg-amber-500/10'
+                : 'bg-[#392B26] border-slate-400/20 text-amber-200/90 hover:border-amber-400/45 hover:bg-amber-500/10'
             }`}
           >
             <Gift className="w-3.5 h-3.5 shrink-0 text-amber-400" />
@@ -926,7 +926,7 @@ export function DialogueHub({
             className={`flex-1 flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors whitespace-nowrap disabled:opacity-50 ${
               activeActionTray === 'clue'
                 ? 'bg-fuchsia-500/20 border-fuchsia-400/60 text-fuchsia-200'
-                : 'bg-[#17132B] border-slate-400/20 text-fuchsia-200/90 hover:border-fuchsia-400/45 hover:bg-fuchsia-500/10'
+                : 'bg-[#392B26] border-slate-400/20 text-fuchsia-200/90 hover:border-fuchsia-400/45 hover:bg-fuchsia-500/10'
             }`}
           >
             <FileSearch className="w-3.5 h-3.5 shrink-0 text-fuchsia-400" />
@@ -939,7 +939,7 @@ export function DialogueHub({
 
         {/* Inline Gift / Bribe Drawer */}
         {activeActionTray === 'gift' && (
-          <div className="rounded-xl bg-[#151128] border border-amber-400/35 p-2.5 space-y-2.5">
+          <div className="rounded-xl bg-[#312520] border border-amber-400/35 p-2.5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-semibold text-amber-200 flex items-center gap-1.5">
                 <Coins className="w-3.5 h-3.5 text-amber-400" />
@@ -994,7 +994,7 @@ export function DialogueHub({
                         setActiveActionTray(null);
                         onGiftItem(item);
                       }}
-                      className="w-full text-left flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-[#0E0B1D] hover:bg-cyan-500/15 border border-slate-400/15 hover:border-cyan-400/45 transition-colors disabled:opacity-50"
+                      className="w-full text-left flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-[#241D1A] hover:bg-cyan-500/15 border border-slate-400/15 hover:border-cyan-400/45 transition-colors disabled:opacity-50"
                     >
                       <div className="min-w-0">
                         <div className="text-[11px] font-medium text-slate-100 truncate">
@@ -1017,7 +1017,7 @@ export function DialogueHub({
 
         {/* Inline Present Clue Confrontation Drawer */}
         {activeActionTray === 'clue' && (
-          <div className="rounded-xl bg-[#151128] border border-fuchsia-400/35 p-2.5 space-y-2">
+          <div className="rounded-xl bg-[#312520] border border-fuchsia-400/35 p-2.5 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-semibold text-fuchsia-200 flex items-center gap-1.5">
                 <FileSearch className="w-3.5 h-3.5 text-fuchsia-400" />
@@ -1047,7 +1047,7 @@ export function DialogueHub({
                       setActiveActionTray(null);
                       onPresentClue(clue);
                     }}
-                    className="w-full text-left px-2.5 py-2 rounded-lg bg-[#0E0B1D] hover:bg-fuchsia-500/15 border border-fuchsia-400/25 hover:border-fuchsia-400/60 transition-colors disabled:opacity-50 space-y-0.5"
+                    className="w-full text-left px-2.5 py-2 rounded-lg bg-[#241D1A] hover:bg-fuchsia-500/15 border border-fuchsia-400/25 hover:border-fuchsia-400/60 transition-colors disabled:opacity-50 space-y-0.5"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-semibold text-fuchsia-200 truncate">
@@ -1075,7 +1075,7 @@ export function DialogueHub({
               type="button"
               disabled={isSending}
               onClick={() => onSendMessage(promptText)}
-              className="text-left text-[11px] text-slate-200 bg-[#17132B] hover:bg-[#1F1A3A] border border-slate-400/15 hover:border-cyan-400/45 rounded-md px-2.5 py-1 transition-colors whitespace-nowrap shrink-0 max-w-[215px] truncate disabled:opacity-50"
+              className="text-left text-[11px] text-slate-200 bg-[#392B26] hover:bg-[#46342E] border border-slate-400/15 hover:border-cyan-400/45 rounded-md px-2.5 py-1 transition-colors whitespace-nowrap shrink-0 max-w-[215px] truncate disabled:opacity-50"
               title={promptText}
             >
               {promptText}
@@ -1093,7 +1093,7 @@ export function DialogueHub({
             className={`h-9 w-9 rounded-lg flex items-center justify-center border transition-colors shrink-0 ${
               isListening
                 ? 'bg-fuchsia-500/20 border-fuchsia-400 text-fuchsia-200'
-                : 'bg-[#17132B] border-slate-400/20 text-slate-300 hover:text-cyan-300 hover:border-cyan-400/40'
+                : 'bg-[#392B26] border-slate-400/20 text-slate-300 hover:text-cyan-300 hover:border-cyan-400/40'
             }`}
           >
             {isListening ? (
@@ -1116,7 +1116,7 @@ export function DialogueHub({
                 : `Message ${profile.shortName} in English or हिंदी…`
             }
             aria-label={`Message ${profile.name}`}
-            className="flex-1 min-w-0 h-9 px-3 rounded-lg bg-[#17132B] border border-slate-400/20 focus:border-cyan-400/60 focus:outline-none text-xs text-slate-100 placeholder:text-slate-500"
+            className="flex-1 min-w-0 h-9 px-3 rounded-lg bg-[#392B26] border border-slate-400/20 focus:border-cyan-400/60 focus:outline-none text-xs text-slate-100 placeholder:text-slate-500"
           />
 
           <button

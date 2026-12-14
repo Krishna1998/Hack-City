@@ -30,10 +30,13 @@ import type {
   WeatherOption,
   WorldState,
 } from '../types/simulation';
+import type { CityLightingMode } from '../game/dayNightTheme';
 import type { RightDockTab } from './RightSideDock';
 
 interface WorldContextBarProps {
   world: WorldState;
+  cityLightingMode: CityLightingMode;
+  onChangeCityLightingMode: (mode: CityLightingMode) => void;
   dockOpen: boolean;
   dockTab: RightDockTab;
   totalMemories: number;
@@ -60,6 +63,8 @@ interface WorldContextBarProps {
 
 export function WorldContextBar({
   world,
+  cityLightingMode,
+  onChangeCityLightingMode,
   dockOpen,
   unreadPhoneCount = 0,
   hasActiveMission = false,
@@ -126,7 +131,7 @@ export function WorldContextBar({
   const isDay = normalizedMin >= 420 && normalizedMin < 1050;
 
   return (
-    <header className="shrink-0 h-12 px-2 sm:px-4 bg-[#0D0A1B]/95 backdrop-blur-md border-b border-cyan-400/20 shadow-[0_2px_20px_rgba(34,211,238,0.08)] z-30 flex items-center justify-between gap-1.5 sm:gap-2">
+    <header className="shrink-0 h-12 px-2 sm:px-4 bg-[#231B18]/95 backdrop-blur-md border-b border-cyan-400/20 shadow-[0_2px_20px_rgba(82,217,191,0.08)] z-30 flex items-center justify-between gap-1.5 sm:gap-2">
       {/* Left: Contacts Drawer Trigger + Clean Brand Wordmark + Showcase */}
       <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
         <button
@@ -144,8 +149,8 @@ export function WorldContextBar({
           <span className="hidden sm:inline">Contacts</span>
         </button>
 
-        <h1 className="font-display text-sm sm:text-base font-bold tracking-tight bg-gradient-to-r from-cyan-300 via-fuchsia-300 to-amber-200 bg-clip-text text-transparent whitespace-nowrap">
-          Hack City
+        <h1 className="font-display text-sm sm:text-base font-extrabold italic tracking-tight text-slate-100 whitespace-nowrap">
+          Hack <span className="text-fuchsia-400">City</span>
         </h1>
 
         {onOpenShowcase && (
@@ -183,13 +188,13 @@ export function WorldContextBar({
           type="button"
           onClick={() => setWorldMenuOpen((prev) => !prev)}
           aria-expanded={worldMenuOpen}
-          aria-label="World time, weather, and city event settings"
+          aria-label="World time, lighting, weather, and city event settings"
           className={`inline-flex items-center gap-2 h-8 px-2.5 sm:px-3 rounded-lg border text-xs transition-colors ${
             worldMenuOpen
-              ? 'bg-[#191430] border-cyan-400/45 text-white'
+              ? 'bg-[#3C2D28] border-cyan-400/45 text-white'
               : hasSpecialEvent
-                ? 'bg-[#151128] border-amber-400/35 text-slate-100 hover:border-amber-300/55'
-                : 'bg-[#151128] border-white/10 text-slate-200 hover:border-white/25'
+                ? 'bg-[#312520] border-amber-400/35 text-slate-100 hover:border-amber-300/55'
+                : 'bg-[#312520] border-white/10 text-slate-200 hover:border-white/25'
           }`}
         >
           <Clock className="w-3.5 h-3.5 text-cyan-400 shrink-0 hidden sm:block" />
@@ -211,7 +216,25 @@ export function WorldContextBar({
         </button>
 
         {worldMenuOpen && (
-          <div className="absolute top-10 left-1/2 -translate-x-1/2 w-[280px] sm:w-[300px] rounded-xl bg-[#110D22] border border-white/15 shadow-2xl p-3.5 z-50 flex flex-col gap-3">
+          <div className="absolute top-10 left-1/2 -translate-x-1/2 w-[280px] sm:w-[310px] max-h-[calc(100dvh-70px)] overflow-y-auto rounded-xl bg-[#302420] border border-white/15 shadow-2xl p-3.5 z-50 flex flex-col gap-3">
+            {/* Art direction is separate from the simulation clock. */}
+            <fieldset className="flex flex-col gap-1.5 min-w-0">
+              <legend className="text-[11px] font-medium uppercase tracking-wider text-slate-400 mb-1">City lighting</legend>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button type="button" aria-pressed={cityLightingMode === 'golden'}
+                  onClick={() => onChangeCityLightingMode('golden')}
+                  className={`flex items-center justify-center gap-1 py-2 rounded-lg text-xs font-semibold border ${cityLightingMode === 'golden' ? 'bg-fuchsia-500/20 border-fuchsia-400/55 text-fuchsia-100' : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'}`}>
+                  <Sunset className="w-4 h-4" /> Golden hour
+                </button>
+                <button type="button" aria-pressed={cityLightingMode === 'clock'}
+                  onClick={() => onChangeCityLightingMode('clock')}
+                  className={`flex items-center justify-center gap-1 py-2 rounded-lg text-xs font-semibold border ${cityLightingMode === 'clock' ? 'bg-cyan-500/20 border-cyan-400/55 text-cyan-100' : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'}`}>
+                  <Clock className="w-4 h-4" /> Follow clock
+                </button>
+              </div>
+              <p className="text-[10px] leading-snug text-slate-400">Lighting changes visuals only. The story clock and missions keep their own time.</p>
+            </fieldset>
+            <div className="h-px bg-white/10" />
             {/* Clock & Time of Day */}
             <div className="flex flex-col gap-2">
               <div className="flex items-center justify-between">
@@ -317,13 +340,13 @@ export function WorldContextBar({
                 value={world.weather}
                 onChange={(e) => onChangeWeather(e.target.value as WeatherOption)}
                 aria-label="City Weather"
-                className="w-full h-8 px-2.5 rounded-lg bg-[#1A1530] border border-white/12 text-xs text-slate-100 focus:outline-none focus:border-cyan-400/50"
+                className="w-full h-8 px-2.5 rounded-lg bg-[#3A2D27] border border-white/12 text-xs text-slate-100 focus:outline-none focus:border-cyan-400/50"
               >
                 {WEATHER_OPTIONS.map((option) => (
                   <option
                     key={option}
                     value={option}
-                    className="bg-[#17132B] text-slate-100"
+                    className="bg-[#392B26] text-slate-100"
                   >
                     {option}
                   </option>
@@ -340,13 +363,13 @@ export function WorldContextBar({
                 value={world.cityEvent}
                 onChange={(e) => onChangeCityEvent(e.target.value as CityEventOption)}
                 aria-label="Active City Event"
-                className="w-full h-8 px-2.5 rounded-lg bg-[#1A1530] border border-white/12 text-xs text-slate-100 focus:outline-none focus:border-cyan-400/50"
+                className="w-full h-8 px-2.5 rounded-lg bg-[#3A2D27] border border-white/12 text-xs text-slate-100 focus:outline-none focus:border-cyan-400/50"
               >
                 {CITY_EVENT_OPTIONS.map((option) => (
                   <option
                     key={option}
                     value={option}
-                    className="bg-[#17132B] text-slate-100"
+                    className="bg-[#392B26] text-slate-100"
                   >
                     {option}
                   </option>

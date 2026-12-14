@@ -21,7 +21,7 @@ type Director=ReturnType<typeof useHackathonDirector>;
 export type ConsoleTab='police'|'missions'|'records';
 const btn='rounded-lg border border-slate-600/65 px-3 py-2 text-sm font-semibold hover:bg-slate-700/50 focus-visible:outline-2 focus-visible:outline-cyan-400 disabled:opacity-40 disabled:cursor-not-allowed';
 const accent=btn+' border-cyan-400/50 bg-cyan-500/15 text-cyan-100';
-const panel='rounded-xl border border-slate-700/65 bg-[#111126] p-3 sm:p-4';
+const panel='rounded-xl border border-slate-700/65 bg-[#2C2421] p-3 sm:p-4';
 const source=(s:'gemini'|'offline')=>s==='gemini'?'Gemini AI':'Offline fallback';
 const time=(seconds:number)=>`${Math.floor(Math.max(0,seconds)/60)}:${String(Math.max(0,seconds)%60).padStart(2,'0')}`;
 function SourceBadge({origin,model}:{origin:'gemini'|'offline';model?:string}){
@@ -35,7 +35,7 @@ function CityMap({director,run,selected,onSelect}:{director:Director;run?:Missio
     }
     return objectivePosition(o);
   })??[];
-  return <div className="rounded-xl border border-slate-700 bg-[#090b18] overflow-hidden">
+  return <div className="rounded-xl border border-slate-700 bg-[#1A1815] overflow-hidden">
     <svg role="img" aria-label="City map with player, incident markers and ordered mission checkpoints" viewBox={`0 0 ${WORLD_WIDTH} ${WORLD_HEIGHT}`} className="w-full max-h-[360px]">
       <rect width={WORLD_WIDTH} height={WORLD_HEIGHT} fill="#13172a"/>
       <rect x={0} y={WATER_RECT.y} width={WORLD_WIDTH} height={WATER_RECT.h} fill="#0d343f"/>
@@ -65,7 +65,7 @@ export function DirectorToolbar({director,onOpen,player}:{director:Director;onOp
   if(!mission&&!twistRun)return null;
   const remaining=mission?.acceptedAt?Math.max(0,Math.ceil((mission.acceptedAt+mission.timeLimit*1000-now)/1000)):0;
   const needsCar=o?.action==='drive'&&!director.position?.driving;
-  return <div className="shrink-0 bg-[#100D20] border-b border-white/10 text-xs">
+  return <div className="shrink-0 bg-[#2B221F] border-b border-white/10 text-xs">
     {mission&&o&&<div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-1.5">
       <div className="flex items-center gap-2 min-w-0 text-slate-100">
         <Target size={13} className="text-violet-300 shrink-0"/>
@@ -128,7 +128,7 @@ export function DirectorConsole({director,tab,onTab,onClose,player}:{director:Di
   const sponsorProfile=run?.sponsorNpcId?NPC_PROFILES[run.sponsorNpcId]:null;
   const rivalProfile=run?.rivalNpcId?NPC_PROFILES[run.rivalNpcId]:null;
   return <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-2 sm:p-6" onKeyDown={e=>{e.stopPropagation();if(e.key==='Escape')onClose()}}>
-    <section role="dialog" aria-modal="true" aria-label="Hack City AI Control Center" className="w-full max-w-5xl max-h-[94dvh] flex flex-col bg-[#0c0c1e] text-slate-100 border border-violet-400/40 rounded-2xl shadow-2xl overflow-hidden">
+    <section role="dialog" aria-modal="true" aria-label="Hack City AI Control Center" className="w-full max-w-5xl max-h-[94dvh] flex flex-col bg-[#201A17] text-slate-100 border border-violet-400/40 rounded-2xl shadow-2xl overflow-hidden">
       <header className="shrink-0 flex items-center gap-3 p-3 sm:p-5 border-b border-slate-700">
         <BrainCircuit className="text-violet-400 shrink-0" size={29}/><div className="flex-1"><h2 className="text-lg sm:text-2xl font-bold">City Intelligence Center</h2><p className="text-xs text-slate-400">Player-driven simulation · validated Gemini decisions</p></div>
         <button autoFocus onClick={onClose} aria-label="Close control center" className={btn}><X size={20}/></button>

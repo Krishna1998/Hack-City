@@ -1,6 +1,6 @@
 # 🌆 Hack City: AI-Powered NPC System
 
-> **A neon Vice City-inspired interactive AI NPC simulation powered by Gemini 2.5 Flash — featuring live world state, persistent character memories, voice I/O, and heist investigation.**
+> **A cinematic Sunset Boulevard coastal AI NPC simulation powered by Gemini 2.5 Flash — featuring live world state, persistent character memories, voice I/O, and heist investigation.**
 
 Built for the hackathon to showcase how generative AI can transform static game characters into living, reactive citizens with memory, agency, and real-time voice interaction.
 
@@ -40,6 +40,14 @@ The director uses structured, validated Gemini output on the server; all destina
 ### Verification
 
 Run `npm run lint`, `npm run build`, and `npm run test:hackathon` to verify TypeScript, production bundling, all category/difficulty/branch combinations, reachable destinations, incident classification bounds, and the HTTP endpoints (offline and mocked Gemini responses). For a live AI demo, set a valid server-side Gemini key and verify that NPC, incident and mission requests return live model responses.
+
+## Sunset Boulevard visual theme
+
+The landing page and game HUD use a coordinated warm coral, turquoise, cream and espresso palette. The Three.js city retains its original map, collision geometry, NPCs and missions, while daytime and night palettes, facade materials, pedestrian outfit, water, lamps and landscaping are restyled.
+
+**Golden hour** is the default visual lighting preference. In the compact world settings, choose **Follow clock** for the full weather-aware coastal day/night cycle. The golden-hour override never changes the in-game clock, NPC schedules, traffic night behavior or mission deadlines. The preference is stored locally in the browser.
+
+Run `node --import tsx tools/tests/sunset-theme.mjs` to verify clock wrapping, lighting preferences, weather and preserved simulation factors.
 
 ## 3D Graphics & Performance
 

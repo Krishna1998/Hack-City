@@ -38,7 +38,7 @@ import {
 } from './data/npcs';
 import { generateAutomaticSideQuest } from './game/autoSideQuests';
 import { NPC_PLACEMENTS } from './game/cityLayout';
-import { computeDayNightTheme } from './game/dayNightTheme';
+import { computeDayNightTheme, type CityLightingMode } from './game/dayNightTheme';
 import {
   playCashEarnedSound,
   playFinaleUnlockSound,
@@ -425,6 +425,18 @@ function loadAutoSpeakPref(): boolean {
 
 export default function App() {
   const [sim, setSim] = useState<SimulationState>(loadPersistedState);
+  // A visual preference only: never change the mission clock or NPC world state.
+  const [cityLightingMode, setCityLightingMode] = useState<CityLightingMode>(() => {
+    try {
+      return window.localStorage.getItem('hack_city_lighting_mode_v1') === 'clock' ? 'clock' : 'golden';
+    } catch {
+      return 'golden';
+    }
+  });
+  const handleChangeCityLightingMode = (mode: CityLightingMode) => {
+    setCityLightingMode(mode);
+    try { window.localStorage.setItem('hack_city_lighting_mode_v1', mode); } catch { /* optional persistence */ }
+  };
   const [dockOpen, setDockOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
   );
@@ -5313,9 +5325,11 @@ export default function App() {
   }
 
   return (
-    <div className="h-dvh w-screen overflow-hidden flex flex-col bg-[#0B0917] text-slate-100">
+    <div className="h-dvh w-screen overflow-hidden flex flex-col bg-[#1E1917] text-slate-100">
       <WorldContextBar
         world={sim.world}
+        cityLightingMode={cityLightingMode}
+        onChangeCityLightingMode={handleChangeCityLightingMode}
         dockOpen={dockOpen}
         dockTab={dockTab}
         totalMemories={totalMemories}
@@ -5347,7 +5361,7 @@ export default function App() {
       <div className="flex-1 min-h-0 flex overflow-hidden relative">
         {worldToast && (
           <div
-            className={`pointer-events-none absolute left-1/2 -translate-x-1/2 z-40 px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl bg-[#100D20]/96 border border-amber-400/60 text-[11px] sm:text-xs font-semibold text-amber-100 shadow-2xl max-w-[calc(100vw-20px)] sm:max-w-[90%] text-center transition-all ${
+            className={`pointer-events-none absolute left-1/2 -translate-x-1/2 z-40 px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl bg-[#2B221F]/96 border border-amber-400/60 text-[11px] sm:text-xs font-semibold text-amber-100 shadow-2xl max-w-[calc(100vw-20px)] sm:max-w-[90%] text-center transition-all ${
               dockOpen
                 ? 'top-2 sm:top-4'
                 : playerState.wantedLevel > 0
@@ -5370,6 +5384,7 @@ export default function App() {
 
         <HackCityWorld
           world={sim.world}
+          cityLightingMode={cityLightingMode}
           directorTarget={director.target}
           directorStrategy={playerState.wantedLevel>0?director.activeStrategy:undefined}
           directorCommand={director.command}

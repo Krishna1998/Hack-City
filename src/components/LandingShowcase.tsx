@@ -113,7 +113,7 @@ const AI_PILLARS = [
 const TECH_HIGHLIGHTS = [
   {
     icon: Globe,
-    label: '3D Neon Vice City',
+    label: '3D Coastal City',
     detail: 'Three.js Sculta-Pipe architecture, dynamic day/night sky & wet-weather shaders',
   },
   {
@@ -147,38 +147,35 @@ export function LandingShowcase({
   const featuredNpcs = NPC_ORDER.slice(0, 6).map((id) => NPC_PROFILES[id]);
 
   return (
-    <div className="min-h-dvh w-full bg-[#0B0917] text-slate-100 overflow-y-auto relative selection:bg-cyan-400/30 selection:text-cyan-100">
-      {/* Ambient Neon Cyberpunk Backdrop */}
+    <div className="min-h-dvh w-full bg-[#1E1917] text-slate-100 overflow-y-auto relative selection:bg-cyan-400/30 selection:text-cyan-100">
+      {/* Warm ambient coastal backdrop below the hero */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 overflow-hidden"
       >
-        <div className="absolute inset-0 hc-cyber-grid hc-cyber-grid-animated opacity-45" />
-        <div className="absolute -top-40 left-1/4 w-[520px] h-[520px] rounded-full bg-cyan-500/12 blur-[130px]" />
-        <div className="absolute top-1/3 -right-32 w-[480px] h-[480px] rounded-full bg-fuchsia-500/14 blur-[140px]" />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#342622] via-[#1e1917] to-[#25211c] opacity-90" />
+        <div className="absolute -top-40 left-1/4 w-[520px] h-[520px] rounded-full bg-cyan-500/10 blur-[130px]" />
+        <div className="absolute top-1/3 -right-32 w-[480px] h-[480px] rounded-full bg-fuchsia-500/10 blur-[140px]" />
         <div className="absolute bottom-0 left-1/3 w-[420px] h-[420px] rounded-full bg-amber-500/8 blur-[130px]" />
       </div>
 
       {/* Top Sticky Navbar */}
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-[#0B0917]/85 backdrop-blur-xl">
+      <header className="sticky top-0 z-40 border-b border-white/10 bg-[#1E1917]/85 backdrop-blur-xl">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400 via-fuchsia-500 to-amber-400 p-[1.5px] shrink-0 shadow-[0_0_20px_rgba(34,211,238,0.35)]">
-              <div className="w-full h-full rounded-[10px] bg-[#0B0917] flex items-center justify-center">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400 via-fuchsia-500 to-amber-400 p-[1.5px] shrink-0 shadow-[0_0_20px_rgba(82,217,191,0.35)]">
+              <div className="w-full h-full rounded-[10px] bg-[#1E1917] flex items-center justify-center">
                 <Zap className="w-4 h-4 text-cyan-300" />
               </div>
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="font-display text-lg font-bold tracking-tight bg-gradient-to-r from-cyan-300 via-fuchsia-300 to-amber-200 bg-clip-text text-transparent">
-                  HACK CITY
-                </span>
-                <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold uppercase tracking-wider bg-cyan-500/15 border border-cyan-400/35 text-cyan-200">
-                  v2.5 Neon
+                <span className="font-display text-xl font-extrabold italic tracking-tight text-slate-100">
+                  HACK <span className="text-fuchsia-400">CITY</span>
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 truncate hidden sm:block">
-                AI-Powered Neon Vice City Simulation
+                AI-powered coastal city simulation
               </p>
             </div>
           </div>
@@ -210,7 +207,7 @@ export function LandingShowcase({
             <button
               type="button"
               onClick={onEnterWorld}
-              className="inline-flex items-center gap-2 h-9 px-4 rounded-xl bg-gradient-to-r from-cyan-400 to-fuchsia-500 hover:brightness-110 text-slate-950 font-display font-bold text-xs sm:text-sm shadow-[0_0_24px_rgba(34,211,238,0.35)] transition-all focus-visible:outline-2 focus-visible:outline-cyan-300"
+              className="inline-flex items-center gap-2 h-9 px-4 rounded-xl hc-primary-button font-display font-bold text-xs sm:text-sm"
             >
               <Play className="w-3.5 h-3.5 fill-current" />
               <span>Enter 3D City</span>
@@ -221,21 +218,20 @@ export function LandingShowcase({
 
       <main className="relative z-10">
         {/* Hero Section */}
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-12 pb-16 sm:pt-20 sm:pb-24">
+        <section className="hc-boulevard-hero">
+          <div className="max-w-7xl mx-auto px-5 sm:px-8 pt-12 pb-16 sm:pt-20 sm:pb-20">
           <div className="max-w-3xl">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#17132B]/90 border border-cyan-400/35 text-[11px] font-mono text-cyan-200 mb-6 shadow-[0_0_20px_rgba(34,211,238,0.15)]">
+            <div className="inline-flex items-center gap-2 mb-6 font-mono text-xs tracking-[0.24em] uppercase text-amber-200">
               <Sparkles className="w-3.5 h-3.5 text-fuchsia-400" />
-              <span>GEMINI 2.5 FLASH • THREE.JS • REAL-TIME WEBSOCKETS</span>
+              <span>Sunset Boulevard</span>
             </div>
 
-            <h1 className="font-display text-4xl sm:text-6xl font-bold tracking-tight leading-[1.06] text-white">
-              Living AI Citizens in a{' '}
-              <span className="bg-gradient-to-r from-cyan-300 via-fuchsia-400 to-amber-300 bg-clip-text text-transparent">
-                Neon Vice City
-              </span>
+            <h1 className="font-display text-4xl sm:text-6xl lg:text-7xl font-extrabold italic tracking-tight leading-[1.04] text-slate-100 max-w-3xl">
+              Drive. Explore.<br />
+              <span className="text-fuchsia-300">Uncover the truth.</span>
             </h1>
 
-            <p className="mt-5 text-base sm:text-lg text-slate-300 leading-relaxed max-w-2xl">
+            <p className="mt-5 text-base sm:text-lg text-slate-200 leading-relaxed max-w-[530px]">
               Step into an interactive 3D metropolis where every NPC has persistent memory,
               evolving trust, and voice interaction—backed by a live AI Police Director and
               branching Dynamic Mission Control.
@@ -245,10 +241,10 @@ export function LandingShowcase({
               <button
                 type="button"
                 onClick={onEnterWorld}
-                className="inline-flex items-center gap-2.5 h-12 px-6 rounded-xl bg-gradient-to-r from-cyan-400 via-sky-400 to-fuchsia-500 hover:brightness-110 text-slate-950 font-display font-bold text-sm sm:text-base shadow-[0_0_32px_rgba(34,211,238,0.4)] transition-all focus-visible:outline-2 focus-visible:outline-cyan-300"
+                className="inline-flex items-center gap-2.5 h-12 px-6 rounded-xl hc-primary-button font-display font-bold text-sm sm:text-base"
               >
                 <Play className="w-4 h-4 fill-current" />
-                <span>Launch Hack City 3D</span>
+                <span>Play City</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
 
@@ -301,6 +297,7 @@ export function LandingShowcase({
                 </div>
               </div>
             </div>
+          </div>
           </div>
         </section>
 
@@ -427,7 +424,7 @@ export function LandingShowcase({
               return (
                 <div
                   key={item.label}
-                  className="rounded-2xl border border-white/10 bg-[#120F24]/90 p-5"
+                  className="rounded-2xl border border-white/10 bg-[#302622]/90 p-5"
                 >
                   <Icon className="w-5 h-5 text-cyan-300 mb-3" />
                   <h3 className="font-display font-semibold text-sm text-white">
@@ -444,12 +441,12 @@ export function LandingShowcase({
       </main>
 
       {/* Footer */}
-      <footer className="relative z-10 border-t border-white/10 bg-[#080612]">
+      <footer className="relative z-10 border-t border-white/10 bg-[#181412]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
           <div className="flex items-center gap-2">
             <span className="font-display font-bold text-slate-200">HACK CITY</span>
             <span>•</span>
-            <span>Neon Vice City AI Simulation</span>
+            <span>Sunset Boulevard AI Simulation</span>
           </div>
 
           <label className="inline-flex items-center gap-2 cursor-pointer select-none text-slate-300 hover:text-white">
@@ -457,7 +454,7 @@ export function LandingShowcase({
               type="checkbox"
               checked={skipOnNextVisit}
               onChange={(e) => onToggleSkipOnNextVisit(e.target.checked)}
-              className="rounded border-slate-600 bg-[#17132B] text-cyan-400 focus:ring-cyan-400"
+              className="rounded border-slate-600 bg-[#392B26] text-cyan-400 focus:ring-cyan-400"
             />
             <span>Skip showcase and launch 3D city directly next time</span>
           </label>

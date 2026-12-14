@@ -79,7 +79,7 @@ export function NpcSidebar({
   };
 
   const sidebarContent = (
-    <aside className="w-[284px] h-full bg-[#100D20] border-r border-slate-400/15 flex flex-col justify-between shrink-0">
+    <aside className="w-[284px] h-full bg-[#2B221F] border-r border-slate-400/15 flex flex-col justify-between shrink-0">
       <div className="p-4 flex flex-col gap-4 overflow-y-auto">
         <div className="flex items-center justify-between">
           <div>
@@ -109,16 +109,16 @@ export function NpcSidebar({
 
             const activeBorder =
               profile.accent === 'cyan'
-                ? 'border-cyan-400/55 bg-[#1B1633]'
+                ? 'border-cyan-400/55 bg-[#40302B]'
                 : profile.accent === 'amber'
-                  ? 'border-amber-400/55 bg-[#1D162E]'
+                  ? 'border-amber-400/55 bg-[#3C2D28]'
                   : profile.accent === 'emerald'
                     ? 'border-emerald-400/55 bg-[#12262A]'
                     : profile.accent === 'sky'
                       ? 'border-sky-400/55 bg-[#132236]'
                       : profile.accent === 'rose'
                         ? 'border-rose-400/55 bg-[#26142A]'
-                        : 'border-fuchsia-400/55 bg-[#1E1432]';
+                        : 'border-fuchsia-400/55 bg-[#422C2B]';
 
             const barColor =
               profile.accent === 'cyan'
@@ -144,7 +144,7 @@ export function NpcSidebar({
                 className={`w-full text-left p-3.5 rounded-xl border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                   isActive
                     ? activeBorder
-                    : 'border-slate-400/15 bg-[#17132B]/70 hover:bg-[#1A1531] hover:border-slate-400/30'
+                    : 'border-slate-400/15 bg-[#392B26]/70 hover:bg-[#3B2C27] hover:border-slate-400/30'
                 }`}
               >
                 <div className="flex items-start gap-3">
@@ -210,12 +210,12 @@ export function NpcSidebar({
       </div>
 
       {/* Bottom Reset All Memories Control */}
-      <div className="p-4 border-t border-slate-400/15 bg-[#0E0B1D]">
+      <div className="p-4 border-t border-slate-400/15 bg-[#241D1A]">
         {!confirmingReset ? (
           <button
             type="button"
             onClick={() => setConfirmingReset(true)}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-xs font-medium text-slate-300 bg-[#17132B] border border-slate-400/20 hover:border-rose-400/50 hover:text-rose-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 whitespace-nowrap"
+            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-xs font-medium text-slate-300 bg-[#392B26] border border-slate-400/20 hover:border-rose-400/50 hover:text-rose-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 whitespace-nowrap"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Reset All Memories</span>
@@ -229,7 +229,7 @@ export function NpcSidebar({
               <button
                 type="button"
                 onClick={() => setConfirmingReset(false)}
-                className="px-3 py-2 rounded-lg text-xs font-medium text-slate-300 bg-[#17132B] border border-slate-400/20 hover:text-white transition-colors"
+                className="px-3 py-2 rounded-lg text-xs font-medium text-slate-300 bg-[#392B26] border border-slate-400/20 hover:text-white transition-colors"
               >
                 Cancel
               </button>

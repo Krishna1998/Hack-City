@@ -101,7 +101,7 @@ export function ControlsIntelModal({
 
         {/* Live Status Snapshot */}
         <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          <div className="rounded-xl bg-[#100D20] border border-white/10 p-3">
+          <div className="rounded-xl bg-[#2B221F] border border-white/10 p-3">
             <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
               <Coins className="w-3.5 h-3.5 text-amber-300" />
               <span>Credits</span>
@@ -111,7 +111,7 @@ export function ControlsIntelModal({
             </div>
           </div>
 
-          <div className="rounded-xl bg-[#100D20] border border-white/10 p-3">
+          <div className="rounded-xl bg-[#2B221F] border border-white/10 p-3">
             <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
               <Heart className="w-3.5 h-3.5 text-rose-400" />
               <span>Health</span>
@@ -121,7 +121,7 @@ export function ControlsIntelModal({
             </div>
           </div>
 
-          <div className="rounded-xl bg-[#100D20] border border-white/10 p-3">
+          <div className="rounded-xl bg-[#2B221F] border border-white/10 p-3">
             <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
               <ShieldAlert className="w-3.5 h-3.5 text-cyan-300" />
               <span>Wanted</span>
@@ -131,7 +131,7 @@ export function ControlsIntelModal({
             </div>
           </div>
 
-          <div className="rounded-xl bg-[#100D20] border border-white/10 p-3">
+          <div className="rounded-xl bg-[#2B221F] border border-white/10 p-3">
             <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
               <FileSearch className="w-3.5 h-3.5 text-fuchsia-300" />
               <span>Clues / Mem</span>
@@ -160,7 +160,7 @@ export function ControlsIntelModal({
             {DESKTOP_CONTROLS.map((item) => (
               <div
                 key={item.keys}
-                className="flex items-center justify-between gap-3 rounded-xl bg-[#100D20]/90 border border-white/8 px-3 py-2 text-xs"
+                className="flex items-center justify-between gap-3 rounded-xl bg-[#2B221F]/90 border border-white/8 px-3 py-2 text-xs"
               >
                 <span className="text-slate-300">{item.action}</span>
                 <kbd className="shrink-0 px-2 py-0.5 rounded-md bg-white/10 border border-white/15 font-mono text-[11px] font-semibold text-cyan-200">

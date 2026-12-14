@@ -5,18 +5,18 @@ import { sculptedPositions } from './sculptedMeshes.generated';
 type Style = 'deco' | 'glass' | 'warehouse' | 'hotel' | 'cafe' | 'garage' | 'entertainment' | 'motel' | 'retail';
 interface Design { style: Style; floors: number; floor: number; ground: number; stone: number; trim: number; glass: number; roof: number; }
 const designs: Record<string, Design> = {
-  'downtown-bank': {style:'deco',floors:5,floor:3.0,ground:4.1,stone:0xb1aba1,trim:0x686f78,glass:0x263f50,roof:0x59616b},
-  'rooftop-tower': {style:'glass',floors:8,floor:3.0,ground:4,stone:0x4c5a6a,trim:0x8a9ba8,glass:0x18394f,roof:0x3e4c5c},
-  'neon-arcade': {style:'entertainment',floors:3,floor:3.1,ground:3.8,stone:0x696b78,trim:0x414f62,glass:0x223a4d,roof:0x444b59},
-  'club-mirage': {style:'entertainment',floors:2,floor:3.4,ground:4.0,stone:0x59555e,trim:0x9e8c97,glass:0x302b45,roof:0x494451},
-  'dock-warehouse': {style:'warehouse',floors:1,floor:3.3,ground:4.9,stone:0x586770,trim:0x34444e,glass:0x233e4c,roof:0x42515a},
-  'cyber-hotel': {style:'hotel',floors:6,floor:3.0,ground:4.3,stone:0xb1a698,trim:0x716e6c,glass:0x28474d,roof:0x797972},
-  'midnight-cafe': {style:'cafe',floors:1,floor:3.2,ground:3.7,stone:0xc2aa91,trim:0x654b42,glass:0x314647,roof:0x6f6159},
-  'ocean-motel': {style:'motel',floors:3,floor:2.8,ground:3.2,stone:0xb9a787,trim:0x566f6e,glass:0x294850,roof:0x888379},
-  'neon-garage': {style:'garage',floors:1,floor:2.8,ground:4.6,stone:0x626f75,trim:0x344e5c,glass:0x1c3b4b,roof:0x364953},
-  'marina-lounge': {style:'retail',floors:2,floor:3.2,ground:3.8,stone:0x9b8c88,trim:0x4d5360,glass:0x224253,roof:0x565b66},
-  'synth-records': {style:'retail',floors:1,floor:3.0,ground:3.7,stone:0xac9a8d,trim:0x655550,glass:0x2a4055,roof:0x6a625a},
-  'apex-tower': {style:'glass',floors:6,floor:3.1,ground:4.2,stone:0x5c6e82,trim:0x9fb2c4,glass:0x1d425c,roof:0x3b4e63},
+  'downtown-bank': {style:'deco',floors:5,floor:3.0,ground:4.1,stone:0xe0cdb0,trim:0xa4856f,glass:0x315b61,roof:0xab8d75},
+  'rooftop-tower': {style:'glass',floors:8,floor:3.0,ground:4,stone:0xc4b7a2,trim:0x507c7a,glass:0x356c76,roof:0x807f79},
+  'neon-arcade': {style:'entertainment',floors:3,floor:3.1,ground:3.8,stone:0xdfa58d,trim:0x386b67,glass:0x26585e,roof:0x986957},
+  'club-mirage': {style:'entertainment',floors:2,floor:3.4,ground:4.0,stone:0xe5d2b8,trim:0xa86251,glass:0x435f63,roof:0xa48770},
+  'dock-warehouse': {style:'warehouse',floors:1,floor:3.3,ground:4.9,stone:0x9da69c,trim:0x466e6a,glass:0x33575a,roof:0x6a7873},
+  'cyber-hotel': {style:'hotel',floors:6,floor:3.0,ground:4.3,stone:0xf2d9b5,trim:0x437971,glass:0x3a6668,roof:0xc1a58a},
+  'midnight-cafe': {style:'cafe',floors:1,floor:3.2,ground:3.7,stone:0xf0d0ac,trim:0x377568,glass:0x315f62,roof:0xb99172},
+  'ocean-motel': {style:'motel',floors:3,floor:2.8,ground:3.2,stone:0xf3d5ac,trim:0x388e82,glass:0x35767e,roof:0xb29b79},
+  'neon-garage': {style:'garage',floors:1,floor:2.8,ground:4.6,stone:0xc5ad94,trim:0x497d73,glass:0x35666c,roof:0x8c8875},
+  'marina-lounge': {style:'retail',floors:2,floor:3.2,ground:3.8,stone:0xf1dab9,trim:0x397e75,glass:0x286c72,roof:0xba9a7c},
+  'synth-records': {style:'retail',floors:1,floor:3.0,ground:3.7,stone:0xe3c5a8,trim:0xb66f5b,glass:0x3b6565,roof:0xb1977c},
+  'apex-tower': {style:'glass',floors:6,floor:3.1,ground:4.2,stone:0xbec5b8,trim:0x6e9690,glass:0x34727e,roof:0x82908a},
 };
 type Box = [x:number,y:number,z:number,w:number,h:number,d:number];
 function batch(group:THREE.Group, material:THREE.Material, boxes:Box[], shadow=false) {
@@ -49,7 +49,7 @@ function surfaceTexture(maxAniso:number) {
     const subtleStreak = Math.sin(x * 0.14) * 3.5 + Math.cos(y * 0.08) * 3;
     const tone=Math.max(150, Math.min(252, 224 + fine + hJoint + vJoint + subtleStreak));
     const index=(y*256+x)*4;
-    image.data[index]=tone;image.data[index+1]=tone-1;image.data[index+2]=tone-3;image.data[index+3]=255;
+    image.data[index]=tone;image.data[index+1]=tone-5;image.data[index+2]=tone-12;image.data[index+3]=255;
   }
   ctx.putImageData(image,0,0);
   const tex=new THREE.CanvasTexture(canvas);
@@ -99,13 +99,13 @@ function signTexture(label:string, accent:string, aniso:number) {
   canvas.width=512;canvas.height=80;
   const c=canvas.getContext('2d')!;
   const bg=c.createLinearGradient(0,0,0,80);
-  bg.addColorStop(0,'#1e2935');
-  bg.addColorStop(1,'#111822');
+  bg.addColorStop(0,'#305b57');
+  bg.addColorStop(1,'#263e38');
   c.fillStyle=bg;c.fillRect(0,0,512,80);
-  c.fillStyle='#334352';c.fillRect(0,0,512,3);
-  c.fillStyle='#0a0f16';c.fillRect(0,76,512,4);
+  c.fillStyle='#ba9472';c.fillRect(0,0,512,3);
+  c.fillStyle='#1f342e';c.fillRect(0,76,512,4);
   c.fillStyle=accent;c.fillRect(14,64,484,3);
-  c.shadowColor=accent;c.shadowBlur=8;
+  c.shadowColor=accent;c.shadowBlur=3;
   c.fillStyle='#f8f6e8';
   c.font='600 35px system-ui, sans-serif';c.textAlign='center';c.textBaseline='middle';
   c.fillText(label,256,35,472);
@@ -160,12 +160,12 @@ export function createCityBuilding(b:CityBuilding, scale:number, maxAniso:number
     map:roomTex,
     emissive:0xffcc80,
     emissiveMap:roomTex,
-    emissiveIntensity:.58,
+    emissiveIntensity:.32,
     roughness:.24,
     metalness:.14,
   });
-  const inset=material(0x141f28,.82,.08);
-  const neon=new THREE.MeshStandardMaterial({color:b.neonColor,emissive:b.neonColor,emissiveIntensity:1.15,roughness:.45});
+  const inset=material(0x39423d,.82,.08);
+  const neon=new THREE.MeshStandardMaterial({color:b.neonColor,emissive:b.neonColor,emissiveIntensity:.38,roughness:.55});
   const body=new THREE.Mesh(tiledBuildingGeometry(w,h,d),wall);
   body.position.y=h/2;body.castShadow=true;body.receiveShadow=true;group.add(body);
   const frame:Box[]=[],panes:Box[]=[],occupied:Box[]=[],recess:Box[]=[],roofParts:Box[]=[],lights:Box[]=[],stoneParts:Box[]=[];

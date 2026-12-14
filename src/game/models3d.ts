@@ -259,12 +259,12 @@ export function createCharacterModel(
         }
       : {
           player: {
-            jacket: 0x0f172a,
-            accent: 0x22d3ee,
-            pants: 0x1e293b,
+            jacket: 0xe5c8a6,
+            accent: 0x388e82,
+            pants: 0x364942,
             skin: 0xe6be9c,
             hair: 0x111827,
-            ring: 0x22d3ee,
+            ring: 0x52d9bf,
           },
           zoya: {
             jacket: 0x1c1426,
@@ -1853,7 +1853,7 @@ export function createVehicleModel(options: {
 export function createStreetLamp3D(colorHex: string): THREE.Group {
   const group = new THREE.Group();
   const poleMat = new THREE.MeshStandardMaterial({
-    color: 0x263142,
+    color: 0x36574e,
     metalness: 0.82,
     roughness: 0.32,
   });
@@ -3069,7 +3069,7 @@ export function createApexOfficeInterior3D(maxAnisotropy: number): ApexOfficeInt
 
   // ---- Shared Materials ----
   const wallOuterMat = new THREE.MeshStandardMaterial({
-    color: 0xd6d9de,
+    color: 0xe2d2bb,
     roughness: 0.78,
     metalness: 0.08,
   });
@@ -3079,7 +3079,7 @@ export function createApexOfficeInterior3D(maxAnisotropy: number): ApexOfficeInt
     metalness: 0.05,
   });
   const mullionMat = new THREE.MeshStandardMaterial({
-    color: 0x1e293b,
+    color: 0x416b64,
     roughness: 0.36,
     metalness: 0.72,
   });

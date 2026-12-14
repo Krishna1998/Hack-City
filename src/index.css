@@ -5,13 +5,43 @@
   --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --color-canvas: #0B0917;
-  --color-inset: #100D20;
-  --color-surface: #17132B;
-  --color-surface-hover: #1E1936;
-  --color-neon-cyan: #22D3EE;
-  --color-neon-magenta: #F43F8E;
-  --color-neon-amber: #F59E0B;
+  --color-canvas: #1E1917;
+  --color-inset: #2B221F;
+  --color-surface: #392B26;
+  --color-surface-hover: #49362E;
+  --color-neon-cyan: #52D9BF;
+  --color-neon-magenta: #FF826D;
+  --color-neon-amber: #FFC474;
+
+  /* Sunset Boulevard UI tokens: teal for navigation, coral for energy, cream for type.
+     Keep red/green/blue status colors unchanged for alerts, health and police. */
+  --color-cyan-50: #e8fffa;
+  --color-cyan-100: #c7fbef;
+  --color-cyan-200: #9bf4e1;
+  --color-cyan-300: #70e8d1;
+  --color-cyan-400: #52d9bf;
+  --color-cyan-500: #35b9a3;
+  --color-cyan-600: #218f80;
+  --color-cyan-700: #176d62;
+  --color-cyan-800: #16574f;
+  --color-cyan-900: #12443e;
+  --color-cyan-950: #092b27;
+  --color-fuchsia-50: #fff3ec;
+  --color-fuchsia-100: #ffe1d6;
+  --color-fuchsia-200: #ffc4b2;
+  --color-fuchsia-300: #ffa48c;
+  --color-fuchsia-400: #ff826d;
+  --color-fuchsia-500: #ed655b;
+  --color-fuchsia-600: #c64b46;
+  --color-fuchsia-700: #9d3837;
+  --color-fuchsia-800: #7e302f;
+  --color-fuchsia-900: #622929;
+  --color-fuchsia-950: #391819;
+  --color-slate-100: #f9f0e5;
+  --color-slate-200: #ede1d4;
+  --color-slate-300: #dbc9bc;
+  --color-slate-400: #baa99d;
+  --color-slate-950: #201714;
 }
 
 @layer base {
@@ -19,8 +49,8 @@
   body,
   #root {
     height: 100%;
-    background-color: #0B0917;
-    color: #F1F5F9;
+    background-color: #1E1917;
+    color: #F9F0E5;
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -40,7 +70,7 @@
     border-radius: 9999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: rgba(34, 211, 238, 0.4);
+    background: rgba(82, 217, 191, 0.4);
   }
 }
 
@@ -281,11 +311,11 @@
   }
 }
 
-/* Neon Vice City / Cyberpunk Showcase & HUD Utilities */
+/* Sunset Boulevard showcase and HUD utilities */
 .hc-cyber-grid {
   background-image:
-    linear-gradient(to right, rgba(34, 211, 238, 0.08) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(244, 63, 142, 0.08) 1px, transparent 1px);
+    linear-gradient(to right, rgba(82, 217, 191, 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 130, 109, 0.07) 1px, transparent 1px);
   background-size: 48px 48px;
 }
 
@@ -303,12 +333,12 @@
 }
 
 .hc-glass-panel {
-  background: linear-gradient(155deg, rgba(23, 19, 43, 0.86) 0%, rgba(11, 9, 23, 0.92) 100%);
+  background: linear-gradient(155deg, rgba(64, 45, 38, 0.91) 0%, rgba(30, 25, 23, 0.96) 100%);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(34, 211, 238, 0.18);
+  border: 1px solid rgba(255, 196, 116, 0.20);
   box-shadow:
-    0 12px 36px rgba(4, 3, 13, 0.55),
+    0 12px 36px rgba(21, 12, 8, 0.50),
     inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
@@ -317,9 +347,45 @@
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(34, 211, 238, 0.5) 25%,
-    rgba(244, 63, 142, 0.5) 75%,
+    rgba(82, 217, 191, 0.5) 25%,
+    rgba(255, 130, 109, 0.5) 75%,
     transparent 100%
   );
 }
 
+
+/* Full-bleed original coastal hero; gradients protect text contrast at every width. */
+.hc-boulevard-hero {
+  isolation: isolate;
+  background-color: #34241e;
+  background-image:
+    linear-gradient(0deg, #1e1917 0%, rgba(30,25,23,.82) 13%, transparent 43%),
+    linear-gradient(90deg, rgba(28,20,17,.96) 0%, rgba(28,20,17,.82) 34%, rgba(28,20,17,.25) 69%, rgba(28,20,17,.08) 100%),
+    url('./assets/sunset-boulevard.webp');
+  background-position: center, center, center 52%;
+  background-size: cover;
+  min-height: 660px;
+}
+.hc-primary-button {
+  background: linear-gradient(135deg, #ffac87, #ff826d 60%, #ef675c);
+  color: #251713;
+  border: 1px solid rgba(255,235,215,.45);
+  box-shadow: 0 8px 24px rgba(231,93,72,.28), inset 0 1px 0 rgba(255,255,255,.3);
+  transition: transform .2s ease, box-shadow .2s ease, filter .2s ease;
+}
+.hc-primary-button:hover { transform: translateY(-2px); filter: brightness(1.08); box-shadow: 0 12px 30px rgba(231,93,72,.35); }
+.hc-primary-button:active { transform: translateY(0) scale(.98); }
+.hc-primary-button:focus-visible { outline: 2px solid #70e8d1; outline-offset: 4px; }
+@media (max-width: 640px) {
+  .hc-boulevard-hero {
+    min-height: 0;
+    background-image:
+      linear-gradient(0deg, #1e1917 0%, rgba(29,20,17,.75) 30%, rgba(29,20,17,.66) 67%, rgba(29,20,17,.8)),
+      url('./assets/sunset-boulevard.webp');
+    background-position: center, 65% center;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hc-primary-button { transition: none; }
+  .hc-primary-button:hover, .hc-primary-button:active { transform: none; }
+}

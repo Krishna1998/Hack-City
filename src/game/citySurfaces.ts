@@ -31,15 +31,15 @@ export function createSurfaceTexture(kind: Surface, anisotropy: number): THREE.C
       if(grain<.18)noise-=19;
     } else if(kind==='paving') {
       const seam = x%64<2 || (y+(Math.floor(x/64)%2)*32)%64<2;
-      base = seam ? [75,78,88] : [133,135,147];
+      base = seam ? [102,86,75] : [183,164,141];
     } else if(kind==='wood') {
       const seam = x%32<2 || (y+Math.floor(x/32)*64)%256<2;
       noise += Math.sin(x*.46 + 2*Math.sin(y*Math.PI/128))*12;
-      base = seam ? [58,44,41] : [133,102,87];
+      base = seam ? [75,53,39] : [160,120,80];
     } else {
       const ripple = Math.sin(y*Math.PI/16+Math.sin(x*Math.PI/64)*1.8)
         + Math.sin(y*Math.PI/32-x*Math.PI/32)*.5;
-      base = [111,145,165];
+      base = [112,166,163];
       noise = ripple*12;
     }
     const i=(y*size+x)*4;
@@ -98,7 +98,7 @@ function roadMarkBatch(marks: Mark[], mat: THREE.Material, height:number) {
 export function createRoadNetwork(scale:number, asphalt:THREE.Texture) {
   const group=new THREE.Group();
   const material=new THREE.MeshStandardMaterial({
-    color:0xd2ccc0,map:asphalt,bumpMap:asphalt,bumpScale:.018,
+    color:0xd5c4ae,map:asphalt,bumpMap:asphalt,bumpScale:.018,
     roughness:.98,metalness:0,envMapIntensity:.04,
   });
   const horizontal=ROAD_RECTS.filter(r=>r.w>r.h);
@@ -167,7 +167,7 @@ export function createRoadNetwork(scale:number, asphalt:THREE.Texture) {
   const markings=[
     roadMarkBatch(amber,paintMaterial(0xc9ac57),.041),
     roadMarkBatch(white,paintMaterial(0xe1ddd1),.043),
-    roadMarkBatch(curbs,new THREE.MeshStandardMaterial({color:0x777771,roughness:1,metalness:0,envMapIntensity:.03}),.012),
+    roadMarkBatch(curbs,new THREE.MeshStandardMaterial({color:0xb99e83,roughness:1,metalness:0,envMapIntensity:.03}),.012),
   ];
   for(const mesh of markings)mesh.receiveShadow=true;
   group.add(...markings);

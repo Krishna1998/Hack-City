@@ -837,10 +837,10 @@ export function LiveCommsPanel({
   const waveformBars = [0.45, 0.85, 1, 0.72, 0.92, 0.55, 0.8, 0.6];
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col bg-[#0B0917]">
+    <div className="flex-1 min-h-0 flex flex-col bg-[#1E1917]">
       {/* Mode Switcher Bar */}
-      <div className="px-3.5 pt-3 pb-2.5 border-b border-slate-400/15 bg-[#100D20] shrink-0 space-y-2.5">
-        <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-[#0B0917] border border-slate-400/15">
+      <div className="px-3.5 pt-3 pb-2.5 border-b border-slate-400/15 bg-[#2B221F] shrink-0 space-y-2.5">
+        <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-[#1E1917] border border-slate-400/15">
           <button
             type="button"
             onClick={() => handleSwitchMode('voice')}
@@ -911,10 +911,10 @@ export function LiveCommsPanel({
                 disabled={status !== 'idle'}
                 onChange={(e) => setVoiceChoice(e.target.value)}
                 aria-label="NPC Live Voice"
-                className="bg-[#17132B] border border-slate-400/20 rounded-md px-2 py-1 text-[11px] text-slate-200 focus:outline-none focus:border-cyan-400 disabled:opacity-60 max-w-[130px]"
+                className="bg-[#392B26] border border-slate-400/20 rounded-md px-2 py-1 text-[11px] text-slate-200 focus:outline-none focus:border-cyan-400 disabled:opacity-60 max-w-[130px]"
               >
                 {PRESET_VOICES.map((v) => (
-                  <option key={v.id} value={v.id} className="bg-[#17132B]">
+                  <option key={v.id} value={v.id} className="bg-[#392B26]">
                     {v.label}
                   </option>
                 ))}
@@ -954,7 +954,7 @@ export function LiveCommsPanel({
                     className={`h-9 w-10 rounded-lg border flex items-center justify-center transition-colors ${
                       muted
                         ? 'bg-rose-500/20 border-rose-400/50 text-rose-200'
-                        : 'bg-[#17132B] border-slate-400/20 text-slate-200 hover:border-cyan-400/40'
+                        : 'bg-[#392B26] border-slate-400/20 text-slate-200 hover:border-cyan-400/40'
                     }`}
                   >
                     {muted ? (
@@ -1011,7 +1011,7 @@ export function LiveCommsPanel({
                 className={`h-9 px-2.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 transition-colors shrink-0 disabled:opacity-50 ${
                   isRecordingClip
                     ? 'bg-rose-500/20 border-rose-400 text-rose-200'
-                    : 'bg-[#17132B] border-slate-400/20 text-slate-200 hover:border-fuchsia-400/50'
+                    : 'bg-[#392B26] border-slate-400/20 text-slate-200 hover:border-fuchsia-400/50'
                 }`}
               >
                 {isRecordingClip ? (
@@ -1039,7 +1039,7 @@ export function LiveCommsPanel({
                 disabled={status !== 'idle' || isUploadingAudio || isRecordingClip}
                 onClick={() => fileInputRef.current?.click()}
                 title="Upload audio file to transcribe"
-                className="h-9 px-2.5 rounded-lg bg-[#17132B] border border-slate-400/20 hover:border-fuchsia-400/50 text-slate-200 text-xs font-medium flex items-center gap-1.5 transition-colors shrink-0 disabled:opacity-50"
+                className="h-9 px-2.5 rounded-lg bg-[#392B26] border border-slate-400/20 hover:border-fuchsia-400/50 text-slate-200 text-xs font-medium flex items-center gap-1.5 transition-colors shrink-0 disabled:opacity-50"
               >
                 {isUploadingAudio ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin text-fuchsia-300" />
@@ -1063,13 +1063,13 @@ export function LiveCommsPanel({
                   value={targetLang}
                   disabled={status !== 'idle'}
                   onChange={(e) => setTargetLang(e.target.value)}
-                  className="w-full bg-[#17132B] border border-slate-400/20 rounded-md px-2 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-400 disabled:opacity-60"
+                  className="w-full bg-[#392B26] border border-slate-400/20 rounded-md px-2 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-400 disabled:opacity-60"
                 >
                   {TARGET_LANGUAGES.map((lang) => (
                     <option
                       key={lang.code}
                       value={lang.code}
-                      className="bg-[#17132B]"
+                      className="bg-[#392B26]"
                     >
                       {lang.label}
                     </option>
@@ -1085,13 +1085,13 @@ export function LiveCommsPanel({
                   value={translateVoice}
                   disabled={status !== 'idle'}
                   onChange={(e) => setTranslateVoice(e.target.value)}
-                  className="w-full bg-[#17132B] border border-slate-400/20 rounded-md px-2 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-400 disabled:opacity-60"
+                  className="w-full bg-[#392B26] border border-slate-400/20 rounded-md px-2 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-400 disabled:opacity-60"
                 >
-                  <option value="mirror" className="bg-[#17132B]">
+                  <option value="mirror" className="bg-[#392B26]">
                     Mirror Speaker
                   </option>
                   {PRESET_VOICES.map((v) => (
-                    <option key={v.id} value={v.id} className="bg-[#17132B]">
+                    <option key={v.id} value={v.id} className="bg-[#392B26]">
                       {v.id}
                     </option>
                   ))}
@@ -1134,7 +1134,7 @@ export function LiveCommsPanel({
                     className={`h-9 w-10 rounded-lg border flex items-center justify-center transition-colors ${
                       muted
                         ? 'bg-rose-500/20 border-rose-400/50 text-rose-200'
-                        : 'bg-[#17132B] border-slate-400/20 text-slate-200 hover:border-amber-400/40'
+                        : 'bg-[#392B26] border-slate-400/20 text-slate-200 hover:border-amber-400/40'
                     }`}
                   >
                     {muted ? (
@@ -1151,7 +1151,7 @@ export function LiveCommsPanel({
 
         {/* Compact Live Audio Visualizer Bar */}
         {status === 'live' && (
-          <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#0B0917] border border-slate-400/15">
+          <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#1E1917] border border-slate-400/15">
             <div className="flex items-center gap-2 text-[11px]">
               <Volume2
                 className={`w-3.5 h-3.5 ${
@@ -1222,7 +1222,7 @@ export function LiveCommsPanel({
                 onChange={(e) => setBackendUrlInput(e.target.value)}
                 placeholder="https://hack-city-backend.onrender.com"
                 aria-label="Live Backend Server URL"
-                className="flex-1 min-w-0 h-7 px-2 rounded bg-[#0B0917] border border-white/15 text-[11px] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
+                className="flex-1 min-w-0 h-7 px-2 rounded bg-[#1E1917] border border-white/15 text-[11px] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
               />
               <button
                 type="button"
@@ -1246,7 +1246,7 @@ export function LiveCommsPanel({
         {mode === 'voice' && (
           <>
             {voiceCaptions.length === 0 && !liveUserDraft && !liveNpcDraft ? (
-              <div className="rounded-xl border border-dashed border-slate-400/20 bg-[#17132B]/40 p-4 text-xs text-slate-400 leading-relaxed space-y-2">
+              <div className="rounded-xl border border-dashed border-slate-400/20 bg-[#392B26]/40 p-4 text-xs text-slate-400 leading-relaxed space-y-2">
                 <p className="text-slate-200 font-medium">
                   Hands-Free Voice Channel — {profile.shortName}
                 </p>
@@ -1270,7 +1270,7 @@ export function LiveCommsPanel({
                       className={`max-w-[90%] rounded-xl px-3 py-2 text-xs leading-relaxed ${
                         item.role === 'user'
                           ? 'bg-cyan-500/15 border border-cyan-400/35 text-slate-100'
-                          : 'bg-[#17132B] border border-slate-400/15 text-slate-100'
+                          : 'bg-[#392B26] border border-slate-400/15 text-slate-100'
                       }`}
                     >
                       <div className="text-[10px] font-medium text-slate-400 mb-0.5">
@@ -1291,7 +1291,7 @@ export function LiveCommsPanel({
 
                 {liveNpcDraft && (
                   <div className="flex justify-start">
-                    <div className="max-w-[90%] rounded-xl px-3 py-2 text-xs bg-[#17132B] border border-cyan-400/30 text-slate-100">
+                    <div className="max-w-[90%] rounded-xl px-3 py-2 text-xs bg-[#392B26] border border-cyan-400/30 text-slate-100">
                       <div className="text-[10px] font-medium text-cyan-300 mb-0.5">
                         {profile.shortName} · live
                       </div>
@@ -1306,7 +1306,7 @@ export function LiveCommsPanel({
 
         {mode === 'transcribe' && (
           <div className="space-y-3">
-            <div className="rounded-xl bg-[#17132B] border border-slate-400/20 p-3.5 min-h-[160px] space-y-2">
+            <div className="rounded-xl bg-[#392B26] border border-slate-400/20 p-3.5 min-h-[160px] space-y-2">
               <div className="flex items-center justify-between text-[11px] text-slate-400">
                 <span className="font-medium text-slate-200">
                   Live &amp; Audio Transcript
@@ -1371,7 +1371,7 @@ export function LiveCommsPanel({
                 <button
                   type="button"
                   onClick={() => void handleCopyTranscript()}
-                  className="h-9 px-3 rounded-lg bg-[#17132B] border border-slate-400/20 hover:border-cyan-400/40 text-slate-200 text-xs flex items-center gap-1.5 transition-colors"
+                  className="h-9 px-3 rounded-lg bg-[#392B26] border border-slate-400/20 hover:border-cyan-400/40 text-slate-200 text-xs flex items-center gap-1.5 transition-colors"
                 >
                   {copiedTranscript ? (
                     <Check className="w-3.5 h-3.5 text-emerald-400" />
@@ -1390,7 +1390,7 @@ export function LiveCommsPanel({
             {translateItems.length === 0 &&
             !translateInputDraft &&
             !translateOutputDraft ? (
-              <div className="rounded-xl border border-dashed border-slate-400/20 bg-[#17132B]/40 p-4 text-xs text-slate-400 leading-relaxed space-y-2">
+              <div className="rounded-xl border border-dashed border-slate-400/20 bg-[#392B26]/40 p-4 text-xs text-slate-400 leading-relaxed space-y-2">
                 <p className="text-slate-200 font-medium">
                   Real-Time Speech-to-Speech Interpreter
                 </p>
@@ -1408,7 +1408,7 @@ export function LiveCommsPanel({
                     key={item.id}
                     className={`rounded-xl px-3 py-2 text-xs leading-relaxed border ${
                       item.role === 'original'
-                        ? 'bg-[#17132B] border-slate-400/15 text-slate-300'
+                        ? 'bg-[#392B26] border-slate-400/15 text-slate-300'
                         : 'bg-amber-500/10 border-amber-400/35 text-amber-50'
                     }`}
                   >
@@ -1443,7 +1443,7 @@ export function LiveCommsPanel({
                 ))}
 
                 {translateInputDraft && (
-                  <div className="rounded-xl px-3 py-2 text-xs bg-[#17132B] border border-slate-400/20 text-slate-300 italic">
+                  <div className="rounded-xl px-3 py-2 text-xs bg-[#392B26] border border-slate-400/20 text-slate-300 italic">
                     {translateInputDraft}
                   </div>
                 )}

@@ -36,7 +36,7 @@ import {
   Wifi,
   Zap,
 } from 'lucide-react';
-import { computeDayNightTheme } from '../game/dayNightTheme';
+import { computeCityVisualTheme, type CityLightingMode } from '../game/dayNightTheme';
 import { createRoadNetwork, createSurfaceTexture, tileTop } from '../game/citySurfaces';
 import { createCityBuilding, cityBuildingHeight } from '../game/architecture';
 import { createRenderQuality, renderPixelRatio, RENDER_TIERS } from '../game/renderQuality';
@@ -430,6 +430,7 @@ const _targetOceanColor = new THREE.Color();
 
 interface HackCityWorldProps {
   world: WorldState;
+  cityLightingMode?: CityLightingMode;
   directorTarget?: {x:number;y:number};
   directorStrategy?: Strategy;
   directorCommand?: WorldCommand|null;
@@ -1139,6 +1140,7 @@ function detectSoftwareWebGL(): boolean {
 
 export function HackCityWorld({
   world,
+  cityLightingMode = 'golden',
   directorTarget, directorStrategy, directorCommand, directorOpen, onDirectorPosition, onDirectorInteract,
   activeNpcId,
   npcs,
@@ -1201,6 +1203,8 @@ export function HackCityWorld({
   const lastDirectorCommand=useRef(0);
   const worldRef = useRef(world);
   worldRef.current = world;
+  const cityLightingRef = useRef(cityLightingMode);
+  cityLightingRef.current = cityLightingMode;
 
   const npcsRef = useRef(npcs);
   npcsRef.current = npcs;
@@ -2389,13 +2393,16 @@ export function HackCityWorld({
     canvas.addEventListener('webglcontextlost', onContextLost);
     canvas.addEventListener('webglcontextrestored', onContextRestored);
 
-    const initialTheme = computeDayNightTheme(
+    const initialTheme = computeCityVisualTheme(
       worldRef.current.clockMinutes,
-      worldRef.current.weather
+      worldRef.current.weather,
+      cityLightingRef.current
     );
+    let lastThemeKey = '';
+    let renderTheme = initialTheme;
     const scene = new THREE.Scene();
     scene.background = null;
-    scene.fog = new THREE.FogExp2(initialTheme.fogHex, 0.0052);
+    scene.fog = new THREE.FogExp2(initialTheme.fogHex, 0.0044 * initialTheme.fogDensityMult);
 
     // Mandatory studio environment map for metallic cars & neon glass
     const pmrem = new THREE.PMREMGenerator(renderer);
@@ -2414,10 +2421,10 @@ export function HackCityWorld({
     camera.lookAt(initX, 1.5, initZ);
 
     // Balanced 3-Point Warm/Cool Vice City Night Lighting
-    const hemiLight = new THREE.HemisphereLight(0x6366f1, 0x1e1b4b, 0.95);
+    const hemiLight = new THREE.HemisphereLight(initialTheme.hemiSkyHex, initialTheme.hemiGroundHex, initialTheme.hemiIntensity);
     scene.add(hemiLight);
 
-    const moonKey = new THREE.DirectionalLight(0xe0e7ff, 1.35);
+    const moonKey = new THREE.DirectionalLight(initialTheme.keyLightHex, initialTheme.keyLightIntensity);
     moonKey.position.set(initX + 90, 95, initZ - 45);
     moonKey.target.position.set(initX, 0, initZ);
     moonKey.castShadow = renderer.shadowMap.enabled;
@@ -2433,9 +2440,9 @@ export function HackCityWorld({
       moonKey.shadow.normalBias = 0.04;
     }
     scene.add(moonKey, moonKey.target);
-    const keyOffset = moonKey.position.clone();
+    const keyOffset = new THREE.Vector3(...initialTheme.keyLightPos);
 
-    const neonRimLight = new THREE.DirectionalLight(0xf43f8e, 0.55);
+    const neonRimLight = new THREE.DirectionalLight(initialTheme.rimLightHex, initialTheme.rimLightIntensity);
     neonRimLight.position.set(-80, 45, 160);
     scene.add(neonRimLight);
 
@@ -2460,7 +2467,7 @@ export function HackCityWorld({
     // ==================== GROUND, ROADS & EXPANSIVE OCEAN ====================
     // Infinite-feeling coastal ocean extending far into horizon fog (no floating box!)
     const oceanMat = new THREE.MeshStandardMaterial({
-      color: 0x061326,
+      color: initialTheme.oceanHex,
       map: waterTex,
       bumpMap: waterTex,
       bumpScale: .064,
@@ -2479,7 +2486,7 @@ export function HackCityWorld({
     const sidewalkMesh = new THREE.Mesh(
       tileTop(new THREE.BoxGeometry(WORLD_WIDTH / SCALE, .6, WATER_RECT.y / SCALE), WORLD_WIDTH/SCALE,WATER_RECT.y/SCALE,4),
       new THREE.MeshStandardMaterial({
-        color: 0x65687a,
+        color: 0xd9c3a4,
         map:pavingTex,
         bumpMap:pavingTex,
         bumpScale:.033,
@@ -2500,7 +2507,7 @@ export function HackCityWorld({
     const pierMesh = new THREE.Mesh(
       tileTop(new THREE.BoxGeometry(pier.w / SCALE, .5, pier.h / SCALE),pier.w/SCALE,pier.h/SCALE,4),
       new THREE.MeshStandardMaterial({
-        color: 0x978077,
+        color: 0xbf9471,
         map:woodTex,
         bumpMap:woodTex,
         bumpScale:.034,
@@ -2544,7 +2551,7 @@ export function HackCityWorld({
 
     // Distant Perimeter Skyline Silhouette Towers framing the Big City horizon
     const silhouetteMat = new THREE.MeshStandardMaterial({
-      color: 0x0e0b1f,
+      color: 0x8f8277,
       roughness: 0.9,
       metalness: 0.1,
     });
@@ -2580,14 +2587,14 @@ export function HackCityWorld({
     const lampGlowGeometry = new THREE.PlaneGeometry(9,9).rotateX(-Math.PI/2);
     const lampGlowMaterials = new Map<string,THREE.MeshBasicMaterial>();
     for (const sl of STREET_LIGHTS) {
-      const lamp = createStreetLamp3D(sl.color);
+      const lamp = createStreetLamp3D('#FFD1A0');
       lamp.position.set(sl.x / SCALE,0,sl.y / SCALE);
       addCullable(lamp,12,4,true);
-      let glowMat=lampGlowMaterials.get(sl.color);
+      let glowMat=lampGlowMaterials.get('#FFD1A0');
       if(!glowMat) {
-        glowMat=new THREE.MeshBasicMaterial({color:sl.color,map:createLightFalloff(shadowTex),
+        glowMat=new THREE.MeshBasicMaterial({color:'#FFD1A0',map:createLightFalloff(shadowTex),
           transparent:true,opacity:.28,depthWrite:false,blending:THREE.AdditiveBlending});
-        lampGlowMaterials.set(sl.color,glowMat);
+        lampGlowMaterials.set('#FFD1A0',glowMat);
       }
       const pool=new THREE.Mesh(lampGlowGeometry,glowMat);
       pool.position.set(sl.x/SCALE+1.3,.052,sl.y/SCALE);
@@ -3213,13 +3220,18 @@ export function HackCityWorld({
       previousCheckpoint=isCheckpoint;
 
       // Dynamic Day/Night (Neon Sunset <-> Deep Midnight) & Weather Lighting
-      const dayNight = computeDayNightTheme(wState.clockMinutes, wState.weather);
+      const themeKey = `${wState.clockMinutes}:${wState.weather}:${cityLightingRef.current}`;
+      if (themeKey !== lastThemeKey) {
+        renderTheme = computeCityVisualTheme(wState.clockMinutes, wState.weather, cityLightingRef.current);
+        lastThemeKey = themeKey;
+      }
+      const dayNight = renderTheme;
       const blendRate = Math.min(1, dt * 2.6);
 
       _targetFogColor.setHex(dayNight.fogHex);
       if (scene.fog instanceof THREE.FogExp2) {
         scene.fog.color.lerp(_targetFogColor, blendRate);
-        const baseFogDensity = isRain ? 0.0072 : isHeat ? 0.0062 : 0.0044;
+        const baseFogDensity = isRain ? 0.0064 : isHeat ? 0.0056 : 0.0038;
         scene.fog.density = THREE.MathUtils.damp(
           scene.fog.density,
           Math.max(baseFogDensity * dayNight.fogDensityMult, RENDER_TIERS[quality.tier].fog),
@@ -5831,7 +5843,7 @@ export function HackCityWorld({
     ? EMOTION_STYLES[nearbyRuntime.emotion]
     : null;
 
-  const dayNight = computeDayNightTheme(world.clockMinutes, world.weather);
+  const dayNight = computeCityVisualTheme(world.clockMinutes, world.weather, cityLightingMode);
 
   const containerThemeVars = {
     '--hc-sky-top': dayNight.skyTop,
@@ -5846,6 +5858,7 @@ export function HackCityWorld({
   return (
     <main
       data-time-phase={dayNight.phaseKey}
+      data-lighting-mode={cityLightingMode}
       style={containerThemeVars}
       className="flex-1 min-w-0 h-full relative hack-city-sky overflow-hidden select-none"
     >
@@ -5903,7 +5916,7 @@ export function HackCityWorld({
               className="absolute top-0 left-0 flex flex-col items-center gap-1 sm:gap-1.5"
             >
               {thinkingNpcId === id ? (
-                <div className="px-2.5 py-1.5 rounded-xl bg-[#100D20]/96 border border-cyan-400/75 text-[10px] sm:text-[11px] font-medium text-cyan-200 shadow-lg flex items-center gap-1.5 whitespace-nowrap">
+                <div className="px-2.5 py-1.5 rounded-xl bg-[#2B221F]/96 border border-cyan-400/75 text-[10px] sm:text-[11px] font-medium text-cyan-200 shadow-lg flex items-center gap-1.5 whitespace-nowrap">
                   <span>Thinking</span>
                   <span className="inline-flex items-center gap-0.5" aria-hidden="true">
                     <span className="w-1 h-1 rounded-full bg-cyan-300 animate-bounce [animation-delay:0ms]" />
@@ -5914,7 +5927,7 @@ export function HackCityWorld({
               ) : (
                 lbl.bubbleText && (
                   <div
-                    className={`max-w-[156px] sm:max-w-[235px] px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-xl bg-[#100D20]/95 text-[10px] sm:text-[11px] leading-snug text-slate-100 shadow-lg text-center line-clamp-2 ${
+                    className={`max-w-[156px] sm:max-w-[235px] px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-xl bg-[#2B221F]/95 text-[10px] sm:text-[11px] leading-snug text-slate-100 shadow-lg text-center line-clamp-2 ${
                       lbl.inMeeting
                         ? 'border border-fuchsia-400/65'
                         : 'border border-cyan-400/50'
@@ -5950,7 +5963,7 @@ export function HackCityWorld({
                   }
                   onTalkToNpc(id);
                 }}
-                className={`pointer-events-auto px-2 py-0.5 rounded-md bg-[#0B0917]/82 border transition-colors text-left ${
+                className={`pointer-events-auto px-2 py-0.5 rounded-md bg-[#1E1917]/82 border transition-colors text-left ${
                   lbl.inMeeting
                     ? 'border-fuchsia-400/55 hover:border-fuchsia-300'
                     : 'border-white/12 hover:border-cyan-400/60'
@@ -6009,7 +6022,7 @@ export function HackCityWorld({
           dockOpen ? 'hidden sm:flex' : 'flex'
         }`}
       >
-        <div className="pointer-events-auto bg-[#0B0917]/84 border border-white/12 rounded-xl px-2.5 py-2 sm:px-3 sm:py-2 flex flex-col gap-1.5 shadow-lg max-w-full">
+        <div className="pointer-events-auto bg-[#1E1917]/84 border border-white/12 rounded-xl px-2.5 py-2 sm:px-3 sm:py-2 flex flex-col gap-1.5 shadow-lg max-w-full">
           {/* Row 1: District or Vehicle Speed */}
           <div className="flex items-center justify-between gap-3 min-w-0">
             <div className="flex items-center gap-1.5 min-w-0">
@@ -6112,7 +6125,7 @@ export function HackCityWorld({
             }`}
           >
             {activeQuest && activeQuest.status === 'active' && (
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0B0917]/80 border border-white/10 text-[11px] text-slate-100 max-w-full">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1E1917]/80 border border-white/10 text-[11px] text-slate-100 max-w-full">
                 {hud.questSecondsLeft > 0 && (
                   <span
                     className={`inline-flex items-center gap-0.5 font-mono font-semibold tabular-nums shrink-0 ${
@@ -6154,7 +6167,7 @@ export function HackCityWorld({
               hud.staminaSurgeSecondsLeft > 0 ||
               hud.espressoSecondsLeft > 0 ||
               (worldEffects.pier9StingActive && !worldEffects.pier9Arrested)) && (
-              <div className="px-2 py-0.5 rounded-md bg-[#0B0917]/70 text-[10px] font-mono text-slate-300 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <div className="px-2 py-0.5 rounded-md bg-[#1E1917]/70 text-[10px] font-mono text-slate-300 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 {worldEffects.bansheeNitroArmor ? (
                   <span className="text-fuchsia-300 inline-flex items-center gap-1">
                     <Flame className="w-2.5 h-2.5 text-amber-300" />
@@ -6201,8 +6214,8 @@ export function HackCityWorld({
             aria-label="Fast walk destinations"
             className={`h-9 px-2.5 sm:px-3 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
               goMenuOpen
-                ? 'bg-[#191430] border-cyan-400/50 text-white'
-                : 'bg-[#0B0917]/84 border-white/12 text-slate-100 hover:border-white/30'
+                ? 'bg-[#3C2D28] border-cyan-400/50 text-white'
+                : 'bg-[#1E1917]/84 border-white/12 text-slate-100 hover:border-white/30'
             }`}
           >
             <Navigation className="w-3.5 h-3.5 text-cyan-400" />
@@ -6215,7 +6228,7 @@ export function HackCityWorld({
           </button>
 
           {goMenuOpen && (
-            <div className="absolute right-0 top-11 w-[264px] rounded-xl bg-[#110D22]/98 border border-white/15 shadow-2xl p-3 z-50 flex flex-col gap-2.5">
+            <div className="absolute right-0 top-11 w-[264px] rounded-xl bg-[#302420]/98 border border-white/15 shadow-2xl p-3 z-50 flex flex-col gap-2.5">
               <div className="flex flex-col gap-1.5">
                 <span className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
                   Places
@@ -6320,7 +6333,7 @@ export function HackCityWorld({
               : 'Switch to Chase Camera (C)'
           }
           aria-label="Switch 3D camera angle"
-          className="w-9 h-9 rounded-xl bg-[#0B0917]/84 border border-white/12 hover:border-white/30 text-slate-200 hover:text-white flex items-center justify-center transition-colors"
+          className="w-9 h-9 rounded-xl bg-[#1E1917]/84 border border-white/12 hover:border-white/30 text-slate-200 hover:text-white flex items-center justify-center transition-colors"
         >
           <Camera className="w-4 h-4 text-cyan-400" />
         </button>
@@ -6332,7 +6345,7 @@ export function HackCityWorld({
           title={sfxMuted ? 'Unmute sound effects' : 'Mute sound effects'}
           aria-label={sfxMuted ? 'Unmute sound effects' : 'Mute sound effects'}
           aria-pressed={sfxMuted}
-          className={`w-9 h-9 rounded-xl bg-[#0B0917]/84 border flex items-center justify-center transition-colors ${
+          className={`w-9 h-9 rounded-xl bg-[#1E1917]/84 border flex items-center justify-center transition-colors ${
             sfxMuted
               ? 'border-rose-400/40 text-rose-300 hover:border-rose-300/60'
               : 'border-white/12 text-slate-200 hover:border-white/30'
@@ -6358,15 +6371,15 @@ export function HackCityWorld({
             aria-expanded={controlsHelpOpen}
             className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-colors ${
               controlsHelpOpen
-                ? 'bg-[#191430] border-cyan-400/50 text-white'
-                : 'bg-[#0B0917]/84 border-white/12 text-slate-300 hover:text-white hover:border-white/30'
+                ? 'bg-[#3C2D28] border-cyan-400/50 text-white'
+                : 'bg-[#1E1917]/84 border-white/12 text-slate-300 hover:text-white hover:border-white/30'
             }`}
           >
             <Keyboard className="w-4 h-4" />
           </button>
 
           {controlsHelpOpen && (
-            <div className="absolute right-0 top-11 w-[210px] rounded-xl bg-[#110D22]/98 border border-white/15 shadow-2xl p-3 z-50 text-xs flex flex-col gap-1.5">
+            <div className="absolute right-0 top-11 w-[210px] rounded-xl bg-[#302420]/98 border border-white/15 shadow-2xl p-3 z-50 text-xs flex flex-col gap-1.5">
               <div className="text-[10px] font-medium uppercase tracking-wider text-slate-400 mb-0.5">
                 Controls
               </div>
@@ -6399,7 +6412,7 @@ export function HackCityWorld({
           }`}
         >
           <div
-            className={`pointer-events-auto relative overflow-hidden w-full sm:w-auto bg-[#0B0917]/95 border rounded-xl px-3 py-1.5 sm:px-4 sm:py-2 shadow-2xl flex flex-col items-center gap-1 sm:min-w-[260px] ${
+            className={`pointer-events-auto relative overflow-hidden w-full sm:w-auto bg-[#1E1917]/95 border rounded-xl px-3 py-1.5 sm:px-4 sm:py-2 shadow-2xl flex flex-col items-center gap-1 sm:min-w-[260px] ${
               isMaxHeat
                 ? 'border-rose-500 hc-wanted-siren-5'
                 : isHighHeat
@@ -6550,7 +6563,7 @@ export function HackCityWorld({
 
       {/* Bottom-Left Interactive Corner Radar Minimap (Moving NPCs & Active Quest Waypoints) */}
       <div
-        className={`pointer-events-auto absolute bottom-3 left-3 sm:bottom-4 sm:left-4 z-20 rounded-xl overflow-hidden border border-white/15 bg-[#090714]/92 shadow-xl transition-all duration-200 ${
+        className={`pointer-events-auto absolute bottom-3 left-3 sm:bottom-4 sm:left-4 z-20 rounded-xl overflow-hidden border border-white/15 bg-[#1A1614]/92 shadow-xl transition-all duration-200 ${
           dockOpen ? 'hidden lg:block' : 'block'
         }`}
       >
@@ -6696,7 +6709,7 @@ export function HackCityWorld({
             onClick={() => setRadarExpanded((prev) => !prev)}
             aria-label={radarExpanded ? 'Collapse radar minimap' : 'Expand radar minimap'}
             title={radarExpanded ? 'Compact map' : 'Expand map with all area & NPC names'}
-            className="absolute top-1.5 right-1.5 w-6 h-6 rounded-md bg-[#090714]/82 border border-white/15 hover:border-cyan-400/50 text-slate-300 hover:text-white flex items-center justify-center transition-colors"
+            className="absolute top-1.5 right-1.5 w-6 h-6 rounded-md bg-[#1A1614]/82 border border-white/15 hover:border-cyan-400/50 text-slate-300 hover:text-white flex items-center justify-center transition-colors"
           >
             {radarExpanded ? (
               <Minimize2 className="w-3 h-3" />
@@ -6707,7 +6720,7 @@ export function HackCityWorld({
         </div>
 
         {/* Single-Line Area Name & Quest Readout */}
-        <div className="px-2 py-1 border-t border-white/10 bg-[#0B0917]/95 flex items-center justify-between gap-2 text-[10px] font-mono">
+        <div className="px-2 py-1 border-t border-white/10 bg-[#1E1917]/95 flex items-center justify-between gap-2 text-[10px] font-mono">
           <span className={`truncate ${radarHoverLabel ? 'text-cyan-300' : 'text-slate-200'}`}>
             {radarHoverLabel ? radarHoverLabel : hud.districtName}
           </span>
@@ -6878,7 +6891,7 @@ export function HackCityWorld({
                 }
                 onTalkToNpc(nearbyNpc.id);
               }}
-              className={`flex items-center gap-2 sm:gap-3 px-3 py-2 sm:px-4 sm:py-2.5 rounded-xl bg-[#100D20]/95 hover:bg-[#1B1636] border text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 max-w-full ${
+              className={`flex items-center gap-2 sm:gap-3 px-3 py-2 sm:px-4 sm:py-2.5 rounded-xl bg-[#2B221F]/95 hover:bg-[#42302B] border text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 max-w-full ${
                 hud.nearbyMeetingPartnerId
                   ? 'border-fuchsia-400/65'
                   : 'border-cyan-400/55'
@@ -7050,7 +7063,7 @@ export function HackCityWorld({
         {(nearbyNpc?.id === 'zoya' || zoyaFollowing) &&
           onZoyaCommand &&
           hud.lockupSecondsLeft <= 0 && (
-            <div className="flex flex-wrap items-center justify-center gap-1 sm:gap-1.5 bg-[#100D20]/95 border border-rose-400/45 rounded-xl px-2 py-1.5 sm:px-2.5 shadow-xl max-w-full">
+            <div className="flex flex-wrap items-center justify-center gap-1 sm:gap-1.5 bg-[#2B221F]/95 border border-rose-400/45 rounded-xl px-2 py-1.5 sm:px-2.5 shadow-xl max-w-full">
               <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-semibold text-rose-300 pr-0.5 sm:pr-1 whitespace-nowrap">
                 <Heart className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-rose-400" />
                 <span>Zoya</span>
@@ -7063,7 +7076,7 @@ export function HackCityWorld({
                 className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg text-[10px] sm:text-[11px] font-semibold transition-colors whitespace-nowrap ${
                   zoyaFollowing
                     ? 'bg-rose-500 text-slate-950 hover:bg-rose-400'
-                    : 'bg-[#1B1633] text-rose-200 border border-rose-400/35 hover:bg-rose-500/20'
+                    : 'bg-[#40302B] text-rose-200 border border-rose-400/35 hover:bg-rose-500/20'
                 }`}
               >
                 <Navigation className="w-3 h-3" />
@@ -7072,7 +7085,7 @@ export function HackCityWorld({
               <button
                 type="button"
                 onClick={() => onZoyaCommand('zoya_dance')}
-                className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg bg-[#1B1633] hover:bg-fuchsia-500/25 border border-fuchsia-400/35 text-[10px] sm:text-[11px] font-medium text-fuchsia-200 transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg bg-[#40302B] hover:bg-fuchsia-500/25 border border-fuchsia-400/35 text-[10px] sm:text-[11px] font-medium text-fuchsia-200 transition-colors whitespace-nowrap"
               >
                 <Music className="w-3 h-3" />
                 <span>Dance</span>
@@ -7080,7 +7093,7 @@ export function HackCityWorld({
               <button
                 type="button"
                 onClick={() => onZoyaCommand('zoya_chai_heal')}
-                className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg bg-[#1B1633] hover:bg-emerald-500/25 border border-emerald-400/35 text-[10px] sm:text-[11px] font-medium text-emerald-200 transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg bg-[#40302B] hover:bg-emerald-500/25 border border-emerald-400/35 text-[10px] sm:text-[11px] font-medium text-emerald-200 transition-colors whitespace-nowrap"
               >
                 <Coffee className="w-3 h-3" />
                 <span>Chai</span>
@@ -7091,7 +7104,7 @@ export function HackCityWorld({
                 className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg text-[10px] sm:text-[11px] font-semibold transition-colors whitespace-nowrap ${
                   player.wantedLevel > 0
                     ? 'bg-amber-500 text-slate-950 hover:bg-amber-400'
-                    : 'bg-[#1B1633] text-amber-200 border border-amber-400/35 hover:bg-amber-500/20'
+                    : 'bg-[#40302B] text-amber-200 border border-amber-400/35 hover:bg-amber-500/20'
                 }`}
               >
                 <ShieldAlert className="w-3 h-3" />
@@ -7105,7 +7118,7 @@ export function HackCityWorld({
           activeCompanionId !== 'zoya' &&
           onTriggerCompanionSkill &&
           hud.lockupSecondsLeft <= 0 && (
-            <div className="flex flex-wrap items-center justify-center gap-1.5 bg-[#100D20]/95 border border-emerald-400/45 rounded-xl px-2.5 py-1.5 shadow-xl max-w-full">
+            <div className="flex flex-wrap items-center justify-center gap-1.5 bg-[#2B221F]/95 border border-emerald-400/45 rounded-xl px-2.5 py-1.5 shadow-xl max-w-full">
               <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-300 whitespace-nowrap">
                 <UserCheck className="w-3.5 h-3.5 text-emerald-400" />
                 <span>{NPC_PROFILES[activeCompanionId].shortName}</span>
@@ -7140,7 +7153,7 @@ export function HackCityWorld({
           <button
             type="button"
             onClick={toggleVehicleAction}
-            className="flex items-center gap-2 sm:gap-2.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-[#100D20]/95 hover:bg-[#1B1636] border border-fuchsia-400/50 text-xs font-medium text-slate-100 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fuchsia-400"
+            className="flex items-center gap-2 sm:gap-2.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-[#2B221F]/95 hover:bg-[#42302B] border border-fuchsia-400/50 text-xs font-medium text-slate-100 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fuchsia-400"
           >
             <span className="hidden sm:inline font-mono text-[11px] font-semibold px-1.5 py-0.5 rounded bg-fuchsia-500 text-white">
               F
@@ -7162,7 +7175,7 @@ export function HackCityWorld({
           dockOpen ? 'hidden' : 'flex'
         }`}
       >
-        <div className="grid grid-cols-3 gap-1 bg-[#0B0917]/92 p-1.5 rounded-xl border border-slate-400/25 touch-none select-none">
+        <div className="grid grid-cols-3 gap-1 bg-[#1E1917]/92 p-1.5 rounded-xl border border-slate-400/25 touch-none select-none">
           <div />
           <button
             type="button"
@@ -7171,7 +7184,7 @@ export function HackCityWorld({
             onPointerLeave={() => (dpadRef.current.up = false)}
             onPointerCancel={() => (dpadRef.current.up = false)}
             aria-label="Move Forward"
-            className="touch-none w-10 h-10 rounded-lg bg-[#17132B] text-slate-200 flex items-center justify-center active:bg-cyan-500 active:text-slate-950"
+            className="touch-none w-10 h-10 rounded-lg bg-[#392B26] text-slate-200 flex items-center justify-center active:bg-cyan-500 active:text-slate-950"
           >
             <ChevronUp className="w-5 h-5" />
           </button>
@@ -7183,7 +7196,7 @@ export function HackCityWorld({
             onPointerLeave={() => (dpadRef.current.left = false)}
             onPointerCancel={() => (dpadRef.current.left = false)}
             aria-label="Move Left"
-            className="touch-none w-10 h-10 rounded-lg bg-[#17132B] text-slate-200 flex items-center justify-center active:bg-cyan-500 active:text-slate-950"
+            className="touch-none w-10 h-10 rounded-lg bg-[#392B26] text-slate-200 flex items-center justify-center active:bg-cyan-500 active:text-slate-950"
           >
             <ChevronLeft className="w-5 h-5" />
           </button>
@@ -7194,7 +7207,7 @@ export function HackCityWorld({
             onPointerLeave={() => (dpadRef.current.down = false)}
             onPointerCancel={() => (dpadRef.current.down = false)}
             aria-label="Move Back"
-            className="touch-none w-10 h-10 rounded-lg bg-[#17132B] text-slate-200 flex items-center justify-center active:bg-cyan-500 active:text-slate-950"
+            className="touch-none w-10 h-10 rounded-lg bg-[#392B26] text-slate-200 flex items-center justify-center active:bg-cyan-500 active:text-slate-950"
           >
             <ChevronDown className="w-5 h-5" />
           </button>
@@ -7205,7 +7218,7 @@ export function HackCityWorld({
             onPointerLeave={() => (dpadRef.current.right = false)}
             onPointerCancel={() => (dpadRef.current.right = false)}
             aria-label="Move Right"
-            className="touch-none w-10 h-10 rounded-lg bg-[#17132B] text-slate-200 flex items-center justify-center active:bg-cyan-500 active:text-slate-950"
+            className="touch-none w-10 h-10 rounded-lg bg-[#392B26] text-slate-200 flex items-center justify-center active:bg-cyan-500 active:text-slate-950"
           >
             <ChevronRight className="w-5 h-5" />
           </button>
@@ -7291,7 +7304,7 @@ function getRadarBackdrop(w: number, h: number, expanded: boolean): HTMLCanvasEl
   if (octx) {
     const sx = w / WORLD_WIDTH;
     const sy = h / WORLD_HEIGHT;
-    octx.fillStyle = '#090714';
+    octx.fillStyle = '#201815';
     octx.fillRect(0, 0, w, h);
 
     // Subtle tactical radar coordinate grid
@@ -7313,16 +7326,16 @@ function getRadarBackdrop(w: number, h: number, expanded: boolean): HTMLCanvasEl
     }
 
     // Water & Piers
-    octx.fillStyle = 'rgba(14, 116, 144, 0.34)';
+    octx.fillStyle = 'rgba(33, 143, 128, 0.42)';
     octx.fillRect(0, WATER_RECT.y * sy, w, WATER_RECT.h * sy);
-    octx.strokeStyle = 'rgba(34, 211, 238, 0.26)';
+    octx.strokeStyle = 'rgba(82, 217, 191, 0.30)';
     octx.lineWidth = 1.6;
     octx.beginPath();
     octx.moveTo(0, WATER_RECT.y * sy);
     octx.lineTo(w, WATER_RECT.y * sy);
     octx.stroke();
 
-    octx.fillStyle = 'rgba(71, 85, 105, 0.62)';
+    octx.fillStyle = 'rgba(169, 143, 118, 0.58)';
     octx.fillRect(PIER_RECT.x * sx, PIER_RECT.y * sy, PIER_RECT.w * sx, PIER_RECT.h * sy);
     octx.fillRect(
       EAST_PIER_RECT.x * sx,
@@ -7338,7 +7351,7 @@ function getRadarBackdrop(w: number, h: number, expanded: boolean): HTMLCanvasEl
     }
 
     // City Block Building Footprints
-    octx.fillStyle = 'rgba(30, 41, 59, 0.76)';
+    octx.fillStyle = 'rgba(64, 46, 39, 0.76)';
     octx.strokeStyle = 'rgba(100, 116, 139, 0.28)';
     octx.lineWidth = 1.2;
     for (const b of BUILDINGS) {
@@ -7369,7 +7382,7 @@ function getRadarBackdrop(w: number, h: number, expanded: boolean): HTMLCanvasEl
     octx.textBaseline = 'middle';
     octx.lineJoin = 'round';
     octx.lineWidth = Math.max(2.5, w * 0.0048);
-    octx.strokeStyle = 'rgba(9, 7, 20, 0.92)';
+    octx.strokeStyle = 'rgba(32, 24, 21, 0.92)';
 
     for (const area of RADAR_AREA_LABELS) {
       if (!expanded && !area.compact) continue;
@@ -7459,12 +7472,12 @@ function drawRadarOverlay(
   // Bank heist alert pulse
   if (isHeist) {
     const pulse = (elapsed * 0.9) % 1;
-    ctx.strokeStyle = `rgba(244, 63, 142, ${(1 - pulse) * 0.75})`;
+    ctx.strokeStyle = `rgba(255, 130, 109, ${(1 - pulse) * 0.75})`;
     ctx.lineWidth = 1.4 * uiScale;
     ctx.beginPath();
     ctx.arc(260 * sx, 125 * sy, (4 + pulse * 8) * uiScale, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.fillStyle = 'rgba(244, 63, 142, 0.85)';
+    ctx.fillStyle = 'rgba(255, 130, 109, 0.85)';
     ctx.beginPath();
     ctx.arc(260 * sx, 125 * sy, 3.6 * uiScale, 0, Math.PI * 2);
     ctx.fill();
@@ -7512,7 +7525,7 @@ function drawRadarOverlay(
     const wx = walkTarget.x * sx;
     const wy = walkTarget.y * sy;
     ctx.save();
-    ctx.strokeStyle = 'rgba(34, 211, 238, 0.45)';
+    ctx.strokeStyle = 'rgba(82, 217, 191, 0.45)';
     ctx.lineWidth = 1 * uiScale;
     ctx.setLineDash([3 * uiScale, 3 * uiScale]);
     ctx.beginPath();
@@ -7556,7 +7569,7 @@ function drawRadarOverlay(
     ctx.globalAlpha = 1;
     const r = 5.4 * uiScale;
     ctx.fillStyle = activeQuestWaypoint.color;
-    ctx.strokeStyle = '#090714';
+    ctx.strokeStyle = '#201815';
     ctx.lineWidth = 1.6 * uiScale;
     ctx.beginPath();
     ctx.moveTo(qx, qy - r);
@@ -7571,7 +7584,7 @@ function drawRadarOverlay(
       ctx.font = `700 ${Math.round(8.5 * uiScale)}px ui-monospace, SFMono-Regular, monospace`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#090714';
+      ctx.fillStyle = '#201815';
       ctx.fillText(activeQuestWaypoint.label, qx + 7.5 * uiScale + 1, qy + 1);
       ctx.fillStyle = activeQuestWaypoint.color;
       ctx.fillText(activeQuestWaypoint.label, qx + 7.5 * uiScale, qy);
@@ -7613,7 +7626,7 @@ function drawRadarOverlay(
     }
 
     ctx.fillStyle = dotColor;
-    ctx.strokeStyle = '#090714';
+    ctx.strokeStyle = '#201815';
     ctx.lineWidth = 1.5 * uiScale;
     ctx.beginPath();
     ctx.arc(nx, ny, radius, 0, Math.PI * 2);
@@ -7634,7 +7647,7 @@ function drawRadarOverlay(
       ctx.font = `600 ${Math.round(8 * uiScale)}px system-ui, -apple-system, sans-serif`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#090714';
+      ctx.fillStyle = '#201815';
       ctx.fillText(shortName, nx + radius + 3.2 * uiScale, ny + 1);
       ctx.fillStyle = isFocused ? '#FFFFFF' : 'rgba(241, 245, 249, 0.92)';
       ctx.fillText(shortName, nx + radius + 2.4 * uiScale, ny);
@@ -7645,7 +7658,7 @@ function drawRadarOverlay(
   for (const cop of pursuitUnits) {
     if (!cop.active) continue;
     ctx.fillStyle = sirenFlashRed ? '#EF4444' : '#3B82F6';
-    ctx.strokeStyle = '#090714';
+    ctx.strokeStyle = '#201815';
     ctx.lineWidth = 1.4 * uiScale;
     ctx.beginPath();
     ctx.arc(cop.x * sx, cop.y * sy, 4.1 * uiScale, 0, Math.PI * 2);
@@ -7671,7 +7684,7 @@ function drawRadarOverlay(
 
   // Crisp player directional chevron
   ctx.fillStyle = '#FFFFFF';
-  ctx.strokeStyle = '#090714';
+  ctx.strokeStyle = '#201815';
   ctx.lineWidth = 1.5 * uiScale;
   ctx.beginPath();
   ctx.moveTo(6.2 * uiScale, 0);

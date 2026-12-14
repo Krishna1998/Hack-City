@@ -211,10 +211,10 @@ export function RightSideDock({
   const activeGoalText = runtime.activeGoal || DEFAULT_NPC_GOALS[profile.id];
 
   const panelContent = (
-    <aside className="w-full sm:w-[384px] h-full sm:h-auto sm:max-h-[min(78vh,calc(100vh-116px))] rounded-2xl bg-[#100D20]/98 border border-slate-400/25 flex flex-col shrink-0 shadow-2xl overflow-hidden">
+    <aside className="w-full sm:w-[384px] h-full sm:h-auto sm:max-h-[min(78vh,calc(100vh-116px))] rounded-2xl bg-[#2B221F]/98 border border-slate-400/25 flex flex-col shrink-0 shadow-2xl overflow-hidden">
       {/* Compact Dock Top Tabs + Close */}
-      <div className="px-3 py-2.5 border-b border-slate-400/15 flex items-center justify-between gap-1.5 shrink-0 bg-[#0E0B1D]">
-        <div className="flex-1 grid grid-cols-4 gap-1 p-1 rounded-lg bg-[#0B0917] border border-slate-400/15">
+      <div className="px-3 py-2.5 border-b border-slate-400/15 flex items-center justify-between gap-1.5 shrink-0 bg-[#241D1A]">
+        <div className="flex-1 grid grid-cols-4 gap-1 p-1 rounded-lg bg-[#1E1917] border border-slate-400/15">
           <button
             type="button"
             onClick={() => onChangeTab('chat')}
@@ -244,7 +244,7 @@ export function RightSideDock({
             onClick={() => onChangeTab('memory')}
             className={`flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap ${
               activeTab === 'memory'
-                ? 'bg-[#1F1A3B] text-cyan-200'
+                ? 'bg-[#493630] text-cyan-200'
                 : 'text-slate-300 hover:text-white'
             }`}
           >
@@ -256,7 +256,7 @@ export function RightSideDock({
             onClick={() => onChangeTab('clues')}
             className={`flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap ${
               activeTab === 'clues'
-                ? 'bg-[#1F1A3B] text-amber-200'
+                ? 'bg-[#493630] text-amber-200'
                 : 'text-slate-300 hover:text-white'
             }`}
           >
@@ -335,7 +335,7 @@ export function RightSideDock({
       ) : activeTab === 'memory' ? (
         <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-5">
           {/* Field Inventory & Vitals */}
-          <section className="rounded-xl bg-[#17132B] border border-emerald-400/25 p-3.5 space-y-2.5">
+          <section className="rounded-xl bg-[#392B26] border border-emerald-400/25 p-3.5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
                 <BriefcaseMedical className="w-3.5 h-3.5 text-emerald-400" />
@@ -348,14 +348,14 @@ export function RightSideDock({
             </div>
 
             <div className="grid grid-cols-2 gap-2 text-[11px] font-mono tabular-nums">
-              <div className="rounded-lg bg-[#0E0B1D] border border-slate-400/15 px-2.5 py-1.5 flex items-center justify-between">
+              <div className="rounded-lg bg-[#241D1A] border border-slate-400/15 px-2.5 py-1.5 flex items-center justify-between">
                 <span className="inline-flex items-center gap-1 text-emerald-300">
                   <Heart className="w-3 h-3" />
                   HP
                 </span>
                 <span className="text-slate-100">{player.health}%</span>
               </div>
-              <div className="rounded-lg bg-[#0E0B1D] border border-slate-400/15 px-2.5 py-1.5 flex items-center justify-between">
+              <div className="rounded-lg bg-[#241D1A] border border-slate-400/15 px-2.5 py-1.5 flex items-center justify-between">
                 <span className="inline-flex items-center gap-1 text-cyan-300">
                   <Zap className="w-3 h-3" />
                   STA
@@ -423,7 +423,7 @@ export function RightSideDock({
                 </button>
               </div>
 
-              <div className="flex items-center justify-between gap-2 rounded-lg bg-[#0E0B1D] border border-slate-400/15 px-2.5 py-1.5 text-[11px]">
+              <div className="flex items-center justify-between gap-2 rounded-lg bg-[#241D1A] border border-slate-400/15 px-2.5 py-1.5 text-[11px]">
                 <span className="inline-flex items-center gap-1.5 text-slate-200">
                   <Flame className="w-3.5 h-3.5 text-fuchsia-400 shrink-0" />
                   <span>Turbo Banshee Nitro &amp; Armor</span>
@@ -452,7 +452,7 @@ export function RightSideDock({
                     .map((item) => (
                       <li
                         key={item.id}
-                        className="flex items-center justify-between gap-2 text-[11px] rounded-lg bg-[#0E0B1D] border border-slate-400/15 px-2.5 py-1.5"
+                        className="flex items-center justify-between gap-2 text-[11px] rounded-lg bg-[#241D1A] border border-slate-400/15 px-2.5 py-1.5"
                       >
                         <span className="text-slate-200 truncate">
                           {item.name}
@@ -467,7 +467,7 @@ export function RightSideDock({
             )}
           </section>
           {/* City-Wide Reputation */}
-          <section className="rounded-xl bg-[#17132B] border border-slate-400/15 p-3.5 space-y-2">
+          <section className="rounded-xl bg-[#392B26] border border-slate-400/15 p-3.5 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-xs font-semibold text-slate-200">
                 City-Wide Reputation
@@ -507,7 +507,7 @@ export function RightSideDock({
               world.weather
             );
             return (
-              <section className="rounded-xl bg-[#17132B] border border-slate-400/15 p-3.5 space-y-2.5">
+              <section className="rounded-xl bg-[#392B26] border border-slate-400/15 p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-xs font-semibold text-slate-200 flex items-center gap-1.5 min-w-0">
                     <Target className="w-3.5 h-3.5 text-fuchsia-400 shrink-0" />
@@ -629,7 +629,7 @@ export function RightSideDock({
             )}
 
             {runtime.memories.length === 0 && !runtime.longTermSummary ? (
-              <div className="rounded-xl border border-dashed border-slate-400/20 bg-[#17132B]/40 p-4 text-xs text-slate-400 leading-relaxed">
+              <div className="rounded-xl border border-dashed border-slate-400/20 bg-[#392B26]/40 p-4 text-xs text-slate-400 leading-relaxed">
                 No facts extracted yet. Speak with {profile.shortName} in the
                 Chat tab—new player details, motives, and cross-character leads
                 will appear here live.
@@ -647,7 +647,7 @@ export function RightSideDock({
                       className={`rounded-xl p-3 border text-xs leading-relaxed ${
                         idx === 0
                           ? 'bg-cyan-500/10 border-cyan-400/35 text-slate-100'
-                          : 'bg-[#17132B] border-slate-400/15 text-slate-200'
+                          : 'bg-[#392B26] border-slate-400/15 text-slate-200'
                       }`}
                     >
                       <p>{item.fact}</p>
@@ -720,7 +720,7 @@ export function RightSideDock({
                           : 'bg-cyan-500/10 border-cyan-400/35 text-slate-100'
                         : q.status === 'failed'
                           ? 'bg-rose-950/35 border-rose-500/30 text-slate-400'
-                          : 'bg-[#17132B]/70 border-emerald-400/25 text-slate-300'
+                          : 'bg-[#392B26]/70 border-emerald-400/25 text-slate-300'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -808,7 +808,7 @@ export function RightSideDock({
                 {[...banterLog].reverse().slice(0, 4).map((b) => (
                   <li
                     key={b.id}
-                    className="rounded-xl p-3 bg-[#17132B] border border-fuchsia-400/25 text-xs space-y-1.5"
+                    className="rounded-xl p-3 bg-[#392B26] border border-fuchsia-400/25 text-xs space-y-1.5"
                   >
                     <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-fuchsia-300">
                       <span className="truncate">
@@ -922,7 +922,7 @@ export function RightSideDock({
                 {[...observations].reverse().slice(0, 5).map((obs) => (
                   <li
                     key={obs.id}
-                    className="rounded-lg px-2.5 py-2 bg-[#17132B] border border-slate-400/15 text-[11px] text-slate-300 leading-snug"
+                    className="rounded-lg px-2.5 py-2 bg-[#392B26] border border-slate-400/15 text-[11px] text-slate-300 leading-snug"
                   >
                     <span>{obs.summary}</span>
                     <span className="ml-1.5 font-mono text-[10px] text-slate-500">
@@ -960,7 +960,7 @@ export function RightSideDock({
               </span>
             </div>
 
-            <div className="rounded-xl bg-[#17132B] border border-slate-400/15 p-3.5 space-y-1.5">
+            <div className="rounded-xl bg-[#392B26] border border-slate-400/15 p-3.5 space-y-1.5">
               <p className="text-xs font-medium text-slate-100">
                 {profile.secretTitle}
               </p>
@@ -1067,7 +1067,7 @@ export function RightSideDock({
           </div>
 
           {clues.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-400/20 bg-[#17132B]/40 p-4 text-xs text-slate-400 leading-relaxed">
+            <div className="rounded-xl border border-dashed border-slate-400/20 bg-[#392B26]/40 p-4 text-xs text-slate-400 leading-relaxed">
               No heist leads uncovered yet. Visit Ananya at Midnight Synth Café,
               Dr. Meera at Neon Mercy Clinic, or Aarav at Palm Arcade Corner.
             </div>
@@ -1076,7 +1076,7 @@ export function RightSideDock({
               {clues.map((clue) => (
                 <li
                   key={clue.id}
-                  className="rounded-xl bg-[#17132B] border border-amber-400/30 p-3.5 space-y-1.5"
+                  className="rounded-xl bg-[#392B26] border border-amber-400/30 p-3.5 space-y-1.5"
                 >
                   <div className="text-xs font-semibold text-amber-200">
                     {clue.title}

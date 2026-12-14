@@ -42,12 +42,12 @@ export function BurnerPhoneModal({
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: 14, scale: 0.97 }}
       transition={{ duration: 0.18 }}
-      className="fixed bottom-16 left-4 z-40 w-[min(360px,calc(100vw-2rem))] max-h-[min(70vh,560px)] rounded-2xl bg-[#0D0A1B]/98 border border-cyan-400/30 shadow-2xl flex flex-col overflow-hidden"
+      className="fixed bottom-16 left-4 z-40 w-[min(360px,calc(100vw-2rem))] max-h-[min(70vh,560px)] rounded-2xl bg-[#231B18]/98 border border-cyan-400/30 shadow-2xl flex flex-col overflow-hidden"
       role="dialog"
       aria-label="Hack City Burner Phone"
     >
       {/* Handset Header */}
-      <div className="px-4 py-3 border-b border-slate-400/15 bg-[#090714] flex items-center justify-between gap-2 shrink-0">
+      <div className="px-4 py-3 border-b border-slate-400/15 bg-[#1A1614] flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <Smartphone className="w-4 h-4 text-cyan-400 shrink-0" />
           <div className="min-w-0">
@@ -102,8 +102,8 @@ export function BurnerPhoneModal({
                   isAlert
                     ? 'bg-rose-950/35 border-rose-400/35'
                     : !msg.read
-                      ? 'bg-[#17122E] border-cyan-400/35'
-                      : 'bg-[#120E24] border-slate-400/15'
+                      ? 'bg-[#392722] border-cyan-400/35'
+                      : 'bg-[#302521] border-slate-400/15'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -153,7 +153,7 @@ export function BurnerPhoneModal({
                           key={qr.label}
                           type="button"
                           onClick={() => onQuickReply(msg, qr)}
-                          className="px-2.5 py-1 rounded-md bg-[#0B0917] hover:bg-cyan-500/20 border border-cyan-400/30 text-[11px] font-medium text-cyan-200 transition-colors"
+                          className="px-2.5 py-1 rounded-md bg-[#1E1917] hover:bg-cyan-500/20 border border-cyan-400/30 text-[11px] font-medium text-cyan-200 transition-colors"
                         >
                           {qr.label}
                         </button>
