@@ -2499,7 +2499,7 @@ export function HackCityWorld({
     const sidewalkMesh = new THREE.Mesh(
       tileTop(new THREE.BoxGeometry(WORLD_WIDTH / SCALE, .6, WATER_RECT.y / SCALE), WORLD_WIDTH/SCALE,WATER_RECT.y/SCALE,4),
       new THREE.MeshStandardMaterial({
-        color: 0xd9c3a4,
+        color: 0xd8d3c8,
         map:pavingTex,
         bumpMap:pavingTex,
         bumpScale:.017,
@@ -2589,7 +2589,7 @@ export function HackCityWorld({
 
     // Distant Perimeter Skyline Silhouette Towers framing the Big City horizon
     const silhouetteMat = new THREE.MeshStandardMaterial({
-      color: 0x8f8277,
+      color: 0x959493,
       roughness: 0.9,
       metalness: 0.1,
     });

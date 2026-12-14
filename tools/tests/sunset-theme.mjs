@@ -22,3 +22,12 @@ assert.notEqual(computeCityVisualTheme(105, 'Clear Night', 'golden').keyLightInt
 assert.notEqual(computeCityVisualTheme(105, 'Clear Night', 'golden').skyTop,
   computeCityVisualTheme(105, 'Clear Night', 'clock').skyTop);
 console.log('Sunset Boulevard: lighting, clock wraparound, weather and simulation factors passed.');
+
+// Sunset keeps its coastal sky, but no longer casts deep orange light on the city.
+const balanced = computeCityVisualTheme(720, 'Clear Night', 'golden');
+const warmSpread = color => ((color >> 16) & 255) - (color & 255);
+assert.ok(warmSpread(balanced.keyLightHex) > 0 && warmSpread(balanced.keyLightHex) <= 60);
+assert.ok(warmSpread(balanced.hemiGroundHex) <= 20);
+assert.ok(balanced.hemiIntensity >= 1.36 && balanced.exposure <= 1.2);
+assert.equal(balanced.skyHorizon, '#ffd7a2');
+console.log('Balanced warm palette: neutral surfaces and preserved sunset sky passed.');

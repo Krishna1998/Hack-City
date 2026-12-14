@@ -5,17 +5,17 @@ import { sculptedPositions } from './sculptedMeshes.generated';
 type Style = 'deco' | 'glass' | 'warehouse' | 'hotel' | 'cafe' | 'garage' | 'entertainment' | 'motel' | 'retail';
 interface Design { style: Style; floors: number; floor: number; ground: number; stone: number; trim: number; glass: number; roof: number; }
 const designs: Record<string, Design> = {
-  'downtown-bank': {style:'deco',floors:5,floor:3.0,ground:4.1,stone:0xe0cdb0,trim:0xa4856f,glass:0x315b61,roof:0xab8d75},
-  'rooftop-tower': {style:'glass',floors:8,floor:3.0,ground:4,stone:0xc4b7a2,trim:0x507c7a,glass:0x356c76,roof:0x807f79},
+  'downtown-bank': {style:'deco',floors:5,floor:3.0,ground:4.1,stone:0xe0d5c5,trim:0xa4856f,glass:0x315b61,roof:0xab8d75},
+  'rooftop-tower': {style:'glass',floors:8,floor:3.0,ground:4,stone:0xc4bfb5,trim:0x507c7a,glass:0x356c76,roof:0x807f79},
   'neon-arcade': {style:'entertainment',floors:3,floor:3.1,ground:3.8,stone:0xdfa58d,trim:0x386b67,glass:0x26585e,roof:0x986957},
-  'club-mirage': {style:'entertainment',floors:2,floor:3.4,ground:4.0,stone:0xe5d2b8,trim:0xa86251,glass:0x435f63,roof:0xa48770},
+  'club-mirage': {style:'entertainment',floors:2,floor:3.4,ground:4.0,stone:0xe5d8c8,trim:0xa86251,glass:0x435f63,roof:0xa48770},
   'dock-warehouse': {style:'warehouse',floors:1,floor:3.3,ground:4.9,stone:0x9da69c,trim:0x466e6a,glass:0x33575a,roof:0x6a7873},
-  'cyber-hotel': {style:'hotel',floors:6,floor:3.0,ground:4.3,stone:0xf2d9b5,trim:0x437971,glass:0x3a6668,roof:0xc1a58a},
-  'midnight-cafe': {style:'cafe',floors:1,floor:3.2,ground:3.7,stone:0xf0d0ac,trim:0x377568,glass:0x315f62,roof:0xb99172},
-  'ocean-motel': {style:'motel',floors:3,floor:2.8,ground:3.2,stone:0xf3d5ac,trim:0x388e82,glass:0x35767e,roof:0xb29b79},
-  'neon-garage': {style:'garage',floors:1,floor:2.8,ground:4.6,stone:0xc5ad94,trim:0x497d73,glass:0x35666c,roof:0x8c8875},
-  'marina-lounge': {style:'retail',floors:2,floor:3.2,ground:3.8,stone:0xf1dab9,trim:0x397e75,glass:0x286c72,roof:0xba9a7c},
-  'synth-records': {style:'retail',floors:1,floor:3.0,ground:3.7,stone:0xe3c5a8,trim:0xb66f5b,glass:0x3b6565,roof:0xb1977c},
+  'cyber-hotel': {style:'hotel',floors:6,floor:3.0,ground:4.3,stone:0xede1cd,trim:0x437971,glass:0x3a6668,roof:0xc1a58a},
+  'midnight-cafe': {style:'cafe',floors:1,floor:3.2,ground:3.7,stone:0xecdac4,trim:0x377568,glass:0x315f62,roof:0xb99172},
+  'ocean-motel': {style:'motel',floors:3,floor:2.8,ground:3.2,stone:0xefdeca,trim:0x388e82,glass:0x35767e,roof:0xb29b79},
+  'neon-garage': {style:'garage',floors:1,floor:2.8,ground:4.6,stone:0xc8beb1,trim:0x497d73,glass:0x35666c,roof:0x8c8875},
+  'marina-lounge': {style:'retail',floors:2,floor:3.2,ground:3.8,stone:0xeee1cd,trim:0x397e75,glass:0x286c72,roof:0xba9a7c},
+  'synth-records': {style:'retail',floors:1,floor:3.0,ground:3.7,stone:0xe3d2bf,trim:0xb66f5b,glass:0x3b6565,roof:0xb1977c},
   'apex-tower': {style:'glass',floors:6,floor:3.1,ground:4.2,stone:0xbec5b8,trim:0x6e9690,glass:0x34727e,roof:0x82908a},
 };
 type Box = [x:number,y:number,z:number,w:number,h:number,d:number];
@@ -49,7 +49,7 @@ function surfaceTexture(maxAniso:number) {
     const subtleStreak = Math.sin(x * 0.14) * 3.5 + Math.cos(y * 0.08) * 3;
     const tone=Math.max(150, Math.min(252, 224 + fine + hJoint + vJoint + subtleStreak));
     const index=(y*256+x)*4;
-    image.data[index]=tone;image.data[index+1]=tone-5;image.data[index+2]=tone-12;image.data[index+3]=255;
+    image.data[index]=tone;image.data[index+1]=tone-2;image.data[index+2]=tone-5;image.data[index+3]=255;
   }
   ctx.putImageData(image,0,0);
   const tex=new THREE.CanvasTexture(canvas);
