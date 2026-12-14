@@ -31,7 +31,8 @@ jobs:
         run: node --import tsx tools/tests/offline-chat.mjs
       - name: Build static site
         env:
-          VITE_BACKEND_URL: ${{ vars.VITE_BACKEND_URL }}
+          # Use the verified Render service for this repository; forks keep their own override.
+          VITE_BACKEND_URL: ${{ vars.VITE_BACKEND_URL || (github.repository == 'Krishna1998/Hack-City' && 'https://hack-city-backend.onrender.com') || '' }}
         run: npm run build
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
