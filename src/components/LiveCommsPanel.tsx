@@ -371,8 +371,16 @@ export function LiveCommsPanel({
       }
 
       try {
+        if (navigator.mediaDevices?.getUserMedia) {
+          const probeStream = await navigator.mediaDevices.getUserMedia({
+            audio: true,
+          });
+          probeStream.getTracks().forEach((track) => track.stop());
+        }
+
         const rec = new SpeechRec();
-        rec.continuous = true;
+        const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+        rec.continuous = !isMobile;
         rec.interimResults = true;
         rec.lang = 'en-US';
         browserRecRef.current = rec;
@@ -459,7 +467,9 @@ export function LiveCommsPanel({
           if (code === 'not-allowed' || code === 'service-not-allowed') {
             setError('Microphone permission denied. Allow mic access in browser site settings.');
           } else if (code === 'audio-capture') {
-            setError('No microphone detected or mic is busy in another app.');
+            setError(
+              'Audio not captured: close any other app/call using the microphone, or check Android Speech Services / Chrome mic permissions.'
+            );
           } else if (code === 'network') {
             setError('Browser speech recognition network error. Check internet or use the Chat tab.');
           } else {
