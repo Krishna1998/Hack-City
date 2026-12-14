@@ -423,8 +423,8 @@ export function LiveCommsPanel({
             const now = Date.now();
             setVoiceCaptions((prev) => [
               ...prev,
-              { id: `u-${now}`, sender: 'user', text: cleanFinal },
-              { id: `n-${now + 1}`, sender: 'npc', text: npcRes.reply },
+              { id: `u-${now}`, role: 'user', text: cleanFinal },
+              { id: `n-${now + 1}`, role: 'npc', text: npcRes.reply },
             ]);
             onLogLiveExchangeRef.current(profile.id, cleanFinal, npcRes.reply);
 

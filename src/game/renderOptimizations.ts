@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { buildVehicleVisual } from './vehicleVisuals';
 
 /** Merge rigid, opaque sibling pieces without moving a pivot, changing a material or removing a rig control. */
 export function batchRigidMeshes(root:THREE.Object3D, preserved:Set<THREE.Object3D>, retired:Set<THREE.BufferGeometry>) {
@@ -14,7 +15,7 @@ export function batchRigidMeshes(root:THREE.Object3D, preserved:Set<THREE.Object
       const geometry=obj.geometry;
       if(geometry.drawRange.start!==0||geometry.drawRange.count<(geometry.index?.count??geometry.getAttribute('position').count))continue;
       if(Object.values(geometry.attributes).some(a=>a instanceof THREE.InterleavedBufferAttribute))continue;
-      const attributes=Object.entries(geometry.attributes).map(([key,a])=>key+':'+a.itemSize+':'+a.normalized+':'+a.array.constructor.name).sort().join(',');
+      const attributes=Object.entries(geometry.attributes as Record<string,THREE.BufferAttribute>).map(([key,a])=>key+':'+a.itemSize+':'+a.normalized+':'+a.array.constructor.name).sort().join(',');
       const key=[obj.material.uuid,!!geometry.index,attributes,obj.castShadow,obj.receiveShadow,obj.renderOrder,obj.layers.mask,obj.frustumCulled].join('|');
       const group=buckets.get(key)??[];group.push(obj);buckets.set(key,group);
     }
@@ -105,43 +106,7 @@ export function createFastMaterialPipeline(scene:THREE.Scene,preserve:Set<THREE.
   };
 }
 
-/** Distant traffic gets a small, colored silhouette; the near/player car keeps its original model. */
-export function createDistanceCar(bodyColor:string,accentColor:string,isSports:boolean,shadowTex:THREE.Texture,isPolice=false){
-  const group=new THREE.Group();
-  const length=isSports?4.8:4.4,width=isSports?2.15:2;
-  const parts:THREE.BufferGeometry[]=[];
-  const add=(geometry:THREE.BufferGeometry,color:string|number,x:number,y:number,z:number,rotateWheel=false)=>{
-    const clone=geometry.index?geometry.toNonIndexed():geometry.clone();
-    if(rotateWheel)clone.rotateZ(Math.PI/2);
-    clone.translate(x,y,z);
-    const col=new THREE.Color(color),vertices=clone.getAttribute('position').count;
-    const colors=new Float32Array(vertices*3);
-    for(let i=0;i<vertices;i++)col.toArray(colors,i*3);
-    clone.setAttribute('color',new THREE.BufferAttribute(colors,3));
-    parts.push(clone);geometry.dispose();
-  };
-  add(new THREE.BoxGeometry(width*.96,.55,length*.96),bodyColor,0,.63,0);
-  add(new THREE.BoxGeometry(width*.78,.54,length*.46),0x263642,0,1.13,-length*.055);
-  add(new THREE.BoxGeometry(width*.68,.10,length*.30),bodyColor,0,1.45,-length*.085);
-  add(new THREE.BoxGeometry(width*.97,.18,.16),0x20242b,0,.35,length*.48);
-  add(new THREE.BoxGeometry(width*.97,.18,.16),0x20242b,0,.35,-length*.48);
-  add(new THREE.BoxGeometry(width*.92,.075,.045),0xffe4b1,0,.73,length*.483);
-  add(new THREE.BoxGeometry(width*.88,.075,.045),0xe94858,0,.73,-length*.483);
-  for(const x of [-1,1])for(const z of [-1,1]){
-    add(new THREE.CylinderGeometry(.385,.385,.31,12),0x14171c,x*(width*.48),.385,z*length*.31,true);
-    add(new THREE.CylinderGeometry(.22,.22,.32,12),0x9aa6ac,x*(width*.48),.385,z*length*.31,true);
-  }
-  if(isPolice){
-    add(new THREE.BoxGeometry(.45,.12,.2),0xe84848,-.29,1.56,0);
-    add(new THREE.BoxGeometry(.45,.12,.2),0x3f8bff,.29,1.56,0);
-  }else{
-    add(new THREE.BoxGeometry(width*.97,.055,length*.58),accentColor,0,.69,0);
-  }
-  const merged=mergeGeometries(parts,false);
-  parts.forEach(g=>g.dispose());
-  if(merged){merged.computeBoundingSphere();group.add(new THREE.Mesh(merged,new THREE.MeshLambertMaterial({vertexColors:true})));}
-  const contact=new THREE.Mesh(new THREE.PlaneGeometry(width*1.38,length*1.18),
-    new THREE.MeshBasicMaterial({map:shadowTex,transparent:true,depthWrite:false}));
-  contact.rotation.x=-Math.PI/2;contact.position.y=.031;group.add(contact);
-  return group;
+/** Same car silhouette from afar, with one opaque draw and one shadow. */
+export function createDistanceCar(bodyColor:string,accentColor:string,isSports:boolean,shadowTex:THREE.Texture,isPolice=false,style?:string){
+  return buildVehicleVisual({bodyHex:bodyColor,accentHex:accentColor,isSports,isPolice,shadowTex,style},undefined,true).group;
 }

@@ -1,8 +1,9 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /** Original, low-poly human forms. All opaque surfaces share a single vertex-colour
- * material, and the existing rigid-mesh batcher merges each animated pivot.
- * No external model service, heavy shader, skeleton overhead, or per-frame allocation. */
+ * material. A compact skeleton deforms the continuous limbs in one body draw.
+ * No external model service, heavy shader or per-frame geometry allocation. */
 export type HumanVariant = 'player'|'marco'|'elena'|'marcus'|'meera'|'aarav'|'zoya'|'rohan'|'nisha'|'kabir'|'maya'|'devika'|'tariq'|'sid'|'citizen';
 export interface CitizenAppearance {
   jacket:number; accent:number; pants:number; skin:number; hair:number;
@@ -74,7 +75,7 @@ const pos=(obj:THREE.Object3D,x:number,y:number,z:number)=>{obj.position.set(x,y
 
 /** Indexed rings create an unbroken silhouette, with smooth normals across the seam.
  * Shading and garment wrinkles are baked into vertices, not shader passes. */
-function surface(parent:THREE.Group, rows:Ring[], segments:number, base:C,
+function surface(parent:THREE.Object3D, rows:Ring[], segments:number, base:C,
   shape?:(x:number,y:number,z:number,a:number,row:number)=>[number,number,number],
   tint?:(x:number,y:number,z:number,a:number,row:number)=>C, seamAtBack=false) {
   const vertices:number[]=[],colours:number[]=[],indices:number[]=[],uv:number[]=[];
@@ -101,20 +102,20 @@ function surface(parent:THREE.Group, rows:Ring[], segments:number, base:C,
   g.setIndex(indices);g.computeVertexNormals();
   const m=new THREE.Mesh(g,material);m.castShadow=true;parent.add(m);return m;
 }
-function piece(parent:THREE.Group,g:THREE.BufferGeometry,c:C,x:number,y:number,z:number,rx=0,ry=0,rz=0) {
+function piece(parent:THREE.Object3D,g:THREE.BufferGeometry,c:C,x:number,y:number,z:number,rx=0,ry=0,rz=0) {
   const n=g.getAttribute('position').count, colors=new Float32Array(n*3);
   for(let i=0;i<n;i++){colors[i*3]=c.r;colors[i*3+1]=c.g;colors[i*3+2]=c.b;}
   g.setAttribute('color',new THREE.BufferAttribute(colors,3));
   const m=new THREE.Mesh(g,material);m.position.set(x,y,z);m.rotation.set(rx,ry,rz);m.castShadow=true;parent.add(m);return m;
 }
-function oval(p:THREE.Group,c:C,x:number,y:number,z:number,w:number,h:number,d:number,seg=10,rows=7,rot=0){
+function oval(p:THREE.Object3D,c:C,x:number,y:number,z:number,w:number,h:number,d:number,seg=10,rows=7,rot=0){
   return piece(p,new THREE.SphereGeometry(1,seg,rows).scale(w,h,d),c,x,y,z,0,0,rot);
 }
-function box(p:THREE.Group,c:C,x:number,y:number,z:number,w:number,h:number,d:number,rot=0){
+function box(p:THREE.Object3D,c:C,x:number,y:number,z:number,w:number,h:number,d:number,rot=0){
   return piece(p,new THREE.BoxGeometry(w,h,d),c,x,y,z,0,0,rot);
 }
 /** Thin flat fabric panels follow the front curvature, no floating box accessories. */
-function panel(p:THREE.Group,c:C,rows:Array<[y:number,left:number,right:number,z:number]>,depth=.012) {
+function panel(p:THREE.Object3D,c:C,rows:Array<[y:number,left:number,right:number,z:number]>,depth=.012) {
   const vs:number[]=[],idx:number[]=[],colors:number[]=[],uv:number[]=[];
   for(let j=0;j<rows.length;j++){
     const [y,l,r,z]=rows[j];
@@ -132,13 +133,13 @@ function panel(p:THREE.Group,c:C,rows:Array<[y:number,left:number,right:number,z
   g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();
   const m=new THREE.Mesh(g,material);m.castShadow=true;p.add(m);return m;
 }
-function line(p:THREE.Group,c:C,points:[number,number,number][],r=.008){
+function line(p:THREE.Object3D,c:C,points:[number,number,number][],r=.008){
   const curve=new THREE.CatmullRomCurve3(points.map(a=>new THREE.Vector3(...a)));
   return piece(p,new THREE.TubeGeometry(curve,Math.max(4,points.length*2),r,5,false),c,0,0,0);
 }
 
 /** No bump/PBR map fetch or alpha hair cards. Hair volumes and skin details are solid geometry. */
-function makeHead(p:THREE.Group,l:Look,s:C,h:C,accent:C,small:boolean,face:number,sceneKey:THREE.Texture) {
+function makeHead(p:THREE.Object3D,l:Look,s:C,h:C,accent:C,small:boolean,face:number,sceneKey:THREE.Texture) {
   const segments=small?18:28;
   const rows:Ring[]=[
     [-.146,.006,.016,.023],[-.139,.042,.045,.022],[-.122,.071,.066,.013],[-.098,.095,.089,.004],
@@ -208,8 +209,8 @@ function makeHead(p:THREE.Group,l:Look,s:C,h:C,accent:C,small:boolean,face:numbe
 
 export function createHumanCharacter(variant:HumanVariant,shadowTex:THREE.Texture,palette?:CitizenAppearance){
   const l=variant==='citizen'?citizenLook(palette):looks[variant];
-  const group=new THREE.Group(),torso=new THREE.Group(),head=new THREE.Group();
-  const leftLeg=new THREE.Group(),rightLeg=new THREE.Group(),leftArm=new THREE.Group(),rightArm=new THREE.Group();
+  const group=new THREE.Group(),torso=new THREE.Bone(),head=new THREE.Group();
+  const leftLeg=new THREE.Bone(),rightLeg=new THREE.Bone(),leftArm=new THREE.Bone(),rightArm=new THREE.Bone();
   const face=variant==='citizen'?(l.feminine?3:0):facesByVariant[variant];
   // Blend skin tone towards the face albedo to avoid a visible face/neck seam.
   const s=mix(colour(l.skin),colour(faceBase[face]),.77),hair=colour(l.hair),top=colour(l.top),inner=colour(l.inner),pants=colour(l.pants),accent=colour(l.accent);
@@ -364,10 +365,51 @@ export function createHumanCharacter(variant:HumanVariant,shadowTex:THREE.Textur
   }else if(variant==='sid'){
     box(rightArm,colour(0x47403a),.02,-.65,.06,.08,.16,.21);
   }
+  // Compact GPU skin: bend the existing continuous meshes around real joints.
+  // The head and ground markers stay separate for facial texture and emotion animation.
+  const leftKnee=new THREE.Bone(),rightKnee=new THREE.Bone(),leftElbow=new THREE.Bone(),rightElbow=new THREE.Bone();
+  const leftAnkle=new THREE.Bone(),rightAnkle=new THREE.Bone();
+  leftKnee.position.y=rightKnee.position.y=-.38;
+  leftElbow.position.y=rightElbow.position.y=-.25;
+  leftAnkle.position.y=rightAnkle.position.y=-.34;
+  leftLeg.add(leftKnee);rightLeg.add(rightKnee);leftKnee.add(leftAnkle);rightKnee.add(rightAnkle);
+  leftArm.add(leftElbow);rightArm.add(rightElbow);
+  const bones=[torso,leftLeg,rightLeg,leftArm,rightArm,leftKnee,rightKnee,leftElbow,rightElbow,leftAnkle,rightAnkle];
+  group.updateMatrixWorld(true);
+  const parts:THREE.BufferGeometry[]=[];
+  const v=new THREE.Vector3();
+  const blend=(y:number,center:number,width:number)=>1-THREE.MathUtils.smoothstep(y,center-width,center+width);
+  for(const [parent,primary,kneeOrElbow,ankle] of [
+    [torso,0,-1,-1],[leftLeg,1,5,9],[rightLeg,2,6,10],[leftArm,3,7,-1],[rightArm,4,8,-1],
+  ] as [THREE.Bone,number,number,number][]){
+    for(const obj of [...parent.children]){
+      if(!(obj instanceof THREE.Mesh)||obj.material!==material)continue;
+      const geo=obj.geometry.clone(),positions=geo.getAttribute('position');
+      const skinIndex=new Uint16Array(positions.count*4),skinWeight=new Float32Array(positions.count*4);
+      obj.updateMatrix();
+      for(let i=0;i<positions.count;i++){
+        v.fromBufferAttribute(positions,i).applyMatrix4(obj.matrix);
+        const b=kneeOrElbow<0?0:blend(v.y,ankle>=0?-.38:-.25,ankle>=0?.075:.065);
+        const c=ankle<0?0:blend(v.y,-.72,.05);
+        skinIndex.set([primary,Math.max(primary,kneeOrElbow),Math.max(primary,ankle),0],i*4);
+        skinWeight.set([1-b,b*(1-c),b*c,0],i*4);
+      }
+      geo.setAttribute('skinIndex',new THREE.BufferAttribute(skinIndex,4));
+      geo.setAttribute('skinWeight',new THREE.BufferAttribute(skinWeight,4));
+      geo.applyMatrix4(obj.matrixWorld);
+      parts.push(geo);parent.remove(obj);obj.geometry.dispose();
+    }
+  }
+  const combined=mergeGeometries(parts,false);
+  parts.forEach(g=>g.dispose());
+  if(!combined)throw new Error('Unable to merge human skin geometry');
+  const body=new THREE.SkinnedMesh(combined,material);
+  body.castShadow=true;body.frustumCulled=false; // root visibility is already managed by the city culler
+  group.add(body);group.updateMatrixWorld(true);body.bind(new THREE.Skeleton(bones));
   makeHead(head,l,s,hair,accent,small,face,shadowTex);
   // A child gets an age-appropriate body height; no changes to movement/collision values.
   group.scale.set(child?.74:1,l.height,child?.74:1);
-  return {group,leftLeg,rightLeg,leftArm,rightArm,torso,head,ringMesh};
+  return {group,leftLeg,rightLeg,leftArm,rightArm,torso,head,leftKnee,rightKnee,leftElbow,rightElbow,leftAnkle,rightAnkle,ringMesh};
 }
 
 /** Ambient pedestrians and indoor staff use the same efficient human renderer.

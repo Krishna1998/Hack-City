@@ -211,10 +211,10 @@ export function RightSideDock({
   const activeGoalText = runtime.activeGoal || DEFAULT_NPC_GOALS[profile.id];
 
   const panelContent = (
-    <aside className="w-full sm:w-[384px] h-full sm:h-auto sm:max-h-[min(78vh,calc(100vh-116px))] rounded-2xl bg-[#2B221F]/98 border border-slate-400/25 flex flex-col shrink-0 shadow-2xl overflow-hidden">
+    <aside className="w-full sm:w-[400px] h-full sm:h-[min(70dvh,calc(100dvh-116px))] sm:max-h-[calc(100dvh-116px)] rounded-2xl bg-[#172029] border border-white/15 flex flex-col shrink-0 shadow-2xl overflow-hidden">
       {/* Compact Dock Top Tabs + Close */}
-      <div className="px-3 py-2.5 border-b border-slate-400/15 flex items-center justify-between gap-1.5 shrink-0 bg-[#241D1A]">
-        <div className="flex-1 grid grid-cols-4 gap-1 p-1 rounded-lg bg-[#1E1917] border border-slate-400/15">
+      <div className="px-3 py-2 border-b border-white/10 flex items-center justify-between gap-1.5 shrink-0 bg-[#172029]">
+        <div className="flex-1 grid grid-cols-4 gap-1 p-0.5 rounded-lg bg-[#111922]">
           <button
             type="button"
             onClick={() => onChangeTab('chat')}

@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict';
 import {
-  behindYaw, cameraClearance, cameraElevation, createFollowCamera, orbitCamera, recenterFollowCamera,
+  CLOSE_CHASE_DISTANCE, CLOSE_CHASE_HEIGHT, WALK_FOCUS_HEIGHT, behindYaw, cameraClearance, cameraElevation, createFollowCamera, orbitCamera, recenterFollowCamera,
   updateCameraClearance, updateFollowCamera, walkInput, wrapAngle,
 } from '../../src/game/followCamera.ts';
 
 let checks = 0;
+assert(CLOSE_CHASE_DISTANCE < 6.5 && CLOSE_CHASE_HEIGHT < 3);
 const check = (condition, label) => { assert.ok(condition, label); checks++; };
 const close = (a, b, eps = .001) => Math.abs(a - b) < eps;
 const angleClose = (a, b, eps = .01) => close(wrapAngle(a - b), 0, eps);
 const defaults = { heading: 0, moved: true, subject: 'walk', driving: false,
-  signedSpeed: 0, speedRatio: 0, mode: 'chase', zoom: 14.5, manualOrbit: false, now: 0, dt: 1 / 60 };
+  signedSpeed: 0, speedRatio: 0, mode: 'chase', zoom: CLOSE_CHASE_DISTANCE, manualOrbit: false, now: 0, dt: 1 / 60 };
 const tick = (s, opts = {}) => updateFollowCamera(s, { ...defaults, ...opts });
 const settle = (s, opts = {}, frames = 180) => {
   for (let i = 0; i < frames; i++) tick(s, { now: 2000 + i * 1000 / 60, ...opts });
@@ -29,7 +30,7 @@ for (const dt of [1/120, 1/60, 1/30, .05]) {
     for (let i = 0; i < Math.ceil(3/dt); i++) {
       tick(s, { heading: angle, dt, now: 2000 + i * dt * 1000 });
       check(Math.abs(wrapAngle(s.yaw - previous)) <= 5 * dt + 1e-9, 'bounded angular velocity');
-      check(close(s.distance, 14.5), 'orbit radius stable during turn');
+      check(close(s.distance, CLOSE_CHASE_DISTANCE), 'orbit radius stable during turn');
       previous = s.yaw;
     }
     check(angleClose(s.yaw, behindYaw(angle)), 'converges to turn');
@@ -72,7 +73,7 @@ for (const keys of [[false, false, true, false], [false, true, false, false],
   const car = { subject: 'car-1', driving: true, heading: Math.PI / 2, signedSpeed: 100, speedRatio: .6 };
   settle(s, car);
   check(angleClose(s.yaw, behindYaw(car.heading)), 'driving follows actual heading');
-  check(s.distance > 17 && s.lead > 3, 'speed dependent zoom and lead');
+  check(s.distance > 9 && s.lead > 2.5, 'speed dependent zoom and lead');
   settle(s, { ...car, heading: 2 });
   check(angleClose(s.yaw, behindYaw(2)), 'follows vehicle steering');
   settle(s, { ...car, signedSpeed: -70 });
@@ -82,7 +83,7 @@ for (const keys of [[false, false, true, false], [false, true, false, false],
   settle(s, { ...car, signedSpeed: 100, mode: 'aerial' });
   check(!s.reverse && angleClose(s.yaw, behindYaw(car.heading)) && s.height > 28, 'aerial follows forward driving');
   settle(s, { heading: -1, moved: false });
-  check(angleClose(s.yaw, behindYaw(-1)) && !s.reverse && close(s.distance, 14.5), 'exit recenters to walking view');
+  check(angleClose(s.yaw, behindYaw(-1)) && !s.reverse && close(s.distance, CLOSE_CHASE_DISTANCE), 'exit recenters to walking view');
 }
 {
   const s = createFollowCamera(0);
@@ -99,8 +100,8 @@ for (const keys of [[false, false, true, false], [false, true, false, false],
   check(recover > clipped && recover < 1, 'smooth recovery');
   for(let i=0; i<180; i++) updateCameraClearance(s, 1, 1/60);
   check(close(s.clearance, 1), 'restores normal view');
-  check(close(cameraElevation(1.7, 7.6, 1), 7.6), 'normal elevation in open streets');
-  check(cameraElevation(1.7, 7.6, .025) > 6, 'close wall lifts camera above player');
-  check(cameraElevation(1.2, 6.4, .025) > 5.5, 'close wall lifts camera above car');
+  check(close(cameraElevation(WALK_FOCUS_HEIGHT, CLOSE_CHASE_HEIGHT, 1), CLOSE_CHASE_HEIGHT), 'normal elevation in open streets');
+  check(cameraElevation(WALK_FOCUS_HEIGHT, CLOSE_CHASE_HEIGHT, .025) > 2.5, 'close wall lifts camera above player');
+  check(cameraElevation(1.2, 3.1, .025) > 2.5, 'close wall lifts camera above car');
 }
 console.log(`PASS: ${checks} camera assertions (follow, input, orbit, driving, aerial, occlusion)`);

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
+  ArrowLeft,
+  Ellipsis,
   BriefcaseMedical,
   Coffee,
   Coins,
@@ -28,7 +30,6 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { motion } from 'motion/react';
 import { isStaticHostWithoutBackend } from '../utils/backendUrl';
 import {
   COMPANION_SKILLS,
@@ -145,12 +146,12 @@ export function DialogueHub({
   const [input, setInput] = useState('');
   const [activeActionTray, setActiveActionTray] = useState<'gift' | 'clue' | null>(null);
   const [showGroupPicker, setShowGroupPicker] = useState(false);
-  const [sceneFailed, setSceneFailed] = useState(false);
+  const [showActions, setShowActions] = useState(false);
   const [portraitFailed, setPortraitFailed] = useState(false);
-  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const transcriptRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    setSceneFailed(false);
+    setShowActions(false);
     setPortraitFailed(false);
     setActiveActionTray(null);
     setShowGroupPicker(false);
@@ -172,14 +173,16 @@ export function DialogueHub({
   ];
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [runtime.messages.length, isSending, profile.id]);
+    const transcript = transcriptRef.current;
+    if (transcript && !showActions) transcript.scrollTop = transcript.scrollHeight;
+  }, [runtime.messages.length, isSending, profile.id, showActions]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = input.trim();
     if (!trimmed || isSending) return;
     setInput('');
+    setShowActions(false);
     onSendMessage(trimmed);
   };
 
@@ -206,109 +209,38 @@ export function DialogueHub({
               : 'from-fuchsia-500 to-pink-300';
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col bg-[#1E1917] overflow-hidden">
+    <div className="flex-1 min-h-0 flex flex-col bg-[#111922] overflow-hidden">
       {isStaticHostWithoutBackend() && (
         <p role="status" className="shrink-0 px-3 py-1.5 bg-amber-950/40 border-b border-amber-400/20 text-[10px] text-amber-100">
           Offline NPC chat · Live AI backend not connected
         </p>
       )}
-      {/* Compact Active NPC Header Banner */}
-      <section className="relative shrink-0 border-b border-slate-400/15 overflow-hidden">
-        {!sceneFailed ? (
-          <img
-            src={profile.sceneUrl}
-            alt={profile.location}
-            referrerPolicy="no-referrer"
-            onError={() => setSceneFailed(true)}
-            className="absolute inset-0 w-full h-full object-cover object-center opacity-40"
-          />
-        ) : (
-          <div className="absolute inset-0 bg-gradient-to-r from-[#392B26] via-[#422F2A] to-[#2E2420]" />
-        )}
-        <div
-          className="absolute inset-0 bg-gradient-to-b from-[#1E1917]/80 via-[#1E1917]/88 to-[#1E1917]/95"
-          aria-hidden="true"
-        />
-
-        <div className="relative z-10 p-3.5 space-y-2.5">
-          <div className="flex items-center gap-3 min-w-0">
-            {!portraitFailed ? (
-              <img
-                src={profile.portraitUrl}
-                alt={profile.name}
-                referrerPolicy="no-referrer"
-                onError={() => setPortraitFailed(true)}
-                className="w-11 h-11 rounded-lg object-cover border border-white/20 shrink-0"
-              />
-            ) : (
-              <div className="w-11 h-11 rounded-lg bg-[#392B26] border border-white/20 flex items-center justify-center font-display font-bold text-xs text-slate-200 shrink-0">
-                {profile.shortName.slice(0, 2)}
-              </div>
-            )}
-
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display text-sm font-bold text-white truncate">
-                  {profile.name}
-                </h2>
-                <span
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium border shrink-0 ${emotionStyle.bgClass} ${emotionStyle.borderClass} ${emotionStyle.textClass}`}
-                >
-                  <span aria-hidden="true">{emotionStyle.symbol}</span>
-                  <span>{runtime.emotion}</span>
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5 text-[11px] text-slate-300 mt-0.5 truncate">
-                <span className="truncate">{profile.role}</span>
-                <span aria-hidden="true" className="text-slate-500">
-                  ·
-                </span>
-                <span className="inline-flex items-center gap-1 text-slate-300 truncate">
-                  <MapPin className="w-3 h-3 text-cyan-400 shrink-0" />
-                  <span className="truncate">{profile.location}</span>
-                </span>
-              </div>
+      <section className="shrink-0 px-3.5 py-3 border-b border-white/10 bg-[#172029]">
+        <div className="flex items-center gap-3">
+          {!portraitFailed ? <img src={profile.portraitUrl} alt={profile.name} referrerPolicy="no-referrer" onError={() => setPortraitFailed(true)} className="w-10 h-10 rounded-full object-cover shrink-0" /> : <div className="w-10 h-10 rounded-full bg-slate-700 flex items-center justify-center text-white font-bold shrink-0">{profile.shortName.slice(0,2)}</div>}
+          <div className="min-w-0 flex-1">
+            <h2 className="text-sm font-semibold text-white truncate">{profile.name}</h2>
+            <div className="flex items-center gap-1.5 text-[11px] text-slate-400 mt-0.5">
+              <span className="truncate" title={profile.role + ' · ' + profile.location}>{profile.role}</span>
+              <span className={`shrink-0 ${emotionStyle.textClass}`}>{runtime.emotion}</span>
             </div>
           </div>
-
-          {/* Compact Trust Meter */}
-          <div className="bg-[#2B221F]/85 border border-slate-400/15 rounded-lg px-2.5 py-1.5">
-            <div className="flex items-center justify-between text-[11px] mb-1">
-              <span className="text-slate-300 font-medium">Trust Meter</span>
-              <div className="flex items-center gap-1.5 font-mono tabular-nums">
-                {runtime.lastTrustDelta !== null && runtime.lastTrustDelta !== 0 && (
-                  <span
-                    className={`font-semibold ${
-                      runtime.lastTrustDelta > 0
-                        ? 'text-emerald-400'
-                        : 'text-rose-400'
-                    }`}
-                  >
-                    {runtime.lastTrustDelta > 0
-                      ? `+${runtime.lastTrustDelta}`
-                      : runtime.lastTrustDelta}
-                  </span>
-                )}
-                <span className="font-semibold text-white">
-                  {runtime.trust}%
-                </span>
-              </div>
-            </div>
-            <div
-              className="h-1.5 w-full rounded-full bg-slate-900 overflow-hidden"
-              role="progressbar"
-              aria-valuenow={runtime.trust}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-label={`${profile.name} trust level`}
-            >
-              <div
-                className={`h-full rounded-full bg-gradient-to-r ${trustBarGradient} transition-all duration-300`}
-                style={{ width: `${runtime.trust}%` }}
-              />
-            </div>
+          <button type="button" aria-expanded={showActions} aria-controls="npc-chat-actions" onClick={() => {setShowActions(v => !v);setActiveActionTray(null);setShowGroupPicker(false);}} className="shrink-0 flex items-center gap-1.5 rounded-lg py-2 px-2.5 text-xs font-medium bg-white/5 hover:bg-white/10 text-cyan-100 focus-visible:ring-2 focus-visible:ring-cyan-400" title={showActions?'Back to conversation':'NPC actions and settings'}>
+            {showActions ? <ArrowLeft className="w-4 h-4" /> : <Ellipsis className="w-4 h-4" />}<span>{showActions?'Chat':'Actions'}</span>
+          </button>
+        </div>
+        <div className="flex gap-2 items-center mt-2 text-[11px] text-slate-400">
+          <span>Trust</span>
+          <div role="progressbar" aria-label={profile.name+' trust level'} aria-valuenow={runtime.trust} aria-valuemin={0} aria-valuemax={100} className="flex-1 h-1 rounded-full bg-slate-800 overflow-hidden">
+            <div className={`h-full bg-gradient-to-r ${trustBarGradient}`} style={{width:runtime.trust+'%'}}/>
           </div>
-
+          <span className="font-mono tabular-nums text-slate-200">{runtime.trust}%</span>
+          {groupPartnerId && groupPartnerId!==profile.id && <span className="text-fuchsia-300 truncate" title="Group conversation">+ {NPC_PROFILES[groupPartnerId].shortName}</span>}
+        </div>
+      </section>
+      {/* Actions are separate from conversation, with their own scroll area. */}
+      {showActions && <section id="npc-chat-actions" className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 space-y-3 bg-[#172029]" aria-label="NPC actions and preferences">
+        <div className="flex items-center gap-1.5 text-xs text-slate-300"><MapPin className="w-3.5 h-3.5 text-cyan-300 shrink-0"/><span>{profile.location}</span></div>
           {/* Multi-NPC 3-Way Group Chat & Universal Companion Recruitment Row */}
           {(() => {
             const skill = COMPANION_SKILLS[profile.id];
@@ -641,7 +573,7 @@ export function DialogueHub({
             return (
               <div className="bg-emerald-950/60 border border-emerald-400/35 rounded-lg px-2.5 py-2 space-y-1.5">
                 <div className="text-[10px] text-emerald-200/90 leading-snug border-b border-emerald-400/20 pb-1.5">
-                  Private Doctor Consult · General Medicine · Sexual &amp; Reproductive Health · Mental Wellness · First Aid
+                  Clinic services · Private consultation and medical kits
                 </div>
                 <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
@@ -694,11 +626,246 @@ export function DialogueHub({
               </div>
             );
           })()}
-        </div>
-      </section>
+        <div className="pt-2 border-t border-white/10 space-y-2">
+        {/* Gift / Bribe & Present Clue Action Triggers */}
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            disabled={isSending}
+            onClick={() =>
+              setActiveActionTray((prev) => (prev === 'gift' ? null : 'gift'))
+            }
+            className={`flex-1 flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors whitespace-nowrap disabled:opacity-50 ${
+              activeActionTray === 'gift'
+                ? 'bg-amber-500/20 border-amber-400/60 text-amber-200'
+                : 'bg-[#392B26] border-slate-400/20 text-amber-200/90 hover:border-amber-400/45 hover:bg-amber-500/10'
+            }`}
+          >
+            <Gift className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+            <span>Gift / Bribe</span>
+            <span className="font-mono text-[10px] text-amber-300/90 tabular-nums">
+              ({player.credits}₡)
+            </span>
+          </button>
 
+          <button
+            type="button"
+            disabled={isSending}
+            onClick={() =>
+              setActiveActionTray((prev) => (prev === 'clue' ? null : 'clue'))
+            }
+            className={`flex-1 flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors whitespace-nowrap disabled:opacity-50 ${
+              activeActionTray === 'clue'
+                ? 'bg-fuchsia-500/20 border-fuchsia-400/60 text-fuchsia-200'
+                : 'bg-[#392B26] border-slate-400/20 text-fuchsia-200/90 hover:border-fuchsia-400/45 hover:bg-fuchsia-500/10'
+            }`}
+          >
+            <FileSearch className="w-3.5 h-3.5 shrink-0 text-fuchsia-400" />
+            <span>Present Clue</span>
+            <span className="font-mono text-[10px] text-fuchsia-300/90 tabular-nums">
+              ({clues.length})
+            </span>
+          </button>
+        </div>
+
+        {/* Inline Gift / Bribe Drawer */}
+        {activeActionTray === 'gift' && (
+          <div className="rounded-xl bg-[#312520] border border-amber-400/35 p-2.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-amber-200 flex items-center gap-1.5">
+                <Coins className="w-3.5 h-3.5 text-amber-400" />
+                <span>Offer Credits to {profile.shortName.split(' ')[0]}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setActiveActionTray(null)}
+                aria-label="Close Gift or Bribe tray"
+                className="text-slate-400 hover:text-white p-0.5"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {[50, 100, 200].map((amount) => {
+                const canAfford = player.credits >= amount;
+                return (
+                  <button
+                    key={amount}
+                    type="button"
+                    disabled={isSending || !canAfford}
+                    onClick={() => {
+                      setActiveActionTray(null);
+                      setShowActions(false);
+                      onBribeCredits(amount);
+                    }}
+                    className="py-1.5 px-2 rounded-lg bg-amber-500/15 hover:bg-amber-500/30 disabled:bg-slate-800/70 disabled:text-slate-500 border border-amber-400/40 disabled:border-slate-700 text-xs font-mono font-semibold text-amber-200 transition-colors tabular-nums"
+                  >
+                    {amount}₡
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="pt-1.5 border-t border-slate-400/15 space-y-1.5">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                <Package className="w-3 h-3 text-cyan-400" />
+                <span>Or Gift Inventory Item</span>
+              </div>
+              {giftableItems.length === 0 ? (
+                <p className="text-[11px] text-slate-400">
+                  Your item pouch is empty. Complete quests or visit Dr. Meera&apos;s clinic to stock up.
+                </p>
+              ) : (
+                <div className="max-h-28 overflow-y-auto space-y-1 pr-0.5">
+                  {giftableItems.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      disabled={isSending}
+                      onClick={() => {
+                        setActiveActionTray(null);
+                        setShowActions(false);
+                        onGiftItem(item);
+                      }}
+                      className="w-full text-left flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-[#241D1A] hover:bg-cyan-500/15 border border-slate-400/15 hover:border-cyan-400/45 transition-colors disabled:opacity-50"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[11px] font-medium text-slate-100 truncate">
+                          {item.name}
+                        </div>
+                        <div className="text-[10px] text-slate-400 truncate">
+                          {item.description}
+                        </div>
+                      </div>
+                      <span className="font-mono text-[10px] text-cyan-300 shrink-0 tabular-nums">
+                        ×{item.quantity}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Inline Present Clue Confrontation Drawer */}
+        {activeActionTray === 'clue' && (
+          <div className="rounded-xl bg-[#312520] border border-fuchsia-400/35 p-2.5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-fuchsia-200 flex items-center gap-1.5">
+                <FileSearch className="w-3.5 h-3.5 text-fuchsia-400" />
+                <span>Confront {profile.shortName.split(' ')[0]} with Evidence</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setActiveActionTray(null)}
+                aria-label="Close Present Clue tray"
+                className="text-slate-400 hover:text-white p-0.5"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            {clues.length === 0 ? (
+              <p className="text-[11px] text-slate-400 leading-snug">
+                No clues collected yet. Talk to contacts or offer bribes/gifts to uncover heist leads, then present them here to force confessions!
+              </p>
+            ) : (
+              <div className="max-h-32 overflow-y-auto space-y-1.5 pr-0.5">
+                {clues.map((clue) => (
+                  <button
+                    key={clue.id}
+                    type="button"
+                    disabled={isSending}
+                    onClick={() => {
+                      setActiveActionTray(null);
+                      setShowActions(false);
+                      onPresentClue(clue);
+                    }}
+                    className="w-full text-left px-2.5 py-2 rounded-lg bg-[#241D1A] hover:bg-fuchsia-500/15 border border-fuchsia-400/25 hover:border-fuchsia-400/60 transition-colors disabled:opacity-50 space-y-0.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-fuchsia-200 truncate">
+                        {clue.title}
+                      </span>
+                      <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                        {clue.sourceNpcName.split(' ')[0]}
+                      </span>
+                    </div>
+                    <p className="text-[10px] text-slate-300 line-clamp-2 leading-snug">
+                      {clue.detail}
+                    </p>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Sparkles className="w-3 h-3 text-amber-400 shrink-0" />
+          {quickPrompts.map((promptText, idx) => (
+            <button
+              key={`${profile.id}-${idx}`}
+              type="button"
+              disabled={isSending}
+              onClick={() => { setShowActions(false); onSendMessage(promptText); }}
+              className="text-left text-[11px] text-slate-200 bg-[#392B26] hover:bg-[#46342E] border border-slate-400/15 hover:border-cyan-400/45 rounded-md px-2.5 py-1 transition-colors max-w-full whitespace-normal disabled:opacity-50"
+              title={promptText}
+            >
+              {promptText}
+            </button>
+          ))}
+        </div>
+
+
+        </div>
+        <div className="pt-2 border-t border-white/10 space-y-2">
+          <p className="text-xs font-medium text-slate-300">Voice preferences</p>
+        <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
+          <button
+            type="button"
+            onClick={onToggleAutoSpeak}
+            aria-pressed={autoSpeak}
+            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded border transition-colors whitespace-nowrap ${
+              autoSpeak
+                ? 'bg-cyan-400/10 border-cyan-400/40 text-cyan-200'
+                : 'bg-transparent border-slate-400/15 text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            {autoSpeak ? (
+              <Volume2 className="w-3 h-3 text-cyan-400" />
+            ) : (
+              <VolumeX className="w-3 h-3" />
+            )}
+            <span>Auto-Speak: {autoSpeak ? 'On' : 'Off'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleSpeechLang}
+            title="Switch microphone language mode (Auto EN/Hindi, Hindi only, or English only)"
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border transition-colors whitespace-nowrap font-medium ${
+              speechLang === 'auto'
+                ? 'bg-cyan-400/10 border-cyan-400/40 text-cyan-200'
+                : speechLang === 'hi-IN'
+                  ? 'bg-amber-400/15 border-amber-400/45 text-amber-200'
+                  : 'bg-transparent border-slate-400/15 text-slate-300 hover:text-white'
+            }`}
+          >
+            <span>
+              Mic:{' '}
+              {speechLang === 'auto'
+                ? 'Auto EN/हिंदी'
+                : speechLang === 'hi-IN'
+                  ? 'हिंदी'
+                  : 'EN'}
+            </span>
+          </button>
+        </div>
+        </div>
+      </section>}
       {/* Auto-sized Scrollable Chat Transcript */}
-      <div className="min-h-0 overflow-y-auto px-3.5 py-3 space-y-3">
+      <div ref={transcriptRef} className={`flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-4 space-y-3 ${showActions ? "hidden" : ""}`} aria-label="Chat messages">
         {runtime.messages.map((msg) => {
           if (msg.sender === 'system') {
             return (
@@ -722,11 +889,8 @@ export function DialogueHub({
           const isCoSpeaker = !isPlayer && msg.speakerNpcId && msg.speakerNpcId !== profile.id;
 
           return (
-            <motion.div
+            <div
               key={msg.id}
-              initial={{ opacity: 0, y: 5 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.16 }}
               className={`flex ${isPlayer ? 'justify-end' : 'justify-start'}`}
             >
               <div
@@ -735,7 +899,7 @@ export function DialogueHub({
                     ? 'bg-cyan-500/15 border border-cyan-400/35 text-slate-100 rounded-br-xs'
                     : isCoSpeaker
                       ? 'bg-fuchsia-950/45 border border-fuchsia-400/35 text-slate-100 rounded-bl-xs'
-                      : 'bg-[#392B26] border border-slate-400/15 text-slate-100 rounded-bl-xs'
+                      : 'bg-[#242c35] text-slate-100 rounded-bl-xs'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 mb-1 text-[11px]">
@@ -816,7 +980,7 @@ export function DialogueHub({
                   </div>
                 )}
 
-                <p className="text-[13px] leading-relaxed text-slate-100 whitespace-pre-wrap">
+                <p className="text-[13px] leading-relaxed text-slate-100 whitespace-pre-wrap break-words">
                   {msg.text}
                 </p>
 
@@ -856,7 +1020,7 @@ export function DialogueHub({
                   </div>
                 )}
               </div>
-            </motion.div>
+            </div>
           );
         })}
 
@@ -869,7 +1033,7 @@ export function DialogueHub({
           </div>
         )}
 
-        <div ref={messagesEndRef} />
+
       </div>
 
       {/* Inline Error Banner */}
@@ -900,195 +1064,7 @@ export function DialogueHub({
         </div>
       )}
 
-      {/* Compact Quick Prompts, Interactive Mechanics & Composer */}
-      <div className="shrink-0 border-t border-slate-400/15 bg-[#2B221F] p-3 space-y-2">
-        {/* Gift / Bribe & Present Clue Action Triggers */}
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            disabled={isSending}
-            onClick={() =>
-              setActiveActionTray((prev) => (prev === 'gift' ? null : 'gift'))
-            }
-            className={`flex-1 flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors whitespace-nowrap disabled:opacity-50 ${
-              activeActionTray === 'gift'
-                ? 'bg-amber-500/20 border-amber-400/60 text-amber-200'
-                : 'bg-[#392B26] border-slate-400/20 text-amber-200/90 hover:border-amber-400/45 hover:bg-amber-500/10'
-            }`}
-          >
-            <Gift className="w-3.5 h-3.5 shrink-0 text-amber-400" />
-            <span>Gift / Bribe</span>
-            <span className="font-mono text-[10px] text-amber-300/90 tabular-nums">
-              ({player.credits}₡)
-            </span>
-          </button>
-
-          <button
-            type="button"
-            disabled={isSending}
-            onClick={() =>
-              setActiveActionTray((prev) => (prev === 'clue' ? null : 'clue'))
-            }
-            className={`flex-1 flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors whitespace-nowrap disabled:opacity-50 ${
-              activeActionTray === 'clue'
-                ? 'bg-fuchsia-500/20 border-fuchsia-400/60 text-fuchsia-200'
-                : 'bg-[#392B26] border-slate-400/20 text-fuchsia-200/90 hover:border-fuchsia-400/45 hover:bg-fuchsia-500/10'
-            }`}
-          >
-            <FileSearch className="w-3.5 h-3.5 shrink-0 text-fuchsia-400" />
-            <span>Present Clue</span>
-            <span className="font-mono text-[10px] text-fuchsia-300/90 tabular-nums">
-              ({clues.length})
-            </span>
-          </button>
-        </div>
-
-        {/* Inline Gift / Bribe Drawer */}
-        {activeActionTray === 'gift' && (
-          <div className="rounded-xl bg-[#312520] border border-amber-400/35 p-2.5 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold text-amber-200 flex items-center gap-1.5">
-                <Coins className="w-3.5 h-3.5 text-amber-400" />
-                <span>Offer Credits to {profile.shortName.split(' ')[0]}</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => setActiveActionTray(null)}
-                aria-label="Close Gift or Bribe tray"
-                className="text-slate-400 hover:text-white p-0.5"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-            <div className="grid grid-cols-3 gap-1.5">
-              {[50, 100, 200].map((amount) => {
-                const canAfford = player.credits >= amount;
-                return (
-                  <button
-                    key={amount}
-                    type="button"
-                    disabled={isSending || !canAfford}
-                    onClick={() => {
-                      setActiveActionTray(null);
-                      onBribeCredits(amount);
-                    }}
-                    className="py-1.5 px-2 rounded-lg bg-amber-500/15 hover:bg-amber-500/30 disabled:bg-slate-800/70 disabled:text-slate-500 border border-amber-400/40 disabled:border-slate-700 text-xs font-mono font-semibold text-amber-200 transition-colors tabular-nums"
-                  >
-                    {amount}₡
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="pt-1.5 border-t border-slate-400/15 space-y-1.5">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1">
-                <Package className="w-3 h-3 text-cyan-400" />
-                <span>Or Gift Inventory Item</span>
-              </div>
-              {giftableItems.length === 0 ? (
-                <p className="text-[11px] text-slate-400">
-                  Your item pouch is empty. Complete quests or visit Dr. Meera&apos;s clinic to stock up.
-                </p>
-              ) : (
-                <div className="max-h-28 overflow-y-auto space-y-1 pr-0.5">
-                  {giftableItems.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      disabled={isSending}
-                      onClick={() => {
-                        setActiveActionTray(null);
-                        onGiftItem(item);
-                      }}
-                      className="w-full text-left flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-[#241D1A] hover:bg-cyan-500/15 border border-slate-400/15 hover:border-cyan-400/45 transition-colors disabled:opacity-50"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-[11px] font-medium text-slate-100 truncate">
-                          {item.name}
-                        </div>
-                        <div className="text-[10px] text-slate-400 truncate">
-                          {item.description}
-                        </div>
-                      </div>
-                      <span className="font-mono text-[10px] text-cyan-300 shrink-0 tabular-nums">
-                        ×{item.quantity}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Inline Present Clue Confrontation Drawer */}
-        {activeActionTray === 'clue' && (
-          <div className="rounded-xl bg-[#312520] border border-fuchsia-400/35 p-2.5 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold text-fuchsia-200 flex items-center gap-1.5">
-                <FileSearch className="w-3.5 h-3.5 text-fuchsia-400" />
-                <span>Confront {profile.shortName.split(' ')[0]} with Evidence</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => setActiveActionTray(null)}
-                aria-label="Close Present Clue tray"
-                className="text-slate-400 hover:text-white p-0.5"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-            {clues.length === 0 ? (
-              <p className="text-[11px] text-slate-400 leading-snug">
-                No clues collected yet. Talk to contacts or offer bribes/gifts to uncover heist leads, then present them here to force confessions!
-              </p>
-            ) : (
-              <div className="max-h-32 overflow-y-auto space-y-1.5 pr-0.5">
-                {clues.map((clue) => (
-                  <button
-                    key={clue.id}
-                    type="button"
-                    disabled={isSending}
-                    onClick={() => {
-                      setActiveActionTray(null);
-                      onPresentClue(clue);
-                    }}
-                    className="w-full text-left px-2.5 py-2 rounded-lg bg-[#241D1A] hover:bg-fuchsia-500/15 border border-fuchsia-400/25 hover:border-fuchsia-400/60 transition-colors disabled:opacity-50 space-y-0.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-semibold text-fuchsia-200 truncate">
-                        {clue.title}
-                      </span>
-                      <span className="text-[10px] font-mono text-slate-400 shrink-0">
-                        {clue.sourceNpcName.split(' ')[0]}
-                      </span>
-                    </div>
-                    <p className="text-[10px] text-slate-300 line-clamp-2 leading-snug">
-                      {clue.detail}
-                    </p>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-          <Sparkles className="w-3 h-3 text-amber-400 shrink-0" />
-          {quickPrompts.map((promptText, idx) => (
-            <button
-              key={`${profile.id}-${idx}`}
-              type="button"
-              disabled={isSending}
-              onClick={() => onSendMessage(promptText)}
-              className="text-left text-[11px] text-slate-200 bg-[#392B26] hover:bg-[#46342E] border border-slate-400/15 hover:border-cyan-400/45 rounded-md px-2.5 py-1 transition-colors whitespace-nowrap shrink-0 max-w-[215px] truncate disabled:opacity-50"
-              title={promptText}
-            >
-              {promptText}
-            </button>
-          ))}
-        </div>
-
+      <div className="shrink-0 border-t border-white/10 bg-[#172029] px-3 py-3 space-y-2">
         <form onSubmit={handleSubmit} className="flex items-center gap-2">
           <button
             type="button"
@@ -1096,10 +1072,10 @@ export function DialogueHub({
             disabled={isSending}
             title={isListening ? 'Stop voice capture' : 'Speak using microphone'}
             aria-label={isListening ? 'Stop voice capture' : 'Speak using microphone'}
-            className={`h-9 w-9 rounded-lg flex items-center justify-center border transition-colors shrink-0 ${
+            className={`h-11 w-9 rounded-lg flex items-center justify-center border transition-colors shrink-0 ${
               isListening
                 ? 'bg-fuchsia-500/20 border-fuchsia-400 text-fuchsia-200'
-                : 'bg-[#392B26] border-slate-400/20 text-slate-300 hover:text-cyan-300 hover:border-cyan-400/40'
+                : 'bg-[#242c35] border-slate-400/20 text-slate-300 hover:text-cyan-300 hover:border-cyan-400/40'
             }`}
           >
             {isListening ? (
@@ -1119,64 +1095,24 @@ export function DialogueHub({
                 ? speechLang === 'auto'
                   ? 'Listening (Auto EN / हिंदी)…'
                   : 'Listening…'
-                : `Message ${profile.shortName} in English or हिंदी…`
+                : `Message ${profile.shortName}…`
             }
             aria-label={`Message ${profile.name}`}
-            className="flex-1 min-w-0 h-9 px-3 rounded-lg bg-[#392B26] border border-slate-400/20 focus:border-cyan-400/60 focus:outline-none text-xs text-slate-100 placeholder:text-slate-500"
+            className="flex-1 min-w-0 h-11 px-3 rounded-lg bg-[#242c35] border border-slate-400/20 focus:border-cyan-400/60 focus:outline-none text-sm text-slate-100 placeholder:text-slate-500"
           />
 
           <button
             type="submit"
             disabled={isSending || (!input.trim() && !interimTranscript.trim())}
             aria-label="Send message"
-            className="h-9 px-3 rounded-lg bg-cyan-500 hover:bg-cyan-400 disabled:bg-slate-700 disabled:text-slate-400 text-slate-950 font-semibold text-xs flex items-center gap-1.5 transition-colors shrink-0"
+            className="h-11 px-3 rounded-lg bg-cyan-500 hover:bg-cyan-400 disabled:bg-slate-700 disabled:text-slate-400 text-slate-950 font-semibold text-xs flex items-center gap-1.5 transition-colors shrink-0"
           >
             <Send className="w-3.5 h-3.5" />
           </button>
         </form>
 
-        <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
-          <button
-            type="button"
-            onClick={onToggleAutoSpeak}
-            aria-pressed={autoSpeak}
-            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded border transition-colors whitespace-nowrap ${
-              autoSpeak
-                ? 'bg-cyan-400/10 border-cyan-400/40 text-cyan-200'
-                : 'bg-transparent border-slate-400/15 text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            {autoSpeak ? (
-              <Volume2 className="w-3 h-3 text-cyan-400" />
-            ) : (
-              <VolumeX className="w-3 h-3" />
-            )}
-            <span>Auto-Speak: {autoSpeak ? 'On' : 'Off'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onToggleSpeechLang}
-            title="Switch microphone language mode (Auto EN/Hindi, Hindi only, or English only)"
-            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border transition-colors whitespace-nowrap font-medium ${
-              speechLang === 'auto'
-                ? 'bg-cyan-400/10 border-cyan-400/40 text-cyan-200'
-                : speechLang === 'hi-IN'
-                  ? 'bg-amber-400/15 border-amber-400/45 text-amber-200'
-                  : 'bg-transparent border-slate-400/15 text-slate-300 hover:text-white'
-            }`}
-          >
-            <span>
-              Mic:{' '}
-              {speechLang === 'auto'
-                ? 'Auto EN/हिंदी'
-                : speechLang === 'hi-IN'
-                  ? 'हिंदी'
-                  : 'EN'}
-            </span>
-          </button>
-        </div>
       </div>
+
     </div>
   );
 }

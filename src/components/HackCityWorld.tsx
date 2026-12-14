@@ -41,7 +41,7 @@ import { computeCityVisualTheme } from '../game/dayNightTheme';
 import { createRoadNetwork, createSurfaceTexture, tileTop } from '../game/citySurfaces';
 import { createCityBuilding, cityBuildingHeight } from '../game/architecture';
 import { createFramePacer, createRenderQuality, renderPixelRatio, renderFogRange, RENDER_TIERS, type GraphicsMode, type RenderStats } from '../game/renderQuality';
-import { behindYaw, cameraClearance, cameraElevation, createFollowCamera, orbitCamera, recenterFollowCamera,
+import { CLOSE_CHASE_DISTANCE, CLOSE_CHASE_HEIGHT, WALK_FOCUS_HEIGHT, behindYaw, cameraClearance, cameraElevation, createFollowCamera, orbitCamera, recenterFollowCamera,
   updateCameraClearance, updateFollowCamera, wrapAngle } from '../game/followCamera';
 import { batchRigidMeshes, rigControls, createFastMaterialPipeline, createDistanceCar } from '../game/renderOptimizations';
 import { createNavigationBudget, type PendingRoute } from '../game/navigationBudget';
@@ -105,6 +105,7 @@ import {
   type VehicleRig,
 } from '../game/models3d';
 import { citizenAppearanceForRole } from '../game/humanCharacters';
+import { advanceHumanStride, animateHumanLegs, animateHumanElbows, animateHumanLocomotion, humanArmSwing, resetHumanJoints } from '../game/humanMotion';
 import {
   isSfxMuted,
   playCarHitSound,
@@ -1865,7 +1866,7 @@ export function HackCityWorld({
   const cameraCtrlRef = useRef({
     mode: 'chase' as 'chase' | 'aerial',
     follow: createFollowCamera(playerRef.current.angle),
-    distance: 14.5,
+    distance: CLOSE_CHASE_DISTANCE,
     dragging: false,
     lastMouseX: 0,
   });
@@ -2435,8 +2436,8 @@ export function HackCityWorld({
     const initX = playerRef.current.x / SCALE;
     const initZ = playerRef.current.y / SCALE;
     const initYaw = behindYaw(playerRef.current.angle);
-    camera.position.set(initX + Math.sin(initYaw) * 14.5, 7.6, initZ + Math.cos(initYaw) * 14.5);
-    camera.lookAt(initX, 1.5, initZ);
+    camera.position.set(initX + Math.sin(initYaw) * CLOSE_CHASE_DISTANCE, CLOSE_CHASE_HEIGHT, initZ + Math.cos(initYaw) * CLOSE_CHASE_DISTANCE);
+    camera.lookAt(initX, WALK_FOCUS_HEIGHT, initZ);
 
     // Balanced 3-Point Warm/Cool Vice City Night Lighting
     const hemiLight = new THREE.HemisphereLight(initialTheme.hemiSkyHex, initialTheme.hemiGroundHex, initialTheme.hemiIntensity);
@@ -2718,12 +2719,13 @@ export function HackCityWorld({
         bodyHex: v.bodyColor,
         accentHex: v.stripeColor,
         isSports: true,
+        style: v.id,
         shadowTex,
       });
       rig.group.position.set(v.x / SCALE, 0, v.y / SCALE);
       rig.group.rotation.y = Math.atan2(Math.cos(v.angle), Math.sin(v.angle));
       batchRig(rig);
-      addCullable(rig.group,10,2,false,createDistanceCar(v.bodyColor,v.stripeColor,true,shadowTex));
+      addCullable(rig.group,10,2,false,createDistanceCar(v.bodyColor,v.stripeColor,true,shadowTex,false,v.id));
       drivableRigs.set(v.id, rig);
     }
 
@@ -3107,8 +3109,8 @@ export function HackCityWorld({
       e.preventDefault();
       cameraCtrlRef.current.distance = THREE.MathUtils.clamp(
         cameraCtrlRef.current.distance + e.deltaY * 0.012,
-        8.5,
-        28
+        4.6,
+        18
       );
     };
 
@@ -4031,6 +4033,7 @@ export function HackCityWorld({
             }
           }
 
+          resetHumanJoints(playerRig,dt);
           const recovering = p.stunTimer < 0.5 && p.airY < 0.05;
           const targetTiltX = recovering ? 0 : -Math.PI * 0.46;
           const targetTiltZ = recovering ? 0 : p.tumbleDir * 0.35;
@@ -4129,23 +4132,13 @@ export function HackCityWorld({
               if (movement.hit && movement.distance < step * .45) replanIfBlocked('player', nowMs);
             }
             if (!manualMove && Math.hypot(p.x-frameStartX,p.y-frameStartY) > .01) p.angle = Math.atan2(p.y-frameStartY,p.x-frameStartX);
-            p.walkCycle += dt * (canSprint || espressoActive || staminaSurgeActive ? 13.5 : 9.5);
-
-            // Articulated 3D Walk Stride
-            const swing = Math.sin(p.walkCycle) * 0.65;
-            playerRig.leftLeg.rotation.x = swing;
-            playerRig.rightLeg.rotation.x = -swing;
-            playerRig.leftArm.rotation.x = -swing * 0.75;
-            playerRig.rightArm.rotation.x = swing * 0.75;
-            playerRig.torso.position.y = 0.84 + Math.abs(Math.cos(p.walkCycle)) * 0.06;
-          } else {
-            // Smooth return to idle breathing stance
-            playerRig.leftLeg.rotation.x = THREE.MathUtils.damp(playerRig.leftLeg.rotation.x, 0, 10, dt);
-            playerRig.rightLeg.rotation.x = THREE.MathUtils.damp(playerRig.rightLeg.rotation.x, 0, 10, dt);
-            playerRig.leftArm.rotation.x = THREE.MathUtils.damp(playerRig.leftArm.rotation.x, 0, 10, dt);
-            playerRig.rightArm.rotation.x = THREE.MathUtils.damp(playerRig.rightArm.rotation.x, 0, 10, dt);
-            playerRig.torso.position.y = 0.84 + Math.sin(elapsed * 2.4) * 0.025;
+            // Drive the stride by actual displacement, not held keys (walls stop the feet).
           }
+          const actualSpeed = Math.hypot(p.x-frameStartX,p.y-frameStartY)/Math.max(dt,.001);
+          const running = canSprint || espressoActive || staminaSurgeActive;
+          const ratio = Math.min(1.2,actualSpeed/(running?265:185));
+          p.walkCycle = advanceHumanStride(p.walkCycle,ratio,running,dt);
+          animateHumanLocomotion(playerRig,p.walkCycle,ratio,running,dt,elapsed);
 
           playerRig.group.rotation.x = THREE.MathUtils.damp(playerRig.group.rotation.x, 0, 10, dt);
           playerRig.group.rotation.z = THREE.MathUtils.damp(playerRig.group.rotation.z, 0, 10, dt);
@@ -4422,6 +4415,7 @@ export function HackCityWorld({
             }
           }
 
+          resetHumanJoints(rig,dt);
           const recovering = agent.stunTimer < 0.6 && agent.airY < 0.05;
           const targetTiltX = recovering ? 0 : -Math.PI * 0.45;
           const targetTiltZ = recovering ? 0 : agent.tumbleDir * 0.34;
@@ -4477,6 +4471,7 @@ export function HackCityWorld({
         rig.group.rotation.z = THREE.MathUtils.damp(rig.group.rotation.z, 0, 9, dt);
 
         let isMoving = false;
+        const gaitStartX=agent.x,gaitStartY=agent.y;
         const npcRouteId = 'npc:' + id;
         const npcBlocked = walkerBlocked(npcRouteId, NPC_RADIUS, isCheckpoint);
         const moveNpcToward = (target:Point, speed:number) => {
@@ -4508,7 +4503,7 @@ export function HackCityWorld({
             if(safe){agent.x=safe.x;agent.y=safe.y;}
           } else if (dFollow > 22 && !isZoyaDancing) {
             isMoving = moveNpcToward({x:targetX,y:targetY}, dFollow > 125 ? 128 : 88);
-            agent.walkCycle += dt * (dFollow > 125 ? 10.5 : 8.2);
+
             const moveYaw = Math.atan2(dx, dy);
             let dRot = moveYaw - rig.group.rotation.y;
             while (dRot > Math.PI) dRot -= Math.PI * 2;
@@ -4561,7 +4556,7 @@ export function HackCityWorld({
               isMoving = true;
               const emergSpeed = id === 'meera' ? 76 : 64;
               isMoving = moveNpcToward(wp, emergSpeed);
-              agent.walkCycle += dt * 9.5;
+
               const moveYaw = Math.atan2(dx, dy);
               let dRot = moveYaw - rig.group.rotation.y;
               while (dRot > Math.PI) dRot -= Math.PI * 2;
@@ -4652,7 +4647,7 @@ export function HackCityWorld({
                       ? 48
                       : 42;
               isMoving = moveNpcToward(wp, npcSpeed);
-              agent.walkCycle += dt * (emotion === 'Panicked' ? 9.5 : 6.4);
+
 
               const moveYaw = Math.atan2(dx, dy);
               let dRot = moveYaw - rig.group.rotation.y;
@@ -4692,7 +4687,7 @@ export function HackCityWorld({
               if (dTarget > 6) {
                 isMoving = true;
                 isMoving = moveNpcToward(targetPt, 28);
-                agent.walkCycle += dt * 5.2;
+
                 const moveYaw = Math.atan2(dx, dy);
                 let dRot = moveYaw - rig.group.rotation.y;
                 while (dRot > Math.PI) dRot -= Math.PI * 2;
@@ -4718,26 +4713,21 @@ export function HackCityWorld({
 
         rig.group.position.set(agent.x / SCALE, 0, agent.y / SCALE);
 
-        // Articulated Legs
-        if (isMoving) {
-          const swing = Math.sin(agent.walkCycle) * 0.45;
-          rig.leftLeg.rotation.x = swing;
-          rig.rightLeg.rotation.x = -swing;
-          rig.torso.position.y = 0.84 + Math.abs(Math.cos(agent.walkCycle)) * 0.04;
-        } else {
-          rig.leftLeg.rotation.x = THREE.MathUtils.damp(rig.leftLeg.rotation.x, 0, 8, dt);
-          rig.rightLeg.rotation.x = THREE.MathUtils.damp(rig.rightLeg.rotation.x, 0, 8, dt);
-          const breathSpeed = emotion === 'Panicked' ? 6.5 : emotion === 'Angry' ? 4.2 : 2.2;
-          rig.torso.position.y = 0.84 + Math.sin(elapsed * breathSpeed + agent.x) * 0.028;
-        }
+        // Smooth 11-bone gait; distinct walking/running cadence and flexion.
+        const gaitSpeed=isMoving?Math.hypot(agent.x-gaitStartX,agent.y-gaitStartY)/Math.max(dt,.001):0;
+        const gaitRunning=gaitSpeed>73 || (emotion==='Panicked'&&gaitSpeed>25);
+        const gaitRatio=Math.min(1.2,gaitSpeed/(gaitRunning?88:42));
+        agent.walkCycle=advanceHumanStride(agent.walkCycle,gaitRatio,gaitRunning,dt);
+        animateHumanLegs(rig,agent.walkCycle,gaitRatio,gaitRunning,dt,elapsed+agent.x*.02);
+        const armSwing=humanArmSwing(agent.walkCycle,gaitRunning,gaitRatio);
 
-        // Expressive Emotion, Conversation, Emergency & Weather Body Language
-        let targetLeftArmX = isMoving ? -Math.sin(agent.walkCycle) * 0.35 : 0;
+        // Keep emotion, conversation, emergency and weather gesture overrides.
+        let targetLeftArmX = armSwing-(gaitRunning?.16*Math.min(gaitRatio,1):0);
         let targetLeftArmZ = 0;
-        let targetRightArmX = isMoving ? Math.sin(agent.walkCycle) * 0.35 : 0;
+        let targetRightArmX = -armSwing-(gaitRunning?.16*Math.min(gaitRatio,1):0);
         let targetRightArmZ = 0;
-        let targetTorsoX = 0;
-        let targetHeadX = 0;
+        let targetTorsoX = (gaitRunning?.14:.035)*Math.min(gaitRatio,1);
+        let targetHeadX = -(gaitRunning?.09:.02)*Math.min(gaitRatio,1);
         let targetHeadY = 0;
         let targetHeadZ = 0;
 
@@ -4883,13 +4873,14 @@ export function HackCityWorld({
           }
         }
 
+        animateHumanElbows(rig,agent.walkCycle,gaitRatio,gaitRunning,dt,isSpeakingNow||isZoyaDancing||isTreatingNow);
         rig.leftArm.rotation.x = THREE.MathUtils.damp(rig.leftArm.rotation.x, targetLeftArmX, 8, dt);
         rig.leftArm.rotation.z = THREE.MathUtils.damp(rig.leftArm.rotation.z, targetLeftArmZ, 8, dt);
         rig.rightArm.rotation.x = THREE.MathUtils.damp(rig.rightArm.rotation.x, targetRightArmX, 8, dt);
         rig.rightArm.rotation.z = THREE.MathUtils.damp(rig.rightArm.rotation.z, targetRightArmZ, 8, dt);
         rig.torso.rotation.x = THREE.MathUtils.damp(rig.torso.rotation.x, targetTorsoX, 8, dt);
         if (!isZoyaDancing) {
-          rig.torso.rotation.y = THREE.MathUtils.damp(rig.torso.rotation.y, 0, 8, dt);
+          rig.torso.rotation.y = THREE.MathUtils.damp(rig.torso.rotation.y, .055*Math.sin(agent.walkCycle)*Math.min(gaitRatio,1), 8, dt);
         }
         rig.head.rotation.x = THREE.MathUtils.damp(rig.head.rotation.x, targetHeadX, 9, dt);
         rig.head.rotation.y = THREE.MathUtils.damp(rig.head.rotation.y, targetHeadY, 9, dt);
@@ -4977,6 +4968,7 @@ export function HackCityWorld({
             }
           }
 
+          resetHumanJoints(cit.rig,dt);
           const recovering = cit.stunTimer < 0.55 && cit.airY < 0.05;
           cit.rig.group.rotation.x = THREE.MathUtils.damp(
             cit.rig.group.rotation.x,
@@ -5055,6 +5047,8 @@ export function HackCityWorld({
           cit.panicTimer <= 0 && cit.chatPauseUntil > nowMs && distToPlayer < 140;
 
         if (isChattingWithPlayer) {
+          animateHumanLegs(cit.rig,cit.walkCycle,0,false,dt,elapsed);
+          animateHumanElbows(cit.rig,cit.walkCycle,0,false,dt,true);
           // Stop walking, face the player smoothly, and wave hello warmly
           const lookYaw = Math.atan2(p.x - cit.x, p.y - cit.y);
           let dRot = lookYaw - cit.rig.group.rotation.y;
@@ -5080,6 +5074,8 @@ export function HackCityWorld({
           );
           cit.rig.torso.position.y = 0.84 + Math.sin(elapsed * 2.4 + cit.x) * 0.024;
         } else if (cit.route.length <= 1) {
+          animateHumanLegs(cit.rig,cit.walkCycle,0,false,dt,elapsed);
+          animateHumanElbows(cit.rig,cit.walkCycle,0,false,dt,true);
           // Desk-bound Apex Corp Office Staff: face workstation & animate natural typing/working hands
           const restYaw = cit.stationaryFacing ?? 0;
           let dRot = restYaw - cit.rig.group.rotation.y;
@@ -5112,6 +5108,7 @@ export function HackCityWorld({
           const dTarget = Math.hypot(dx, dy);
 
           if (dTarget > 8) {
+            const gaitX=cit.x,gaitY=cit.y;
             const moveSpd = cit.panicTimer > 0 ? cit.speed * 2.2 : cit.speed;
             const blocked = walkerBlocked(cit.id, NPC_RADIUS, isCheckpoint);
             const nav = routePoint(cit.id,cit,targetPt,blocked,nowMs);
@@ -5125,7 +5122,7 @@ export function HackCityWorld({
                 if(m.hit&&m.distance<step*.45)replanIfBlocked(cit.id,nowMs);
               }
             } else if(nav.done) { cit.waypointIdx=(cit.waypointIdx+1)%cit.route.length; }
-            cit.walkCycle += dt * (cit.panicTimer > 0 ? 11.5 : 6.2);
+
 
             const moveYaw = Math.atan2(dx, dy);
             let dRot = moveYaw - cit.rig.group.rotation.y;
@@ -5133,14 +5130,13 @@ export function HackCityWorld({
             while (dRot < -Math.PI) dRot += Math.PI * 2;
             cit.rig.group.rotation.y += dRot * Math.min(1, dt * 7);
 
-            const swing = Math.sin(cit.walkCycle) * (cit.panicTimer > 0 ? 0.65 : 0.45);
-            cit.rig.leftLeg.rotation.x = swing;
-            cit.rig.rightLeg.rotation.x = -swing;
-            cit.rig.leftArm.rotation.x = cit.panicTimer > 0 ? -1.4 : -swing * 0.7;
-            cit.rig.rightArm.rotation.x = cit.panicTimer > 0 ? -1.4 : swing * 0.7;
-            cit.rig.torso.position.y = 0.84 + Math.abs(Math.cos(cit.walkCycle)) * 0.04;
+            const running=cit.panicTimer>0;
+            const ratio=Math.min(1.2,Math.hypot(cit.x-gaitX,cit.y-gaitY)/Math.max(dt*moveSpd,.001));
+            cit.walkCycle=advanceHumanStride(cit.walkCycle,ratio,running,dt);
+            animateHumanLocomotion(cit.rig,cit.walkCycle,ratio,running,dt,elapsed);
           } else {
             cit.waypointIdx = (cit.waypointIdx + 1) % cit.route.length;
+            animateHumanLocomotion(cit.rig,cit.walkCycle,0,false,dt,elapsed);
           }
         }
 
@@ -5492,7 +5488,7 @@ export function HackCityWorld({
       });
       const follow = cameraCtrl.follow;
       const sin = Math.sin(follow.yaw), cos = Math.cos(follow.yaw);
-      const focusHeight = activeCar ? 1.2 : 1.7;
+      const focusHeight = activeCar ? 1.2 : WALK_FOCUS_HEIGHT;
       // Smooth the orbit angle and radius rather than world coordinates; a 180°
       // turn must go around the player, never through them or leave them behind.
       _camAnchor.set(px3, focusHeight, pz3);
@@ -5937,6 +5933,7 @@ export function HackCityWorld({
           }
         }
         if (obj instanceof THREE.InstancedMesh) obj.dispose();
+        if (obj instanceof THREE.SkinnedMesh) obj.skeleton.dispose();
       });
       geometries.forEach(g=>g.dispose());
       materials.forEach(m=>m.dispose());
@@ -6446,7 +6443,7 @@ export function HackCityWorld({
           title={
             hud.cameraMode === 'chase'
               ? 'Switch to Aerial Camera (C)'
-              : 'Switch to Chase Camera (C)'
+              : 'Switch to Close Third-Person (C)'
           }
           aria-label="Switch 3D camera angle"
           className="w-9 h-9 rounded-xl bg-[#1E1917]/84 border border-white/12 hover:border-white/30 text-slate-200 hover:text-white flex items-center justify-center transition-colors"

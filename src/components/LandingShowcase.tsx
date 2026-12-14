@@ -398,7 +398,7 @@ export function LandingShowcase({
                 </div>
 
                 <p className="text-xs text-slate-300 leading-relaxed line-clamp-2">
-                  {npc.personality}
+                  {npc.traits.join(" · ")}
                 </p>
 
                 <button

@@ -21,11 +21,14 @@ export const behindYaw = (heading: number) => wrapAngle(-Math.PI / 2 - heading);
 const damp = (a: number, b: number, rate: number, dt: number) =>
   a + (b - a) * (1 - Math.exp(-rate * dt));
 
-export function createFollowCamera(heading: number, zoom = 14.5): FollowCamera {
+export const CLOSE_CHASE_DISTANCE = 5.8;
+export const CLOSE_CHASE_HEIGHT = 2.65;
+export const WALK_FOCUS_HEIGHT = 1.22;
+export function createFollowCamera(heading: number, zoom = CLOSE_CHASE_DISTANCE): FollowCamera {
   const yaw = behindYaw(heading);
   return {
     yaw, targetYaw: yaw, manualUntil: 0, inputSignature: 0, inputYaw: yaw,
-    subject: 'walk', reverse: false, distance: zoom, height: 7.6, lead: 1.4,
+    subject: 'walk', reverse: false, distance: zoom, height: CLOSE_CHASE_HEIGHT, lead: .8,
     clearance: 1,
   };
 }
@@ -81,12 +84,12 @@ export function updateFollowCamera(state: FollowCamera, options: {
   state.yaw = wrapAngle(state.yaw + Math.max(-maxStep, Math.min(maxStep, step)));
 
   const aerial = mode === 'aerial';
-  state.distance = damp(state.distance, aerial ? zoom * 1.65 * .65 :
-    zoom + (driving ? 2.5 + speedRatio * 2.2 : 0), 5.5, dt);
-  state.height = damp(state.height, aerial ? zoom * 1.65 * 1.25 :
-    driving ? 6.4 + speedRatio * .6 : 7.6, 5.5, dt);
+  state.distance = damp(state.distance, aerial ? Math.max(zoom,14.5) * 1.65 * .65 :
+    zoom + (driving ? 2.9 + speedRatio * 1.9 : 0), 5.5, dt);
+  state.height = damp(state.height, aerial ? Math.max(zoom,14.5) * 1.65 * 1.25 :
+    driving ? 3.0 + speedRatio * .55 + Math.max(0,zoom-CLOSE_CHASE_DISTANCE)*.12 : CLOSE_CHASE_HEIGHT + Math.max(0,zoom-CLOSE_CHASE_DISTANCE)*.16, 5.5, dt);
   state.lead = damp(state.lead, aerial ? 1.2 :
-    driving ? 2 + speedRatio * 3 : 1.4, 5, dt);
+    driving ? 1.6 + speedRatio * 2.3 : .8, 5, dt);
 }
 
 // Pick the nearest wall along the focus-to-camera ray using slab intersections.
@@ -126,5 +129,5 @@ export function updateCameraClearance(state: FollowCamera, allowed: number, dt: 
 // A wall can leave less than a metre of horizontal clearance. Keep the view
 // above the actor instead of pushing the lens into their head or car chassis.
 export function cameraElevation(focusHeight: number, desiredHeight: number, clearance: number) {
-  return focusHeight + Math.max((desiredHeight - focusHeight) * clearance, 4.8 * (1 - clearance));
+  return focusHeight + Math.max((desiredHeight - focusHeight) * clearance, ((desiredHeight > 10) ? 4.8 : 1.55) * (1 - clearance));
 }

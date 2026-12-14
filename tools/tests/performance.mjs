@@ -3,6 +3,7 @@ import {performance} from 'node:perf_hooks';
 import './render-budget.mjs';
 import './fast-render.mjs';
 import './human-characters.mjs';
+import './camera.mjs';
 import './sunset-theme.mjs';
 import './collision.mjs';
 import './driving-controls.mjs';
