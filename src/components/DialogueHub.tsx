@@ -29,6 +29,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { motion } from 'motion/react';
+import { isStaticHostWithoutBackend } from '../utils/backendUrl';
 import {
   COMPANION_SKILLS,
   EMOTION_STYLES,
@@ -206,6 +207,11 @@ export function DialogueHub({
 
   return (
     <div className="flex-1 min-h-0 flex flex-col bg-[#1E1917] overflow-hidden">
+      {isStaticHostWithoutBackend() && (
+        <p role="status" className="shrink-0 px-3 py-1.5 bg-amber-950/40 border-b border-amber-400/20 text-[10px] text-amber-100">
+          Offline NPC chat · Live AI backend not connected
+        </p>
+      )}
       {/* Compact Active NPC Header Banner */}
       <section className="relative shrink-0 border-b border-slate-400/15 overflow-hidden">
         {!sceneFailed ? (

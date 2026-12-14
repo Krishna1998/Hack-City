@@ -1198,6 +1198,15 @@ export function LiveCommsPanel({
         )}
       </div>
 
+      {isStaticHostWithoutBackend() && !showBackendConfig && (
+        <div className="mx-3 mt-2.5 px-3 py-2 rounded-lg bg-amber-950/40 border border-amber-400/20 flex items-center justify-between gap-2 text-[10px] text-amber-100 shrink-0">
+          <span>Browser speech mode · Live AI backend not connected</span>
+          <button type="button" onClick={() => {
+            setError('Enter the HTTPS URL of your deployed game backend.');
+            setShowBackendConfig(true);
+          }} className="text-cyan-300 underline shrink-0">Connect</button>
+        </div>
+      )}
       {/* Inline Error Banner */}
       {error && (
         <div className="mx-3 mt-2.5 px-3 py-2 rounded-lg bg-rose-950/60 border border-rose-500/40 flex flex-col gap-2 text-[11px] text-rose-200 shrink-0">

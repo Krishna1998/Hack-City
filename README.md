@@ -96,7 +96,7 @@ Hack-City/
 
 ### 1. Clone the repository
 ```bash
-git clone https://github.com/1227akash/Hack-City.git
+git clone https://github.com/Krishna1998/Hack-City.git
 cd Hack-City
 ```
 
@@ -124,6 +124,20 @@ npm run dev
 npm run build
 npm start
 ```
+
+---
+
+## 🌐 Play on GitHub Pages
+
+**[Launch Hack City](https://krishna1998.github.io/Hack-City/)** — select **Launch Hack City 3D** to enter the same game, not a separate demo. A WebGL-compatible browser with hardware acceleration is recommended. NPC chat, local clues and offline mission/police decisions can work without an API key; live Gemini generation, live voice sessions and shared WebSocket state require the optional Express backend.
+
+### Deploy directly from GitHub
+
+The existing `.github/workflows/deploy-pages.yml` workflow tests offline dialogue, builds the Vite frontend and publishes `dist/` whenever `main` is pushed. For a new fork, an owner must choose **Settings → Pages → Source → GitHub Actions** once. You can also run the workflow manually in **Actions → Deploy Hack City to GitHub Pages → Run workflow**.
+
+For a full online AI demo, deploy the Node/Express backend using `render.yaml` or another Node host, set its server-side `GEMINI_API_KEY` and configure `CORS_ORIGIN` for your GitHub Pages origin. Set the repository Actions variable `VITE_BACKEND_URL` to the HTTPS backend URL and rerun the workflow. Never put a Gemini key in a `VITE_` variable or commit a real key. GitHub Pages serves static assets only.
+
+Verify offline chat with `node --import tsx tools/tests/offline-chat.mjs`.
 
 ---
 

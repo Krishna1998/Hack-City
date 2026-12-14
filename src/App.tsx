@@ -46,7 +46,7 @@ import {
 } from './game/impactAudio';
 import { useSpeech } from './hooks/useSpeech';
 import { buildApiUrl, isStaticHostWithoutBackend } from './utils/backendUrl';
-import { buildOfflineNpcReply } from './utils/localNpcFallback';
+import { buildOfflineNpcReply, buildOfflineGroupReply } from './utils/localNpcFallback';
 import type {
   AutonomousBanterRequest,
   AutonomousBanterResponse,
@@ -1275,18 +1275,25 @@ export default function App() {
         };
 
         try {
-          const res = await fetch(buildApiUrl('/api/npc/group-chat'), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(groupPayload),
+          const offlineGroup = () => buildOfflineGroupReply({
+            primary: npcState, partner: partnerState, userMessage: text, world: currentSim.world,
           });
-          const data = (await res.json()) as GroupChatResponse & {
-            error?: string;
-          };
-          if (!res.ok) {
-            throw new Error(
-              data?.error || `Group chat failed with status ${res.status}`
-            );
+          let data: GroupChatResponse;
+          if (isStaticHostWithoutBackend()) {
+            data = offlineGroup();
+          } else {
+            try {
+              const res = await fetch(buildApiUrl('/api/npc/group-chat'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(groupPayload),
+              });
+              const response = (await res.json()) as GroupChatResponse & { error?: string };
+              if (!res.ok) throw new Error(response.error || `Group chat failed with status ${res.status}`);
+              data = response;
+            } catch {
+              data = offlineGroup();
+            }
           }
 
           const now = Date.now();
@@ -1620,7 +1627,7 @@ export default function App() {
         if (isStaticHostWithoutBackend()) {
           data = buildOfflineNpcReply({
             npcId,
-            userMessage: trimmed,
+            userMessage: text,
             runtime: npcState,
             world: currentSim.world,
           });
@@ -1641,7 +1648,7 @@ export default function App() {
           } catch {
             data = buildOfflineNpcReply({
               npcId,
-              userMessage: trimmed,
+              userMessage: text,
               runtime: npcState,
               world: currentSim.world,
             });
