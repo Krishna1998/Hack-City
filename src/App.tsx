@@ -45,7 +45,8 @@ import {
   playMissionCompleteSound,
 } from './game/impactAudio';
 import { useSpeech } from './hooks/useSpeech';
-import { buildApiUrl } from './utils/backendUrl';
+import { buildApiUrl, isStaticHostWithoutBackend } from './utils/backendUrl';
+import { buildOfflineNpcReply } from './utils/localNpcFallback';
 import type {
   AutonomousBanterRequest,
   AutonomousBanterResponse,
@@ -1603,17 +1604,36 @@ export default function App() {
       };
 
       try {
-        const res = await fetch(buildApiUrl('/api/npc/chat'), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
+        let data: NpcChatResponse & { error?: string };
+        if (isStaticHostWithoutBackend()) {
+          data = buildOfflineNpcReply({
+            npcId,
+            userMessage: trimmed,
+            runtime: npcState,
+            world: currentSim.world,
+          });
+        } else {
+          try {
+            const res = await fetch(buildApiUrl('/api/npc/chat'), {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload),
+            });
 
-        const data = (await res.json()) as NpcChatResponse & { error?: string };
-        if (!res.ok) {
-          throw new Error(
-            data?.error || `Server returned status ${res.status}`
-          );
+            data = (await res.json()) as NpcChatResponse & { error?: string };
+            if (!res.ok) {
+              throw new Error(
+                data?.error || `Server returned status ${res.status}`
+              );
+            }
+          } catch {
+            data = buildOfflineNpcReply({
+              npcId,
+              userMessage: trimmed,
+              runtime: npcState,
+              world: currentSim.world,
+            });
+          }
         }
 
         const now = Date.now();

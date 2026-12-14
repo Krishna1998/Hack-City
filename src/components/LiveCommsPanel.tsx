@@ -30,6 +30,7 @@ import {
   isStaticHostWithoutBackend,
   setBackendBaseUrl,
 } from '../utils/backendUrl';
+import { buildOfflineNpcReply } from '../utils/localNpcFallback';
 import {
   MicPcmStreamer,
   Pcm24kPlayer,
@@ -139,6 +140,11 @@ export function LiveCommsPanel({
   const recordedChunksRef = useRef<Blob[]>([]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
+  const browserRecRef = useRef<{
+    stop: () => void;
+    abort: () => void;
+  } | null>(null);
+  const browserRecActiveRef = useRef(false);
 
   // Refs for fresh state inside WS/audio callbacks
   const activeNpcIdRef = useRef<NpcId>(profile.id);
@@ -175,6 +181,18 @@ export function LiveCommsPanel({
   ]);
 
   const stopSession = useCallback(() => {
+    browserRecActiveRef.current = false;
+    if (browserRecRef.current) {
+      try {
+        browserRecRef.current.abort();
+      } catch {
+        // Ignore
+      }
+      browserRecRef.current = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
     if (micRef.current) {
       micRef.current.stop();
       micRef.current = null;
@@ -294,6 +312,149 @@ export function LiveCommsPanel({
       setTranslateOutputDraft('');
     } else {
       setInterimText('');
+    }
+
+    if (isStaticHostWithoutBackend()) {
+      const win = window as unknown as {
+        SpeechRecognition?: new () => {
+          continuous: boolean;
+          interimResults: boolean;
+          lang: string;
+          onresult: ((ev: {
+            resultIndex: number;
+            results: ArrayLike<{
+              isFinal: boolean;
+              0: { transcript: string };
+            }>;
+          }) => void) | null;
+          onerror: ((ev: { error?: string }) => void) | null;
+          onend: (() => void) | null;
+          start: () => void;
+          stop: () => void;
+          abort: () => void;
+        };
+        webkitSpeechRecognition?: new () => {
+          continuous: boolean;
+          interimResults: boolean;
+          lang: string;
+          onresult: ((ev: {
+            resultIndex: number;
+            results: ArrayLike<{
+              isFinal: boolean;
+              0: { transcript: string };
+            }>;
+          }) => void) | null;
+          onerror: ((ev: { error?: string }) => void) | null;
+          onend: (() => void) | null;
+          start: () => void;
+          stop: () => void;
+          abort: () => void;
+        };
+      };
+      const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
+      if (!SpeechRec) {
+        setStatus('idle');
+        setError(
+          'Your browser does not support built-in Speech Recognition. Please use the Chat tab to talk to NPCs.'
+        );
+        return;
+      }
+
+      if (sessionMode === 'translate') {
+        setStatus('idle');
+        setError(
+          'Live audio translation requires a Gemini backend. Use Voice Call or Transcribe in browser mode.'
+        );
+        return;
+      }
+
+      try {
+        const rec = new SpeechRec();
+        rec.continuous = true;
+        rec.interimResults = true;
+        rec.lang = 'en-US';
+        browserRecRef.current = rec;
+        browserRecActiveRef.current = true;
+        setStatus('live');
+
+        rec.onresult = (event) => {
+          let interim = '';
+          let finalText = '';
+          for (let i = event.resultIndex; i < event.results.length; i += 1) {
+            const res = event.results[i];
+            const transcript = res[0]?.transcript ?? '';
+            if (res.isFinal) {
+              finalText += `${transcript} `;
+            } else {
+              interim += transcript;
+            }
+          }
+          const cleanInterim = interim.trim();
+          const cleanFinal = finalText.trim();
+
+          if (sessionMode === 'transcribe') {
+            setInterimText(cleanInterim);
+            if (cleanFinal) {
+              setTranscribeSegments((prev) => [...prev, cleanFinal]);
+              setInterimText('');
+            }
+            return;
+          }
+
+          setLiveUserDraft(cleanInterim);
+          if (cleanFinal) {
+            setLiveUserDraft('');
+            const npcRes = buildOfflineNpcReply({
+              npcId: profile.id,
+              userMessage: cleanFinal,
+              runtime,
+              world,
+            });
+            const now = Date.now();
+            setVoiceCaptions((prev) => [
+              ...prev,
+              { id: `u-${now}`, sender: 'user', text: cleanFinal },
+              { id: `n-${now + 1}`, sender: 'npc', text: npcRes.reply },
+            ]);
+            onLogLiveExchangeRef.current(profile.id, cleanFinal, npcRes.reply);
+
+            if ('speechSynthesis' in window) {
+              window.speechSynthesis.cancel();
+              const utter = new SpeechSynthesisUtterance(npcRes.reply);
+              utter.lang = npcRes.replyLang;
+              utter.onstart = () => setModelSpeaking(true);
+              utter.onend = () => setModelSpeaking(false);
+              utter.onerror = () => setModelSpeaking(false);
+              window.speechSynthesis.speak(utter);
+            }
+          }
+        };
+
+        rec.onerror = (ev) => {
+          if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
+            setError('Microphone permission denied. Please allow mic access in your browser.');
+            stopSession();
+          }
+        };
+
+        rec.onend = () => {
+          if (browserRecActiveRef.current) {
+            try {
+              rec.start();
+            } catch {
+              stopSession();
+            }
+          }
+        };
+
+        rec.start();
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : 'Unable to start browser voice session.'
+        );
+        stopSession();
+      }
+      return;
     }
 
     const endpoint =
