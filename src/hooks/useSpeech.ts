@@ -4,6 +4,7 @@ import type {
   SpeechInputLang,
   SpeechLang,
 } from '../types/simulation';
+import { isStaticHostWithoutBackend } from '../utils/backendUrl';
 import { MicPcmStreamer, buildWebSocketUrl } from '../utils/pcmAudio';
 
 interface SpeechRecognitionEventLike {
@@ -301,6 +302,10 @@ export function useSpeech(
   );
 
   const startAutoBilingualCapture = useCallback(() => {
+    if (isStaticHostWithoutBackend()) {
+      startBrowserSpeechRecognition('en-IN');
+      return;
+    }
     liveTranscriptRef.current = '';
     liveInterimRef.current = '';
     setInterimTranscript('');

@@ -145,6 +145,7 @@ export function LiveCommsPanel({
     abort: () => void;
   } | null>(null);
   const browserRecActiveRef = useRef(false);
+  const pausedForTtsRef = useRef(false);
 
   // Refs for fresh state inside WS/audio callbacks
   const activeNpcIdRef = useRef<NpcId>(profile.id);
@@ -182,6 +183,7 @@ export function LiveCommsPanel({
 
   const stopSession = useCallback(() => {
     browserRecActiveRef.current = false;
+    pausedForTtsRef.current = false;
     if (browserRecRef.current) {
       try {
         browserRecRef.current.abort();
@@ -422,23 +424,52 @@ export function LiveCommsPanel({
               window.speechSynthesis.cancel();
               const utter = new SpeechSynthesisUtterance(npcRes.reply);
               utter.lang = npcRes.replyLang;
-              utter.onstart = () => setModelSpeaking(true);
-              utter.onend = () => setModelSpeaking(false);
-              utter.onerror = () => setModelSpeaking(false);
+              utter.onstart = () => {
+                setModelSpeaking(true);
+                pausedForTtsRef.current = true;
+                try {
+                  rec.stop();
+                } catch {
+                  // Ignore
+                }
+              };
+              const resumeMicAfterTts = () => {
+                setModelSpeaking(false);
+                pausedForTtsRef.current = false;
+                if (browserRecActiveRef.current) {
+                  try {
+                    rec.start();
+                  } catch {
+                    // Ignore if already running
+                  }
+                }
+              };
+              utter.onend = resumeMicAfterTts;
+              utter.onerror = resumeMicAfterTts;
               window.speechSynthesis.speak(utter);
             }
           }
         };
 
         rec.onerror = (ev) => {
-          if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
-            setError('Microphone permission denied. Please allow mic access in your browser.');
-            stopSession();
+          const code = ev.error || 'unknown';
+          if (code === 'no-speech' || code === 'aborted') {
+            return;
           }
+          if (code === 'not-allowed' || code === 'service-not-allowed') {
+            setError('Microphone permission denied. Allow mic access in browser site settings.');
+          } else if (code === 'audio-capture') {
+            setError('No microphone detected or mic is busy in another app.');
+          } else if (code === 'network') {
+            setError('Browser speech recognition network error. Check internet or use the Chat tab.');
+          } else {
+            setError(`Microphone error (${code}). Try again or use the Chat tab.`);
+          }
+          stopSession();
         };
 
         rec.onend = () => {
-          if (browserRecActiveRef.current) {
+          if (browserRecActiveRef.current && !pausedForTtsRef.current) {
             try {
               rec.start();
             } catch {
