@@ -4,6 +4,7 @@ import './render-budget.mjs';
 import './fast-render.mjs';
 import './sunset-theme.mjs';
 import './collision.mjs';
+import './driving-controls.mjs';
 import {createDynamicCollisionIndex, overlaps, circle, box, createCollisionWorld} from '../../src/game/collision.ts';
 
 let seed=123;

@@ -1,3 +1,4 @@
+import { isPoliceCollisionIncident } from './game/drivingRules';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DirectorConsole, DirectorToolbar, type ConsoleTab } from './components/DirectorConsole';
 import { useHackathonDirector } from './hooks/useHackathonDirector';
@@ -326,6 +327,8 @@ function loadPersistedState(): SimulationState {
       return createFreshState();
     }
     const freshDefaults = createFreshState();
+    const oldReason = parsed.player?.wantedReason ?? '';
+    const staleNonCollisionHeat = /^(Player (tore past|crashed|vehicle crash)|Speeding|Over.?speeding|Threatening|Attempted Bribery|Timed Getaway Run:)/i.test(oldReason);
     return sanitizeStateForStorage({
       world: {
         clockMinutes:
@@ -387,6 +390,7 @@ function loadPersistedState(): SimulationState {
       player: {
         ...INITIAL_PLAYER_STATE,
         ...(parsed.player ?? {}),
+        ...(staleNonCollisionHeat ? { wantedLevel: 0, wantedReason: null, lockupUntil: 0, bailCost: 0 } : {}),
         inventory: Array.isArray(parsed.player?.inventory)
           ? parsed.player.inventory
           : STARTER_INVENTORY_ITEMS.map((item) => ({ ...item })),
@@ -576,7 +580,7 @@ export default function App() {
       setSim(prev=>{
         const p=prev.player??INITIAL_PLAYER_STATE;
         if(p.lockupUntil>Date.now())return prev;
-        const heat=incident.kind==='city_event'?p.wantedLevel:Math.max(p.wantedLevel,incident.wantedLevel);
+        const heat=isPoliceCollisionIncident(incident.kind)?Math.max(p.wantedLevel,incident.wantedLevel):p.wantedLevel;
         const event=incident.cityEvent && (incident.kind==='city_event'||incident.strategy==='checkpoint') ? incident.cityEvent:prev.world.cityEvent;
         return {...prev,world:{...prev.world,cityEvent:event},player:{...p,wantedLevel:Math.min(5,heat),wantedReason:heat>p.wantedLevel?incident.description:p.wantedReason},
           newsFeed:[...(prev.newsFeed??[]),{id:'director-'+incident.id,category:'BREAKING' as const,headline:incident.radio[0]??incident.eventDescription,cityTime:formatCityTime(prev.world.clockMinutes),createdAt:Date.now()}].slice(-20)};
@@ -666,15 +670,6 @@ export default function App() {
     },
     notify:message=>showToast(message),
   });
-  const lastDialogueIncident=useRef('');
-  useEffect(()=>{
-    const reason=sim.player?.wantedReason??'';
-    if((sim.player?.wantedLevel??0)>0 && /^(Threatening|Attempted Bribery)/.test(reason)){
-      const key=reason+':'+sim.player?.wantedLevel;
-      if(key!==lastDialogueIncident.current){lastDialogueIncident.current=key;void director.report('dialogue',reason);}
-    } else lastDialogueIncident.current='';
-  },[sim.player?.wantedReason,sim.player?.wantedLevel,director.report]);
-
   const isSendingRef = useRef<boolean>(false);
 
   const vehicleRef = useRef<string | null>(playerVehicleName);
@@ -2020,26 +2015,8 @@ export default function App() {
           let nextWantedLevel = prevPlayer.wantedLevel ?? 0;
           let nextWantedReason = prevPlayer.wantedReason ?? null;
 
-          // Threatening NPCs or attempting to bribe Inspector Arjun escalates Police Heat (0-5 Stars)!
-          if (
-            specialAction?.type === 'bribe_credits' &&
-            data.bribeAccepted === false &&
-            npcId === 'marcus'
-          ) {
-            nextWantedLevel = Math.min(
-              MAX_WANTED_STARS,
-              Math.max(2, nextWantedLevel + 2)
-            );
-            nextWantedReason = 'Attempted Bribery of VCPD Officer';
-          } else if (effectiveTrustDelta <= -10 && !isCityHostile) {
-            nextWantedLevel = Math.min(MAX_WANTED_STARS, nextWantedLevel + 1);
-            nextWantedReason = `Threatening ${profile.shortName}`;
-            pushNews(
-              'BREAKING',
-              `Disturbance call at ${profile.location} — VCPD raises street Heat to ${nextWantedLevel}★.`
-            );
-          }
-
+          // Dialogue affects relationships, not police heat. Only vehicle-person or
+          // vehicle-police contacts create wanted stars.
           let adjustedBribePasses = prevPlayer.policeBribePasses ?? 0;
           let nextEffectsWithUpgrades = nextEffects;
           let upgradedStamina = prevPlayer.stamina;
@@ -2979,15 +2956,14 @@ export default function App() {
       npcId: NpcId;
       summary: string;
     }) => {
+      if (obs.type === 'speeding') return;
       const now = Date.now();
       const repDelta =
         obs.type === 'car_hit_npc'
           ? -10
           : obs.type === 'crash'
             ? -4
-            : obs.type === 'speeding'
-              ? -2
-              : 0;
+            : 0;
       const trustPenalty =
         obs.type === 'car_hit_npc'
           ? obs.npcId === 'marcus'
@@ -3103,12 +3079,8 @@ export default function App() {
         showToast(
           `CRIME! You hit ${npcName} with your car — VCPD Pursuit (${stars}★+) dispatched! (-${trustPenalty} trust)`
         );
-      } else if (obs.type === 'crash' || obs.type === 'speeding') {
-        showToast(
-          obs.type === 'crash'
-            ? `${npcName} saw your wreck nearby! (-3 trust, -4 rep)`
-            : `${npcName} clocked you speeding past! (-2 rep)`
-        );
+      } else if (obs.type === 'crash') {
+        showToast(`${npcName} saw your wreck nearby! (-3 trust, -4 rep)`);
       }
     },
     [showToast]
@@ -3141,6 +3113,17 @@ export default function App() {
     },
     [showToast]
   );
+
+  const handlePoliceCarHit = useCallback((vehicleName: string) => {
+    setSim(prev => {
+      const p = prev.player ?? INITIAL_PLAYER_STATE;
+      return {...prev, player: {...p,
+        wantedLevel: Math.min(MAX_WANTED_STARS, Math.max(4, (p.wantedLevel ?? 0) + 2)),
+        wantedReason: 'Collision with VCPD Police Vehicle',
+      }};
+    });
+    showToast(`CRIME! Hit a VCPD police car with the ${vehicleName} — police pursuit (4★+).`);
+  }, [showToast]);
 
   const handlePlayerArrested = useCallback(() => {
     const snap = simRef.current;
@@ -3787,23 +3770,10 @@ export default function App() {
           return prev;
         }
         const currPlayer = prev.player ?? { ...INITIAL_PLAYER_STATE };
-        const shouldRaiseHeat =
-          forceTimedAction &&
-          Boolean(quest.heatOnStart) &&
-          (currPlayer.wantedLevel ?? 0) < (quest.heatOnStart ?? 0);
         return {
           ...prev,
           sideQuests: [...baseList, quest].slice(-10),
-          player: shouldRaiseHeat
-            ? {
-                ...currPlayer,
-                wantedLevel: Math.min(
-                  MAX_WANTED_STARS,
-                  quest.heatOnStart ?? currPlayer.wantedLevel
-                ),
-                wantedReason: `Timed Getaway Run: ${quest.title}`,
-              }
-            : currPlayer,
+          player: currPlayer,
         };
       });
 
@@ -5435,13 +5405,13 @@ export default function App() {
           onSpatialObservation={obs=>{
             handleSpatialObservation(obs);
             if(obs.type==='car_hit_npc')void director.report(obs.npcId==='marcus'?'officer_collision':'npc_collision',obs.summary);
-            else if(obs.type==='speeding')void director.report('speeding',obs.summary);
             else if(obs.type==='crash')void director.report('crash',obs.summary);
           }}
           onUseMedicalKit={handleUseMedicalKit}
           onBuyMedicalKit={handleBuyMedicalKit}
           onPlayerDamage={(amount,source)=>{handlePlayerDamage(amount,source);if(source==='crash')void director.report('crash',`Player vehicle crash: ${amount} damage.`);}}
           onCitizenHit={(name,vehicle)=>{handleCitizenHit(name,vehicle);void director.report('civilian_collision',`Player collided with a simulated citizen ${name} while driving ${vehicle}.`);}}
+          onPoliceCarHit={vehicle=>{handlePoliceCarHit(vehicle);void director.report('officer_collision',`Player collided with a VCPD police vehicle while driving ${vehicle}.`);}}
           onPlayerArrested={handlePlayerArrested}
           onEvadePolice={handleEvadePolice}
           onPayBail={handlePayBail}

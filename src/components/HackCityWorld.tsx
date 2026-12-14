@@ -1,3 +1,4 @@
+import { steerWalkInput } from '../game/drivingRules';
 import { policeUnits, type Position, type Strategy, type WorldCommand } from '../game/hackathon';
 import { useEffect, useRef, useState, type CSSProperties, type MutableRefObject } from 'react';
 import * as THREE from 'three';
@@ -41,7 +42,7 @@ import { createRoadNetwork, createSurfaceTexture, tileTop } from '../game/citySu
 import { createCityBuilding, cityBuildingHeight } from '../game/architecture';
 import { createFramePacer, createRenderQuality, renderPixelRatio, renderFogRange, RENDER_TIERS, type GraphicsMode, type RenderStats } from '../game/renderQuality';
 import { behindYaw, cameraClearance, cameraElevation, createFollowCamera, orbitCamera, recenterFollowCamera,
-  updateCameraClearance, updateFollowCamera, walkInput, wrapAngle } from '../game/followCamera';
+  updateCameraClearance, updateFollowCamera, wrapAngle } from '../game/followCamera';
 import { batchRigidMeshes, rigControls, createFastMaterialPipeline, createDistanceCar } from '../game/renderOptimizations';
 import { createNavigationBudget, type PendingRoute } from '../game/navigationBudget';
 import { createPalmTree3D, createStreetLandscaping } from '../game/landscaping';
@@ -474,6 +475,7 @@ interface HackCityWorldProps {
     source?: 'crash' | 'traffic_hit'
   ) => void;
   onCitizenHit?: (citizenName: string, vehicleName: string) => void;
+  onPoliceCarHit?: (vehicleName: string) => void;
   onPlayerArrested?: () => void;
   onEvadePolice?: () => void;
   onPayBail?: () => void;
@@ -1169,6 +1171,7 @@ export function HackCityWorld({
   onBuyMedicalKit,
   onPlayerDamage,
   onCitizenHit,
+  onPoliceCarHit,
   onPlayerArrested,
   onEvadePolice,
   onPayBail,
@@ -1261,6 +1264,9 @@ export function HackCityWorld({
 
   const onCitizenHitRef = useRef(onCitizenHit);
   onCitizenHitRef.current = onCitizenHit;
+  const onPoliceCarHitRef = useRef(onPoliceCarHit);
+  onPoliceCarHitRef.current = onPoliceCarHit;
+  const lastPoliceCarHitAtRef = useRef(0);
 
   const onPlayerArrestedRef = useRef(onPlayerArrested);
   onPlayerArrestedRef.current = onPlayerArrested;
@@ -1903,9 +1909,9 @@ export function HackCityWorld({
   };
   const carBlocked=(id:string,ambient=false,checkpoint=checkpointActive())=>{
     const shared=frameDynamicIndexRef.current;
-    if(shared)return (pos:VehiclePose)=>cityPhysics.blocked(vehicleShape(pos,ambient),{checkpoint,ambient,dynamicIndex:shared,ignoreId:id});
+    if(shared)return (pos:VehiclePose)=>cityPhysics.blocked(vehicleShape(pos,ambient),{checkpoint,ambient,allowPier:!ambient,dynamicIndex:shared,ignoreId:id});
     const dynamicIndex=createDynamicCollisionIndex(dynamicBodies(id));
-    return (pos:VehiclePose)=>cityPhysics.blocked(vehicleShape(pos,ambient),{checkpoint,ambient,dynamicIndex});
+    return (pos:VehiclePose)=>cityPhysics.blocked(vehicleShape(pos,ambient),{checkpoint,ambient,allowPier:!ambient,dynamicIndex});
   };
   const doorCorridorBlocked=(carId:string,checkpoint=checkpointActive())=>{
     const shared=frameDynamicIndexRef.current;
@@ -2317,8 +2323,11 @@ export function HackCityWorld({
           'shift',
         ].includes(key)
       ) {
+        e.preventDefault();
         keysRef.current.add(key);
         if (key !== 'q' && key !== 'r') waypointRef.current = null;
+      } else if (e.repeat) {
+        return;
       } else if (key === 'e') {
         e.preventDefault();
         triggerTalkAction();
@@ -3692,13 +3701,21 @@ export function HackCityWorld({
           const blocked=(pose:VehiclePose)=>{
             const shape=vehicleShape(pose);
             for(const body of dynamic)if(overlaps(shape,body.shape))hitActors.add(body.id);
-            return cityPhysics.blocked(shape,{checkpoint:isCheckpoint,dynamic});
+            return cityPhysics.blocked(shape,{checkpoint:isCheckpoint,allowPier:true,dynamic});
           };
           const movement=moveVehicle(car,car.speed*dt,turn,blocked);
           for(const tc of trafficList)if(hitActors.has(tc.id))tc.brakeTimer=Math.max(tc.brakeTimer,1.2);
           car.x=movement.x;car.y=movement.y;car.angle=movement.angle;
           frameDyn.update('vehicle:'+car.id,vehicleShape(car));
           const crashed=movement.hit&&preImpactSpeed>95;
+          // The swept chassis test records only genuine contacts made by the player's car.
+          // Hitting scenery or an ordinary empty vehicle is not a police offence.
+          if (movement.hit && preImpactSpeed > 12 && nowMs - lastPoliceCarHitAtRef.current > 3500 &&
+              (trafficList.some(tc => tc.isPolice && tc.active !== false && hitActors.has(tc.id)) ||
+               pursuitList.some(cop => cop.active && hitActors.has(cop.id)))) {
+            lastPoliceCarHitAtRef.current = nowMs;
+            onPoliceCarHitRef.current?.(car.name);
+          }
           if(movement.hit)car.speed=0;
 
           if (crashed && nowMs - lastCrashDamageAtRef.current > 3500) {
@@ -3874,11 +3891,6 @@ export function HackCityWorld({
                             : 'Speeding past my overlook—you running from someone?';
                 agent.barkUntil = obsNow + 5000;
                 agent.lastBarkAt = obsNow;
-                onSpatialObsRef.current?.({
-                  type: 'speeding',
-                  npcId: id,
-                  summary: `Player tore past ${NPC_PROFILES[id].location} at high speed in a ${car.name}.`,
-                });
               }
             } else if (Math.abs(car.speed) < 20 && npcDist < 130) {
               const cdKey = `arrive-${id}-${car.id}`;
@@ -4069,10 +4081,13 @@ export function HackCityWorld({
             p.y / SCALE
           );
         } else {
-          let {vx, vy} = walkInput(cameraCtrl.follow, up, down, left, right, manualOrbit);
+          const manualMove = up || down || left || right;
+          const walk = steerWalkInput(p.angle, up, down, left, right, dt);
+          let {vx, vy} = walk;
+          if (manualMove) p.angle = walk.angle;
           const blocked = walkerBlocked('player', PLAYER_RADIUS, isCheckpoint);
           let autoDistance = Infinity;
-          if (!vx && !vy && waypointRef.current && !isLockedUp) {
+          if (!manualMove && waypointRef.current && !isLockedUp) {
             const route = routePoint('player', p, waypointRef.current, blocked, nowMs);
             if (route.done) { waypointRef.current = null; routesRef.current.delete('player'); }
             else if (route.point) {
@@ -4080,7 +4095,7 @@ export function HackCityWorld({
               autoDistance = Math.hypot(dx, dy);
               if (autoDistance > 0) { vx = dx / autoDistance; vy = dy / autoDistance; }
             }
-          } else if (vx || vy) {
+          } else if (manualMove) {
             waypointRef.current = null; routesRef.current.delete('player');
           }
 
@@ -4117,7 +4132,7 @@ export function HackCityWorld({
               frameDyn.update('player', circle(p.x, p.y, PLAYER_RADIUS));
               if (movement.hit && movement.distance < step * .45) replanIfBlocked('player', nowMs);
             }
-            if (Math.hypot(p.x-frameStartX,p.y-frameStartY) > .01) p.angle = Math.atan2(p.y-frameStartY,p.x-frameStartX);
+            if (!manualMove && Math.hypot(p.x-frameStartX,p.y-frameStartY) > .01) p.angle = Math.atan2(p.y-frameStartY,p.x-frameStartX);
             p.walkCycle += dt * (canSprint || espressoActive || staminaSurgeActive ? 13.5 : 9.5);
 
             // Articulated 3D Walk Stride
@@ -5471,7 +5486,7 @@ export function HackCityWorld({
       } else {
       const dx = p.x - frameStartX, dz = p.y - frameStartY;
       const moved = Math.hypot(dx, dz) > .025;
-      const turned = !!activeCar && Math.abs(wrapAngle(p.angle - frameStartAngle)) > .005;
+      const turned = Math.abs(wrapAngle(p.angle - frameStartAngle)) > .0001;
       updateFollowCamera(cameraCtrl.follow, {
         heading: p.angle, moved: moved || turned,
         subject: activeCar ? activeCar.id : 'walk', driving: !!activeCar,
@@ -6486,7 +6501,9 @@ export function HackCityWorld({
                 Controls
               </div>
               {[
-                ['WASD / Click', 'Move'],
+                ['W / S or ↑ / ↓', 'Forward / Back'],
+                ['A / D or ← / →', 'Hold to Turn'],
+                ['Click', 'Walk to Point'],
                 ['Right-Drag', 'Orbit Camera'],
                 ['E', 'Talk / Interact'],
                 ['F', 'Enter / Exit Car'],

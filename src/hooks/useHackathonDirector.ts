@@ -1,3 +1,4 @@
+import { isPoliceCollisionIncident } from '../game/drivingRules';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   activeObjective,
@@ -43,7 +44,7 @@ function load():Board{
           ?{...m,status:'failed' as const,finishedAt:now}
           :m
       );
-      return {...v,incidents:v.incidents.slice(-40),missions,scoreRecords:v.scoreRecords.slice(-10)};
+      return {...v,incidents:v.incidents.filter(i=>isPoliceCollisionIncident(i.kind)).slice(-40),missions,scoreRecords:v.scoreRecords.slice(-10)};
     }
   }catch{/* no local storage */}
   return fresh();
@@ -106,7 +107,9 @@ export function useHackathonDirector(options:{
   const report=useCallback(async(kind:IncidentKind,description:string)=>{
     if(kind==='crash'){
       violateModifier('no_crash','Clean Chassis (Vehicle crash detected)');
+      return; // Vehicle damage is not a police case.
     }
+    if (kind !== 'city_event' && !isPoliceCollisionIncident(kind)) return;
     const position=posRef.current;if(!position)return;
     const now=Date.now(),previous=lastIncident.current.get(kind)||0;
     if(now-previous<(kind==='city_event'?20000:kind==='speeding'?18000:2500))return;
@@ -123,7 +126,7 @@ export function useHackathonDirector(options:{
     }catch{decision=fallbackDecision(input)}
     if(token!==session.current)return;
     const incident:Incident={...input,...decision,id:id(),createdAt:now,source,model};
-    update(s=>({...s,incidents:[...s.incidents,incident].sort((a,b)=>a.createdAt-b.createdAt).slice(-40)}));
+    if (isPoliceCollisionIncident(kind)) update(s=>({...s,incidents:[...s.incidents,incident].sort((a,b)=>a.createdAt-b.createdAt).slice(-40)}));
     if(epoch===heatEpoch.current&&!opt.current.locked&&now>=lastAppliedTime.current){lastAppliedTime.current=now;if(kind!=='city_event')setActiveStrategy(incident.strategy);opt.current.applyDecision(incident,epoch);}
     setPending(n=>Math.max(0,n-1));
   },[context,update,violateModifier]);
