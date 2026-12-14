@@ -205,7 +205,7 @@ export function playNitroBoostSound(isUpgraded = false): void {
   turbine.stop(now + dur + 0.02);
 }
 
-/** Crisp VCPD police cruiser siren wail pulse whenever wantedLevel > 0 */
+/** Crisp HCPD police cruiser siren wail pulse whenever wantedLevel > 0 */
 export function playPoliceSirenPulse(highTone = true, intensity = 1): void {
   const ctx = getAudioContext();
   if (!ctx) return;
@@ -356,7 +356,7 @@ export function playFinaleUnlockSound(): void {
   }
 }
 
-/** Heavy metallic jail cell gate slam sound when locked in VCPD Lockup */
+/** Heavy metallic jail cell gate slam sound when locked in HCPD Lockup */
 export function playLockupSlamSound(): void {
   const ctx = getAudioContext();
   if (!ctx) return;

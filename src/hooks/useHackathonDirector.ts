@@ -1,3 +1,4 @@
+import { normalizePoliceBranding, normalizePoliceBrandingText } from '../utils/policeBranding';
 import { isPoliceCollisionIncident } from '../game/drivingRules';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -36,7 +37,7 @@ type Board={incidents:Incident[];missions:MissionRun[];xp:number;scoreRecords:{s
 const fresh=():Board=>({incidents:[],missions:[],xp:0,scoreRecords:[]});
 function load():Board{
   try{
-    const v=JSON.parse(localStorage.getItem(KEY)||'null') as Board|null;
+    const v=JSON.parse(normalizePoliceBrandingText(localStorage.getItem(KEY)||'null')) as Board|null;
     if(v&&Array.isArray(v.incidents)&&Array.isArray(v.missions)&&Number.isFinite(v.xp)&&Array.isArray(v.scoreRecords)){
       const now=Date.now();
       const missions=v.missions.slice(-40).map(m=>
@@ -54,7 +55,7 @@ async function post(path:string,body:unknown){
   try{
     const response=await fetch(buildApiUrl(path),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:ctrl.signal});
     if(!response.ok)throw new Error('Director unavailable');
-    return await response.json();
+    return normalizePoliceBranding(await response.json());
   }finally{clearTimeout(t)}
 }
 const id=()=>globalThis.crypto?.randomUUID?.()??`${Date.now()}-${Math.random().toString(36).slice(2)}`;

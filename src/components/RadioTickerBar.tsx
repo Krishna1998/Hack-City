@@ -70,7 +70,7 @@ export function RadioTickerBar({
         id: 'rep-notorious',
         tag: 'CRIME DESK',
         tagClass: 'text-amber-300',
-        text: `Streets on edge (Rep ${cityReputation}): VCPD flags reckless activity across Vice Strip and the Harbor sector.`,
+        text: `Streets on edge (Rep ${cityReputation}): HCPD flags reckless activity across Vice Strip and the Harbor sector.`,
       });
     } else if (cityReputation >= 45) {
       list.push({
@@ -92,9 +92,9 @@ export function RadioTickerBar({
     if (wantedLevel > 0) {
       list.push({
         id: 'wanted-live',
-        tag: 'VCPD SCANNER',
+        tag: 'HCPD SCANNER',
         tagClass: 'text-rose-400',
-        text: `Active ${wantedLevel}★ VCPD pursuit underway — patrol cruisers converging downtown.`,
+        text: `Active ${wantedLevel}★ HCPD pursuit underway — patrol cruisers converging downtown.`,
       });
     }
 
@@ -103,7 +103,7 @@ export function RadioTickerBar({
         id: 'eff-arrested',
         tag: 'BREAKING',
         tagClass: 'text-emerald-300',
-        text: 'Harbor Pier 9 sting succeeds! VCPD intercepts the Downtown Bank Heist getaway speedboat.',
+        text: 'Harbor Pier 9 sting succeeds! HCPD intercepts the Downtown Bank Heist getaway speedboat.',
       });
     } else if (worldEffects.pier9StingActive) {
       list.push({

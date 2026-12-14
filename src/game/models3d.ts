@@ -295,7 +295,7 @@ export function createStreetLamp3D(colorHex: string): THREE.Group {
 }
 
 /**
- * 3D Realistic Tactical VCPD Police Helicopter patrolling overhead during Bank Heist
+ * 3D Realistic Tactical HCPD Police Helicopter patrolling overhead during Bank Heist
  */
 export function createPoliceChopper3D(): {
   group: THREE.Group;
@@ -337,7 +337,7 @@ export function createPoliceChopper3D(): {
   canopy.scale.set(0.92, 0.64, 1.25);
   canopy.position.set(0, 0.16, 1.55);
 
-  // VCPD crisp white side fuselage accent stripes
+  // HCPD crisp white side fuselage accent stripes
   for (const side of [-1, 1]) {
     const sideStripe = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.22, 3.0), stripeMat);
     sideStripe.position.set(side * 1.03, -0.05, 0.0);
@@ -757,8 +757,8 @@ export interface PoliceLockupRig {
 }
 
 /**
- * Composite 3D VCPD Police Holding Cell / Lockup (concrete plinth, steel bars,
- * reinforced back wall, roof frame, neon VCPD LOCKUP sign, and siren beacons).
+ * Composite 3D HCPD Police Holding Cell / Lockup (concrete plinth, steel bars,
+ * reinforced back wall, roof frame, neon HCPD LOCKUP sign, and siren beacons).
  */
 export function createPoliceLockupCell3D(maxAnisotropy: number): PoliceLockupRig {
   const group = new THREE.Group();
@@ -858,8 +858,8 @@ export function createPoliceLockupCell3D(maxAnisotropy: number): PoliceLockupRig
     group.add(cross);
   }
 
-  // Illuminated "VCPD LOCKUP" neon signboard facing Ocean Drive (-X)
-  const signTex = createNeonSignTexture('VCPD LOCKUP', '#EF4444', maxAnisotropy);
+  // Illuminated "HCPD LOCKUP" neon signboard facing Ocean Drive (-X)
+  const signTex = createNeonSignTexture('HCPD LOCKUP', '#EF4444', maxAnisotropy);
   const sign = new THREE.Mesh(
     new THREE.PlaneGeometry(7.2, 1.55),
     new THREE.MeshBasicMaterial({ map: signTex })

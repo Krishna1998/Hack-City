@@ -96,7 +96,7 @@ export function DirectorToolbar({director,onOpen,player}:{director:Director;onOp
     </div>}
   </div>;
 }
-const QUEST_PRESETS=['Harbor smuggling ring','Midnight neon drift','VCPD signal tap','Storm relief run'];
+const QUEST_PRESETS=['Harbor smuggling ring','Midnight neon drift','HCPD signal tap','Storm relief run'];
 export function DirectorConsole({director,tab,onTab,onClose,player}:{director:Director;tab:ConsoleTab;onTab:(tab:ConsoleTab)=>void;onClose:()=>void;player:PlayerState}){
   const [category,setCategory]=useState<Category>('Racing'),[difficulty,setDifficulty]=useState<Difficulty>('Medium'),[preference,setPreference]=useState('');
   const [choice,setChoice]=useState(0),[modifiers,setModifiers]=useState<MissionModifierId[]>([]),[selected,setSelected]=useState<string>(),[clock,setClock]=useState(Date.now());

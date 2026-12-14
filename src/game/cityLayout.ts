@@ -391,10 +391,10 @@ export const BUILDINGS: CityBuilding[] = [
     wallColor: '#120D20',
     heightOffset: 18,
   },
-  // Leaves x: 1960..2155 completely clear for the VCPD Lockup Cell & Precinct Courtyard!
+  // Leaves x: 1960..2155 completely clear for the HCPD Lockup Cell & Precinct Courtyard!
   {
-    id: 'vcpd-hq',
-    label: 'VCPD CENTRAL HQ',
+    id: 'hcpd-hq',
+    label: 'HCPD CENTRAL HQ',
     x: 2165,
     y: 1010,
     w: 195,

@@ -105,8 +105,8 @@ export const CITY_DESTINATIONS: LandmarkDestination[] = [
     connectTo: ['g_7_4', 'g_8_4'],
   },
   {
-    id: 'vcpd_hq',
-    label: 'VCPD Central HQ',
+    id: 'hcpd_hq',
+    label: 'HCPD Central HQ',
     x: 2150,
     y: 1268,
     connectTo: ['g_5_4', 'g_6_4'],
@@ -480,8 +480,8 @@ export function pickAutonomousRoutine(
   const scheduleByNpc: Record<NpcId, LandmarkDestination[]> = {
     marco: [byId.neon_garage, byId.midnight_cafe, byId.marina_lounge, byId.pier9_dock, byId.night_market],
     elena: [byId.midnight_cafe, byId.mercy_clinic, byId.vice_vinyl, byId.mega_mall, byId.night_market],
-    marcus: [byId.rooftop_overlook, byId.downtown_bank, byId.vcpd_hq, byId.starlight_casino, byId.neon_garage],
-    meera: [byId.mercy_clinic, byId.midnight_cafe, byId.mega_mall, byId.night_market, byId.vcpd_hq],
+    marcus: [byId.rooftop_overlook, byId.downtown_bank, byId.hcpd_hq, byId.starlight_casino, byId.neon_garage],
+    meera: [byId.mercy_clinic, byId.midnight_cafe, byId.mega_mall, byId.night_market, byId.hcpd_hq],
     aarav: [byId.palm_arcade, byId.midnight_cafe, byId.sunset_cinema, byId.cybertech_hq, byId.mega_mall],
     zoya: [byId.marina_lounge, byId.sunset_cinema, byId.starlight_casino, byId.east_bay_resort, byId.night_market],
     rohan: [byId.starlight_casino, byId.skyline_heights, byId.east_bay_resort, byId.night_market, byId.marina_lounge],

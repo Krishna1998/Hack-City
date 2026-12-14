@@ -125,7 +125,7 @@ export function buildOfflineNpcReply(params: {
   } else if (/police|cop|heat|wanted|marcus|siren|lockdown/.test(lower)) {
     reply =
       world.cityEvent === 'Quiet Night'
-        ? `Patrols are light right now (${cityTime}), but VCPD drones still sweep ${profile.districtTag} if you push your luck.`
+        ? `Patrols are light right now (${cityTime}), but HCPD drones still sweep ${profile.districtTag} if you push your luck.`
         : `City alert is active: ${world.cityEvent}. Keep your head low around ${profile.location} and watch the intersections.`;
     emotion = 'Suspicious';
     trustChange = 1;

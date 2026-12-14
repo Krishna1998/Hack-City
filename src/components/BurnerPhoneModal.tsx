@@ -17,7 +17,7 @@ const CATEGORY_META: Record<
   { label: string; colorClass: string }
 > = {
   tip: { label: 'Street Tip', colorClass: 'text-cyan-300' },
-  warning: { label: 'VCPD Warning', colorClass: 'text-amber-300' },
+  warning: { label: 'HCPD Warning', colorClass: 'text-amber-300' },
   gossip: { label: 'Gossip Chain', colorClass: 'text-fuchsia-300' },
   lie_caught: { label: 'Lie Exposed', colorClass: 'text-rose-400' },
   goal: { label: 'Personal Agenda', colorClass: 'text-emerald-300' },

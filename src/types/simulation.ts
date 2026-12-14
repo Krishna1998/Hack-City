@@ -255,7 +255,7 @@ export type QuestLandmarkId =
   | 'sunset_cinema'
   | 'mega_mall'
   | 'east_bay_resort'
-  | 'vcpd_hq'
+  | 'hcpd_hq'
   | 'skyline_heights'
   | 'apex_office';
 

@@ -39,7 +39,7 @@ const AUTO_QUEST_POOL: AutoQuestTemplate[] = [
     key: 'getaway-cyber-chip',
     giverNpcId: 'marco',
     title: 'Hot ECU Getaway Run',
-    objectiveText: 'VCPD spotted our parts drop! Evade police heat and reach Harbor Pier 9 within 70 seconds.',
+    objectiveText: 'HCPD spotted our parts drop! Evade police heat and reach Harbor Pier 9 within 70 seconds.',
     targetLandmark: 'pier9',
     rewardSummary: '+260₡ Getaway Bonus & +12 Vikram Trust',
     speechLine: 'Cops are sniffing around the garage! Burn rubber to Harbor Pier 9 in 70s and lose the heat!',
@@ -64,7 +64,7 @@ const AUTO_QUEST_POOL: AutoQuestTemplate[] = [
     key: 'getaway-casino-escape',
     giverNpcId: 'elena',
     title: 'Starlight Casino Getaway',
-    objectiveText: 'High-heat courier dash! Evade VCPD patrols and reach Starlight Casino within 85 seconds.',
+    objectiveText: 'High-heat courier dash! Evade HCPD patrols and reach Starlight Casino within 85 seconds.',
     targetLandmark: 'starlight_casino',
     rewardSummary: '+240₡ Bonus & +12 Ananya Trust',
     speechLine: 'Patrols just flagged a delivery van—race the express package to Starlight Casino in 85s!',
@@ -89,10 +89,10 @@ const AUTO_QUEST_POOL: AutoQuestTemplate[] = [
     key: 'getaway-bank-extraction',
     giverNpcId: 'marcus',
     title: 'Black-Box Evidence Dash',
-    objectiveText: 'Rush the bank heist telemetry to VCPD Central HQ in under 70 seconds while dodging hostile patrols!',
-    targetLandmark: 'vcpd_hq',
+    objectiveText: 'Rush the bank heist telemetry to HCPD Central HQ in under 70 seconds while dodging hostile patrols!',
+    targetLandmark: 'hcpd_hq',
     rewardSummary: '+250₡ Tactical Bonus & +12 Arjun Trust',
-    speechLine: 'Dirty insiders are closing in—get this telemetry to VCPD Central HQ within 70 seconds!',
+    speechLine: 'Dirty insiders are closing in—get this telemetry to HCPD Central HQ within 70 seconds!',
     questType: 'getaway',
     timeLimitSeconds: 70,
     heatOnStart: 2,
@@ -135,7 +135,7 @@ const AUTO_QUEST_POOL: AutoQuestTemplate[] = [
     objectiveText: 'Pick up an unlocked twin-turbo tuning chip from the courier outside Cybertech HQ.',
     targetLandmark: 'cybertech_hq',
     rewardSummary: '+120 CR, +12 Vikram Trust & City Rep',
-    speechLine: 'Got a hot twin-turbo ECU waiting outside Cybertech HQ—fetch it before VCPD sniffs it out!',
+    speechLine: 'Got a hot twin-turbo ECU waiting outside Cybertech HQ—fetch it before HCPD sniffs it out!',
   },
   {
     key: 'marco-casino-rims',
@@ -187,13 +187,13 @@ const AUTO_QUEST_POOL: AutoQuestTemplate[] = [
 
   // Inspector Arjun (Undercover Cop)
   {
-    key: 'marcus-vcpd-briefcase',
+    key: 'marcus-hcpd-briefcase',
     giverNpcId: 'marcus',
     title: 'Encrypted Case File Drop',
-    objectiveText: 'Drop off an encrypted heist evidence drive at the VCPD Central HQ dead-drop.',
-    targetLandmark: 'vcpd_hq',
+    objectiveText: 'Drop off an encrypted heist evidence drive at the HCPD Central HQ dead-drop.',
+    targetLandmark: 'hcpd_hq',
     rewardSummary: '+120 CR, +12 Arjun Trust & City Rep',
-    speechLine: 'I cannot blow my cover—deliver this encrypted case drive to VCPD Central HQ quietly.',
+    speechLine: 'I cannot blow my cover—deliver this encrypted case drive to HCPD Central HQ quietly.',
   },
   {
     key: 'marcus-casino-plate',
@@ -379,7 +379,7 @@ const AUTO_QUEST_POOL: AutoQuestTemplate[] = [
     objectiveText: 'Observe security sightlines around Downtown Bank Plaza for Devika’s offshore syndicate audit.',
     targetLandmark: 'downtown_bank',
     rewardSummary: '+165 CR Retainer & +12 Devika Trust',
-    speechLine: 'Take a poised stroll past Downtown Bank Plaza and note how thin VCPD’s perimeter really is.',
+    speechLine: 'Take a poised stroll past Downtown Bank Plaza and note how thin HCPD’s perimeter really is.',
     bonusCredits: 165,
   },
   // Captain Tariq Siddiqui (Harbor Smuggler)
@@ -503,7 +503,7 @@ export function generateAutomaticSideQuest(params: {
     }
   }
 
-  // Slight bias toward Bank/VCPD errands during Bank Heist or Checkpoint Lockdown
+  // Slight bias toward Bank/HCPD errands during Bank Heist or Checkpoint Lockdown
   if (
     !params.forceTimedAction &&
     params.cityEvent === 'Downtown Bank Heist in Progress' &&
@@ -512,7 +512,7 @@ export function generateAutomaticSideQuest(params: {
     const heistMatches = candidates.filter(
       (t) =>
         t.targetLandmark === 'downtown_bank' ||
-        t.targetLandmark === 'vcpd_hq' ||
+        t.targetLandmark === 'hcpd_hq' ||
         t.targetLandmark === 'starlight_casino'
     );
     if (heistMatches.length > 0) candidates = heistMatches;

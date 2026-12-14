@@ -208,7 +208,7 @@ export function createAmbientTraffic():TrafficVehicle[] {
     {id:'traffic-11',x:3155,y:1480,vx:0,vy:-130,angle:-Math.PI/2,color:'#F59E0B',isPolice:false},
   ];
 }
-/** Priority indices so low night traffic stays balanced across civilian lanes and VCPD patrol routes. */
+/** Priority indices so low night traffic stays balanced across civilian lanes and HCPD patrol routes. */
 export const AMBIENT_TRAFFIC_PRIORITY: readonly number[] = [0, 4, 2, 5, 1, 6, 10, 3, 7, 8, 9, 11];
 
 /** Lower ambient road traffic during late-night hours (22:00–05:00) and ease in/out at dusk & dawn. */

@@ -274,7 +274,7 @@ export function recommendMissionSpec(ctx:DirectorContext):{category:Category;dif
     return {category:recent.includes('emergency intercept')?'Undercover Intel':'Emergency Intercept',difficulty,preference:`Tie into the Downtown Bank Heist chaos during ${ctx.weather||'tonight'}.`};
   }
   if(ctx.event==='Police Checkpoint Lockdown'){
-    return {category:recent.includes('undercover intel')?'Delivery':'Undercover Intel',difficulty,preference:`Weave around VCPD checkpoints under ${ctx.weather||'city lights'}.`};
+    return {category:recent.includes('undercover intel')?'Delivery':'Undercover Intel',difficulty,preference:`Weave around HCPD checkpoints under ${ctx.weather||'city lights'}.`};
   }
   if(ctx.weather==='Heavy Neon Rain'){
     return {category:recent.includes('rescue')?'Delivery':'Rescue',difficulty,preference:'Storm-drenched neon streets with urgent street-level stakes.'};
@@ -335,7 +335,7 @@ function buildTwist(rawTwist:unknown,sponsorNpcId:NpcId,objectives:Objective[],c
   const pushThroughXpBonus=[40,65,95][difficultyIdx]??65;
   return {
     fromNpcId,
-    alertText:clean(t.alertText,200)||`Heads up! VCPD scanners just pinged your drop zone—divert to ${label} for +${rerouteCreditBonus} CR or push through for bonus street cred!`,
+    alertText:clean(t.alertText,200)||`Heads up! HCPD scanners just pinged your drop zone—divert to ${label} for +${rerouteCreditBonus} CR or push through for bonus street cred!`,
     rerouteLabel:clean(t.rerouteLabel,44)||`Reroute to ${label.split(' ')[0]}`,
     rerouteConsequence:clean(t.rerouteConsequence,160)||`Divert the final step to ${label} for +${rerouteCreditBonus} bonus credits.`,
     rerouteDestination,

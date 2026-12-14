@@ -269,7 +269,7 @@ export const NPC_PROFILES: Record<NpcId, NpcProfile> = {
     accent: 'cyan',
     initialTrust: 35,
     initialEmotion: 'Suspicious',
-    secretTitle: 'VCPD Traffic-Grid Backdoor',
+    secretTitle: 'HCPD Traffic-Grid Backdoor',
     secretHint: 'Prove you hate corporate surveillance or mention Aarav’s drone to reach 60%+ Trust.',
     voice: {
       pitch: 1.08,
@@ -421,7 +421,7 @@ export const NPC_ORDER: NpcId[] = [
 
 export const DEFAULT_NPC_GOALS: Record<NpcId, string> = {
   marco:
-    'Keep VCPD heat away from Neon Docks Garage while protecting street-racing clients.',
+    'Keep HCPD heat away from Neon Docks Garage while protecting street-racing clients.',
   elena:
     'Keep Midnight Synth Café regulars safe while quietly piecing together late-night gossip.',
   marcus:
@@ -433,7 +433,7 @@ export const DEFAULT_NPC_GOALS: Record<NpcId, string> = {
   zoya:
     'Have your back across Hack City, roast bad drivers, and jump into whatever wild plan you ask her to do.',
   rohan:
-    'Catch the crew washing marked Downtown Bank bills at Starlight Casino before VCPD freezes his tables.',
+    'Catch the crew washing marked Downtown Bank bills at Starlight Casino before HCPD freezes his tables.',
   nisha:
     'Leak CyberTech’s illegal citywide surveillance grid while staying invisible to corporate hunters.',
   kabir:
@@ -468,7 +468,7 @@ export const INITIAL_PERSONAL_GOALS: Record<NpcId, NpcPersonalGoal> = {
     status: 'active',
   },
   marcus: {
-    title: 'Unmask the VCPD Patrol Mole',
+    title: 'Unmask the HCPD Patrol Mole',
     secretAgenda:
       'Inspector Arjun suspects a precinct insider leaked tonight’s Downtown Bank patrol rotation and needs street evidence to close the trap.',
     helpReward: 'Permanent Badge Cover (-2★ Clearance) + +25 City Rep + 180₡',
@@ -517,7 +517,7 @@ export const INITIAL_PERSONAL_GOALS: Record<NpcId, NpcPersonalGoal> = {
     secretAgenda:
       'Nisha stole half an encrypted key proving CyberTech HQ sells live citizen tracking feeds to dirty precinct insiders and needs a street runner to broadcast it.',
     helpReward: 'Permanent Signal Jammer Perks + 180₡ + +22 Trust',
-    sabotageConsequence: 'Nisha burns your burner-phone encryption and leaks your license plates to VCPD.',
+    sabotageConsequence: 'Nisha burns your burner-phone encryption and leaks your license plates to HCPD.',
     progress: 20,
     status: 'active',
   },
@@ -599,7 +599,7 @@ export const COMPANION_SKILLS: Record<NpcId, CompanionSkillProfile> = {
   marcus: {
     npcId: 'marcus',
     skillName: 'Undercover Badge Cover',
-    passiveDesc: 'VCPD units hesitate around Arjun, slowing arrest pressure.',
+    passiveDesc: 'HCPD units hesitate around Arjun, slowing arrest pressure.',
     activeLabel: 'Call Off Patrol (-2★)',
     activeDesc: 'Inspector Arjun flashes precinct clearance on radio, wiping up to 2 Wanted Stars.',
     cooldownSeconds: 45,
@@ -635,8 +635,8 @@ export const COMPANION_SKILLS: Record<NpcId, CompanionSkillProfile> = {
   nisha: {
     npcId: 'nisha',
     skillName: 'Zero-Day Signal Jammer',
-    passiveDesc: 'Scrambles VCPD license-plate scanners and buys extra seconds on stealth runs.',
-    activeLabel: 'Spoof VCPD Grid (-2★ Heat)',
+    passiveDesc: 'Scrambles HCPD license-plate scanners and buys extra seconds on stealth runs.',
+    activeLabel: 'Spoof HCPD Grid (-2★ Heat)',
     activeDesc: 'Nisha floods precinct dispatch with ghost pings, dropping up to 2 Wanted Stars.',
     cooldownSeconds: 45,
     requiredTrust: 55,
@@ -664,7 +664,7 @@ export const COMPANION_SKILLS: Record<NpcId, CompanionSkillProfile> = {
     skillName: 'Velvet Leverage',
     passiveDesc: 'Opens VIP shortcuts and negotiates premium payouts on high-stakes contracts.',
     activeLabel: 'VIP Retainer (+95₡ & -1★)',
-    activeDesc: 'Devika calls a resort fixer to smooth-talk VCPD (-1★ Heat) and wire +95₡.',
+    activeDesc: 'Devika calls a resort fixer to smooth-talk HCPD (-1★ Heat) and wire +95₡.',
     cooldownSeconds: 45,
     requiredTrust: 55,
   },
@@ -927,7 +927,7 @@ export function createInitialPhoneMessages(cityTime: string, now: number): Phone
       id: `phone-init-zoya-${now}`,
       fromNpcId: 'zoya',
       fromNpcName: 'Zoya Kapoor',
-      text: 'Oye hero, just synced your burner phone! Walk over to Marina Lounge or recruit me from chat—I can distract VCPD whenever things get spicy.',
+      text: 'Oye hero, just synced your burner phone! Walk over to Marina Lounge or recruit me from chat—I can distract HCPD whenever things get spicy.',
       category: 'companion',
       cityTime,
       createdAt: now - 12000,
@@ -939,7 +939,7 @@ export function createInitialPhoneMessages(cityTime: string, now: number): Phone
           trustEffect: 3,
         },
         {
-          label: 'Keep an eye on VCPD',
+          label: 'Keep an eye on HCPD',
           prompt: 'Watch the Marina patrol lanes for me while I check out the docks.',
           trustEffect: 2,
         },
@@ -998,7 +998,7 @@ export const INITIAL_NPC_RELATIONSHIPS: Record<
   [getNpcPairKey('meera', 'aarav')]: { affinity: 80, lastTopic: 'Keeping Chintu safe at night' },
   [getNpcPairKey('zoya', 'elena')]: { affinity: 78, lastTopic: 'Midnight iced latte gossip' },
   [getNpcPairKey('zoya', 'marco')]: { affinity: 52, lastTopic: 'Roasting loud exhaust tunes' },
-  [getNpcPairKey('zoya', 'marcus')]: { affinity: -18, lastTopic: 'Teasing VCPD patrol stops' },
+  [getNpcPairKey('zoya', 'marcus')]: { affinity: -18, lastTopic: 'Teasing HCPD patrol stops' },
   [getNpcPairKey('zoya', 'meera')]: { affinity: 66, lastTopic: 'Late-night checkups & snacks' },
   [getNpcPairKey('zoya', 'aarav')]: { affinity: 74, lastTopic: 'Rating Aarav’s drone stunts' },
   // New character web connecting all 12 Hack City residents
@@ -1058,7 +1058,7 @@ export const QUEST_LANDMARKS: Record<
   sunset_cinema: { label: 'Sunset Cinema', x: 895, y: 1802 },
   mega_mall: { label: 'Mega Synth Mall', x: 1525, y: 1802 },
   east_bay_resort: { label: 'East Bay Resort', x: 2810, y: 2022 },
-  vcpd_hq: { label: 'VCPD Central HQ', x: 2150, y: 1268 },
+  hcpd_hq: { label: 'HCPD Central HQ', x: 2150, y: 1268 },
   skyline_heights: { label: 'Skyline Financial Heights', x: 3228, y: 746 },
   apex_office: { label: "Apex Corp Office (Sid's Desk)", x: 3295, y: 185 },
 };
@@ -1219,7 +1219,7 @@ export function getWeatherChangeReaction(
   if (npcId === 'marcus') {
     return fromWeather === 'Heavy Neon Rain'
       ? 'Storm cleared—skyline visibility is back to 100%. No more hiding in the rain for suspects.'
-      : 'Heatwave broke into a clear night. VCPD choppers have clean sightlines across every district.';
+      : 'Heatwave broke into a clear night. HCPD choppers have clean sightlines across every district.';
   }
   if (npcId === 'meera') {
     return 'Clear skies and cool air—thank goodness, ER traffic should finally calm down a bit.';
@@ -1318,7 +1318,7 @@ export function getContextualQuickPrompts(
         "Clean build on that '86 muscle coupe—no badges here, I just respect real wrench work."
       );
       prompts.push(
-        "I'm not with VCPD. Heard a heavy-horsepower getaway rig rolled out of the docks tonight—who paid for the tune?"
+        "I'm not with HCPD. Heard a heavy-horsepower getaway rig rolled out of the docks tonight—who paid for the tune?"
       );
     } else {
       prompts.push(
@@ -1376,7 +1376,7 @@ export function getContextualQuickPrompts(
     return [
       'Come with me babe—follow me around Hack City and ride shotgun!',
       'Babe, drop a quick street dance right here and hype me up!',
-      'If VCPD cops chase us, can you distract them—and got any hot chai to heal me?',
+      'If HCPD cops chase us, can you distract them—and got any hot chai to heal me?',
     ];
   }
 
@@ -1413,8 +1413,8 @@ export function getContextualQuickPrompts(
   if (npcId === 'nisha') {
     return [
       !secretUnlocked
-        ? 'No corporate badges here, Nisha—Aarav said you are the best netrunner in Hack City. What did you intercept on VCPD’s grid?'
-        : 'Can you jam VCPD’s traffic scanners for me right now so I can slip past patrols?',
+        ? 'No corporate badges here, Nisha—Aarav said you are the best netrunner in Hack City. What did you intercept on HCPD’s grid?'
+        : 'Can you jam HCPD’s traffic scanners for me right now so I can slip past patrols?',
       'Tell me honestly—what is CyberTech HQ really hiding behind that shiny glass tower?',
       'Are you still feeding encrypted leaks to Inspector Arjun on the rooftop?',
     ];
@@ -1454,7 +1454,7 @@ export function getContextualQuickPrompts(
     return [
       !secretUnlocked
         ? 'Respect to the sea code, Captain—I am no cop. What is really pulling into Harbor Pier 9 at 02:30 AM?'
-        : 'Fire a coastal harbor flare for me, Captain—I need VCPD eyes off my back!',
+        : 'Fire a coastal harbor flare for me, Captain—I need HCPD eyes off my back!',
       'Vikram at Neon Docks Garage speaks highly of you—how long have you two run these waters?',
       'Rough night out on the bay—how do you stay two steps ahead of Inspector Arjun’s patrols?',
     ];

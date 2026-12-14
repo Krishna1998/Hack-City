@@ -1,3 +1,4 @@
+import { normalizePoliceBrandingText } from '../utils/policeBranding';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
@@ -620,10 +621,10 @@ export function LiveCommsPanel({
             typeof data.text === 'string'
           ) {
             npcDraftRef.current = `${npcDraftRef.current}${data.text}`;
-            setLiveNpcDraft(npcDraftRef.current);
+            setLiveNpcDraft(normalizePoliceBrandingText(npcDraftRef.current));
           } else if (data.type === 'turnComplete') {
             const finalUser = userDraftRef.current.trim();
-            const finalNpc = npcDraftRef.current.trim();
+            const finalNpc = normalizePoliceBrandingText(npcDraftRef.current.trim());
             if (finalUser || finalNpc) {
               const items: LiveCaptionItem[] = [];
               if (finalUser) {

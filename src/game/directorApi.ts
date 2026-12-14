@@ -1,3 +1,4 @@
+import { normalizePoliceBranding, POLICE_BRANDING_INSTRUCTION } from '../utils/policeBranding';
 /** Server-only API for the fictional simulation. No model output controls real-world systems. */
 import type { Express, Request, Response } from 'express';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
@@ -29,7 +30,7 @@ export function registerDirectorRoutes(app:Express, getClient:()=>GoogleGenAI, m
         try {
           const isGemini4=model.startsWith('gemini-4-');
           const config:Record<string,unknown>={
-            systemInstruction:prompt,
+            systemInstruction:POLICE_BRANDING_INSTRUCTION+"\n"+prompt,
             responseMimeType:'application/json',
             responseSchema:schema,
             httpOptions:{timeout:20000},
@@ -38,7 +39,7 @@ export function registerDirectorRoutes(app:Express, getClient:()=>GoogleGenAI, m
             config.thinkingConfig={thinkingLevel:ThinkingLevel.LOW};
           }
           const response = await ai.models.generateContent({model,contents:JSON.stringify(data),config});
-          const parsed=validate(parseJsonResponse(response.text),model);
+          const parsed=validate(normalizePoliceBranding(parseJsonResponse(response.text)),model);
           if(parsed)return parsed;
           console.warn('[director] schema validation failed for model',model);
         }catch(error){

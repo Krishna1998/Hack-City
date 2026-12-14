@@ -315,7 +315,7 @@ function getAmbientBark(
     if (id === 'marco') return 'Too much heat on the docks tonight…';
     if (id === 'meera') return 'Stay calm—are there more injured people downtown?!';
     if (id === 'aarav') return 'Whoa, those sirens are scary… I hope Mom doesn’t see me!';
-    if (id === 'rohan') return 'VCPD scanners near Casino Row—everybody stay cool!';
+    if (id === 'rohan') return 'HCPD scanners near Casino Row—everybody stay cool!';
     if (id === 'nisha') return 'Corporate sweep drones incoming—kill your signal now!';
     if (id === 'kabir') return 'Everyone behind the stalls—keep the market safe!';
     if (id === 'maya') return 'Whoa—okay, this shoot just got WAY too real!';
@@ -371,12 +371,12 @@ function getAmbientBark(
   }
   if (cityEvent === 'Police Checkpoint Lockdown') {
     if (id === 'zoya') return 'Cops locking the strip? Chill scenes babe, I’ll distract them anytime!';
-    if (id === 'marco') return 'VCPD locked the bridges. Bad night for loud exhausts.';
+    if (id === 'marco') return 'HCPD locked the bridges. Bad night for loud exhausts.';
     if (id === 'elena') return 'Checkpoint lights everywhere tonight…';
     if (id === 'meera') return 'Ambulances can barely get through these checkpoints…';
     if (id === 'aarav') return 'Police barricades everywhere! Feels like an arcade level!';
     if (id === 'rohan') return 'Checkpoints slow down my high rollers—bad for business.';
-    if (id === 'nisha') return 'VCPD plate-scanners at every intersection—I can spoof them if you ask.';
+    if (id === 'nisha') return 'HCPD plate-scanners at every intersection—I can spoof them if you ask.';
     if (id === 'kabir') return 'Barricades won’t stop hungry folks from finding good street noodles.';
     if (id === 'maya') return 'Flashing blue barricades against pink neon—insane cinematic tension!';
     if (id === 'devika') return 'Checkpoints are terribly inconvenient for private deliveries.';
@@ -1066,7 +1066,7 @@ function getFriendlyCitizenLine(
   const def = CITIZEN_DEFS.find((d) => d.id === citId);
   if (wantedLevel >= 2) {
     return isDirectChat
-      ? 'Whoa—VCPD sirens are right on you! Stay safe and duck into a side alley!'
+      ? 'Whoa—HCPD sirens are right on you! Stay safe and duck into a side alley!'
       : 'Whoa, police sirens! Keep your head down!';
   }
   if (inCarName && !isDirectChat) {
@@ -1120,7 +1120,7 @@ function getDistrictLabel(x: number, y: number): string {
   if (y >= 1300 && x < 670) return 'Pier 9 Customs District';
   if (y >= 1300 && x < 1920) return 'Sunset Strip · Synth Mall';
   if (y >= 1300) return 'Bayview Coastal Towers';
-  if (x >= 1920 && y >= 960) return 'VCPD Central Precinct';
+  if (x >= 1920 && y >= 960) return 'HCPD Central Precinct';
   if (x >= 1920) return 'Palm Grand Strip';
   if (y > 960 && x < 700) return 'Neon Docks · Garage';
   if (y < 420 && x < 680) return 'Downtown Bank Plaza';
@@ -2104,7 +2104,7 @@ export function HackCityWorld({
     } else if (zoyaCommandSignal.action === 'zoya_distract_cops') {
       zoyaDistractUntilRef.current = now + 5500;
       arrestProgressRef.current = 0;
-      zoya.activityLabel = 'Distracting VCPD!';
+      zoya.activityLabel = 'Distracting HCPD!';
       zoya.barkText = 'OYE OFFICER!! Someone stole my scooter down Palm Ave—chase THEM!';
       zoya.barkUntil = now + 6000;
       zoya.lastBarkAt = now;
@@ -2797,7 +2797,7 @@ export function HackCityWorld({
       return citizen;
     });
 
-    // 3D VCPD Precinct Lockup Holding Cell (East Waterfront Precinct Lot) — frustum-culled
+    // 3D HCPD Precinct Lockup Holding Cell (East Waterfront Precinct Lot) — frustum-culled
     const policeLockup = createPoliceLockupCell3D(maxAniso);
     policeLockup.group.position.set(LOCKUP_POS.x / SCALE, 0, LOCKUP_POS.y / SCALE);
     batchRig(policeLockup);addCullable(policeLockup.group, 14, 3);
@@ -2831,7 +2831,7 @@ export function HackCityWorld({
     // Hidden interior floors otherwise still traverse large mesh hierarchies each frame.
     [apexOfficeInterior.interiorGroup,apexOfficeInterior.upperFloorsGroup,palmGrandHotel.interiorGroup,palmGrandHotel.upperFloorsGroup].forEach(skipHiddenMatrices);
 
-    // 4 Dedicated 3D VCPD Police Pursuit Cruisers (scale dynamically across 1-5 Wanted Stars!)
+    // 4 Dedicated 3D HCPD Police Pursuit Cruisers (scale dynamically across 1-5 Wanted Stars!)
     const pursuitList: PolicePursuitUnit[] = [0, 1, 2, 3].map((idx) => {
       const rig = createVehicleModel({
         bodyHex: '#090F1E',
@@ -2842,7 +2842,7 @@ export function HackCityWorld({
       rig.group.visible = false;
       batchRig(rig);addCullable(rig.group,10,2,false,createDistanceCar('#090F1E','#38BDF8',false,shadowTex,true));
       return {
-        id: `vcpd-pursuit-${idx}`,
+        id: `hcpd-pursuit-${idx}`,
         active: false,
         x: idx % 2 === 0 ? 585 : 1210,
         y: idx < 2 ? 325 : 870,
@@ -3419,7 +3419,7 @@ export function HackCityWorld({
       const wantedLevel = playerStateRef.current.wantedLevel ?? 0;
       const isLockedUp = (playerStateRef.current.lockupUntil ?? 0) > nowMs;
 
-      // Handle Release from VCPD Lockup when sentence finishes or bail is paid!
+      // Handle Release from HCPD Lockup when sentence finishes or bail is paid!
       if (wasLockedUpRef.current && !isLockedUp) {
         wasLockedUpRef.current = false;
         playerRef.current.x = LOCKUP_RELEASE_POS.x;
@@ -3433,7 +3433,7 @@ export function HackCityWorld({
           playerRef.current.inVehicleId = null;
           onVehicleChangeRef.current?.(null);
         }
-        // Keep player inside the iron bars of the VCPD Lockup Cell
+        // Keep player inside the iron bars of the HCPD Lockup Cell
         const distFromCell = Math.hypot(
           playerRef.current.x - LOCKUP_POS.x,
           playerRef.current.y - LOCKUP_POS.y
@@ -3446,7 +3446,7 @@ export function HackCityWorld({
         }
       }
 
-      // Flash VCPD Lockup Precinct Roof Beacons & pulse Apex Corp Office Plaza monitors + Chai ring
+      // Flash HCPD Lockup Precinct Roof Beacons & pulse Apex Corp Office Plaza monitors + Chai ring
       {
         const lockFlash = Math.floor(elapsed * (isLockedUp || wantedLevel > 0 ? 8 : 2.5)) % 2 === 0;
         (policeLockup.redBeacon.material as THREE.MeshStandardMaterial).emissiveIntensity =
@@ -4122,7 +4122,7 @@ export function HackCityWorld({
             const dy = (vy / mag) * step;
 
             if (isLockedUp) {
-              // Allow pacing inside the iron-barred VCPD Lockup cell only
+              // Allow pacing inside the iron-barred HCPD Lockup cell only
               p.x = THREE.MathUtils.clamp(p.x + dx, LOCKUP_POS.x - 22, LOCKUP_POS.x + 18);
               p.y = THREE.MathUtils.clamp(p.y + dy, LOCKUP_POS.y - 22, LOCKUP_POS.y + 22);
             } else {
@@ -4322,8 +4322,8 @@ export function HackCityWorld({
           agent.y = safe.y;
           agent.barkText = isLockedUp
             ? id === 'zoya'
-              ? 'VCPD grabbed you?! I’ll wait right outside the precinct, babe!'
-              : 'VCPD locked you up—I’ll wait outside the precinct!'
+              ? 'HCPD grabbed you?! I’ll wait right outside the precinct, babe!'
+              : 'HCPD locked you up—I’ll wait outside the precinct!'
             : id === 'zoya'
               ? 'Okay we survived your driving—10/10 thriller movie, babe!'
               : 'Alright, I’m out. Lead the way!';
@@ -4341,7 +4341,7 @@ export function HackCityWorld({
           agent.activityLabel = `Walking near ${getNearestLandmarkLabel(agent.x, agent.y)}`;
         }
 
-        // Dynamic Police Chase Reactions when VCPD sirens scream past
+        // Dynamic Police Chase Reactions when HCPD sirens scream past
         const chaseNearby = activeWantedLevel > 0 && dist < 245 && id !== 'marcus';
         if (
           chaseNearby &&
@@ -4351,17 +4351,17 @@ export function HackCityWorld({
         ) {
           agent.barkText =
             id === 'zoya'
-              ? 'Babe VCPD is on us!! Tap Distract Cops & I’ll handle them!'
+              ? 'Babe HCPD is on us!! Tap Distract Cops & I’ll handle them!'
               : id === 'aarav'
-                ? 'WHOA!! VCPD police chase right here!! Look at those sirens!'
+                ? 'WHOA!! HCPD police chase right here!! Look at those sirens!'
                 : id === 'meera'
                   ? 'Watch out—police chase! Everybody clear the sidewalk!'
                   : id === 'elena'
-                    ? 'Oh no—VCPD is right behind you! Stay away from the café!'
+                    ? 'Oh no—HCPD is right behind you! Stay away from the café!'
                     : id === 'rohan'
                       ? 'Keep those sirens off Starlight’s velvet carpet, high roller!'
                       : id === 'nisha'
-                        ? 'VCPD’s pinging your plates—duck into a blind spot!'
+                        ? 'HCPD’s pinging your plates—duck into a blind spot!'
                         : id === 'kabir'
                           ? 'Whoa! Watch the spice stalls, dost—shake those cruisers!'
                           : id === 'maya'
@@ -4369,10 +4369,10 @@ export function HackCityWorld({
                             : id === 'devika'
                               ? 'Sirens on East Bay? Dreadfully loud—lose them immediately.'
                               : id === 'tariq'
-                                ? 'Don’t drag VCPD heat onto Harbor Pier 9, sailor!'
+                                ? 'Don’t drag HCPD heat onto Harbor Pier 9, sailor!'
                                 : id === 'sid'
-                                  ? 'Arre bhai! Don’t park VCPD sirens outside Apex Corp—HR is watching!'
-                                  : 'Too much VCPD heat! Get that chase away from my garage!';
+                                  ? 'Arre bhai! Don’t park HCPD sirens outside Apex Corp—HR is watching!'
+                                  : 'Too much HCPD heat! Get that chase away from my garage!';
           agent.barkUntil = nowMs + 4800;
           agent.lastBarkAt = nowMs;
         } else if (
@@ -4596,7 +4596,7 @@ export function HackCityWorld({
                   summary: `Dr. Meera Nair rushed to ${getNearestLandmarkLabel(agent.emergencyX, agent.emergencyY)} and treated an accident victim.`,
                 });
               } else {
-                agent.barkText = 'Tire marks logged—dispatching evidence to VCPD.';
+                agent.barkText = 'Tire marks logged—dispatching evidence to HCPD.';
                 agent.barkUntil = nowMs + 4800;
                 agent.lastBarkAt = nowMs;
                 onNpcEmergencyActionRef.current?.({
@@ -4747,7 +4747,7 @@ export function HackCityWorld({
           targetHeadZ = Math.sin(beat * 0.5) * 0.22;
           targetHeadX = Math.abs(Math.sin(beat)) * 0.14;
         } else if (isZoyaDistracting) {
-          // Dramatic overhead waving to pull VCPD off the player's tail
+          // Dramatic overhead waving to pull HCPD off the player's tail
           rig.torso.rotation.y = THREE.MathUtils.damp(rig.torso.rotation.y, 0, 8, dt);
           targetLeftArmX = -2.65 + Math.sin(elapsed * 12) * 0.38;
           targetRightArmX = -2.65 - Math.sin(elapsed * 12) * 0.38;
@@ -4775,7 +4775,7 @@ export function HackCityWorld({
             targetHeadZ = 0.08;
           }
         } else if (chaseNearby) {
-          // Reacting to nearby VCPD police chase
+          // Reacting to nearby HCPD police chase
           targetRightArmX = id === 'aarav' ? -1.9 + Math.sin(elapsed * 9) * 0.25 : -1.2;
           targetLeftArmX = -1.1;
           targetHeadY = Math.sin(elapsed * 6) * 0.38;
@@ -5222,7 +5222,7 @@ export function HackCityWorld({
         }
       }
 
-      // 3c. VCPD Police Pursuit Cruisers (2-5 Stars): Active Chase, Alley Stealth, Arrest & Evasion
+      // 3c. HCPD Police Pursuit Cruisers (2-5 Stars): Active Chase, Alley Stealth, Arrest & Evasion
       const targetPoliceCount = isLockedUp ? 0 : policeUnits(wantedLevel,directorRef.current.directorStrategy);
 
       // Toggle glowing teal alley hideout rings when player has Police Heat
@@ -5319,7 +5319,7 @@ export function HackCityWorld({
         }
       }
 
-      // Procedural VCPD Police Siren pulse only when pursuit cruisers are actively chasing nearby
+      // Procedural HCPD Police Siren pulse only when pursuit cruisers are actively chasing nearby
       if (targetPoliceCount > 0 && !isLockedUp && minCopDist < 540) {
         const sirenIntervalMs = wantedLevel >= 3 ? 780 : 920;
         if (nowMs - lastSirenAtRef.current > sirenIntervalMs) {
@@ -5356,7 +5356,7 @@ export function HackCityWorld({
             arrestProgressRef.current + dt * fillRate
           );
           if (arrestProgressRef.current >= 1) {
-            // BUSTED! Lock player in VCPD Lockup Cell!
+            // BUSTED! Lock player in HCPD Lockup Cell!
             arrestProgressRef.current = 0;
             evadeTimerRef.current = 0;
             alleyHideTimerRef.current = 0;
@@ -5872,7 +5872,7 @@ export function HackCityWorld({
           nearVikramGarage,
           espressoSecondsLeft,
           staminaSurgeSecondsLeft,
-          districtName: isLockedUp ? 'VCPD Precinct Lockup' : nextDistrict,
+          districtName: isLockedUp ? 'HCPD Precinct Lockup' : nextDistrict,
           speedMph,
           cameraMode: cameraCtrlRef.current.mode,
           hitFlashActive: hitFlashUntilRef.current > nowMs,
@@ -6516,7 +6516,7 @@ export function HackCityWorld({
         </div>
       </div>
 
-      {/* Top-Center 5-Star VCPD Wanted Heat Alert */}
+      {/* Top-Center 5-Star HCPD Wanted Heat Alert */}
       {player.wantedLevel > 0 && hud.lockupSecondsLeft === 0 && (() => {
         const isHighHeat = player.wantedLevel >= 4;
         const isMaxHeat = player.wantedLevel >= 5;
@@ -6875,7 +6875,7 @@ export function HackCityWorld({
               </div>
               <div className="text-left min-w-0">
                 <div className="font-display text-xs sm:text-sm font-bold text-rose-200 uppercase tracking-wide">
-                  Locked in VCPD Lockup
+                  Locked in HCPD Lockup
                 </div>
                 <div className="text-[11px] sm:text-xs text-slate-300 truncate">
                   {player.wantedReason || 'Traffic & Street Offenses'}
@@ -7344,7 +7344,7 @@ export function HackCityWorld({
 }
 
 function formatRadarAreaTitle(rawLabel: string): string {
-  const keepUpper = new Set(['HQ', 'VCPD']);
+  const keepUpper = new Set(['HQ', 'HCPD']);
   return rawLabel
     .split(' ')
     .map((word) =>
@@ -7382,7 +7382,7 @@ const RADAR_AREA_LABELS: readonly RadarAreaLabel[] = [
   { text: 'GARAGE', x: 257, y: 1092, compact: true, color: '#67E8F9' },
   { text: 'MARINA', x: 895, y: 1095, compact: false },
   { text: 'VINYL', x: 1532, y: 1095, compact: false },
-  { text: 'VCPD HQ', x: 2210, y: 1117, compact: true, color: '#93C5FD' },
+  { text: 'HCPD HQ', x: 2210, y: 1117, compact: true, color: '#93C5FD' },
   { text: 'MARKET', x: 2812, y: 1115, compact: true, color: '#FCD34D' },
   { text: 'SKYLINE', x: 3395, y: 1115, compact: true },
   // Row 3: Sunset Strip & Oceanfront Resort
@@ -7566,7 +7566,7 @@ function drawRadarOverlay(
     }
   }
 
-  // VCPD Lockup Cell Marker
+  // HCPD Lockup Cell Marker
   ctx.fillStyle = 'rgba(239, 68, 68, 0.72)';
   ctx.fillRect(
     LOCKUP_POS.x * sx - 2.5 * uiScale,
@@ -7769,7 +7769,7 @@ function drawRadarOverlay(
     }
   }
 
-  // Active VCPD Pursuit Cruiser blips (flashing Red / Blue with dark outline)
+  // Active HCPD Pursuit Cruiser blips (flashing Red / Blue with dark outline)
   for (const cop of pursuitUnits) {
     if (!cop.active) continue;
     ctx.fillStyle = sirenFlashRed ? '#EF4444' : '#3B82F6';

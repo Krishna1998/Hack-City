@@ -1,3 +1,4 @@
+import { normalizePoliceBranding, normalizePoliceBrandingText } from './utils/policeBranding';
 import { isPoliceCollisionIncident } from './game/drivingRules';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DirectorConsole, DirectorToolbar, type ConsoleTab } from './components/DirectorConsole';
@@ -315,7 +316,7 @@ function loadPersistedState(): SimulationState {
     if (!raw) {
       return createFreshState();
     }
-    const parsed = JSON.parse(raw) as Partial<SimulationState>;
+    const parsed = JSON.parse(normalizePoliceBrandingText(raw)) as Partial<SimulationState>;
     if (
       !parsed ||
       !parsed.world ||
@@ -749,7 +750,7 @@ export default function App() {
         return {
           nextEffects: prevEffects,
           toast:
-            'Nisha Rao spoofed VCPD traffic scanners — -1★ Wanted Heat & +4 City Rep!',
+            'Nisha Rao spoofed HCPD traffic scanners — -1★ Wanted Heat & +4 City Rep!',
         };
       }
       if (action === 'wok_feast_heal') {
@@ -892,9 +893,9 @@ export default function App() {
           showToast(
             hadStars
               ? nextStars === 0
-                ? 'Zoya bamboozled VCPD with a fake scooter-theft drama — Wanted level cleared!'
-                : `Zoya distracted VCPD patrol units — Wanted level dropped to ${nextStars}★!`
-              : 'Zoya yelled at a fake scooter thief just to keep VCPD on their toes!'
+                ? 'Zoya bamboozled HCPD with a fake scooter-theft drama — Wanted level cleared!'
+                : `Zoya distracted HCPD patrol units — Wanted level dropped to ${nextStars}★!`
+              : 'Zoya yelled at a fake scooter thief just to keep HCPD on their toes!'
           );
         }
       }
@@ -1051,16 +1052,16 @@ export default function App() {
           fromNpcId: 'marco',
           fromNpcName: NPC_PROFILES.marco.shortName,
           category: 'warning',
-          text: `VCPD scanners are lit up—you have ${p.wantedLevel}★ heat on your tail! Swing by Neon Docks Garage for a quick Respray or duck into a back-alley.`,
+          text: `HCPD scanners are lit up—you have ${p.wantedLevel}★ heat on your tail! Swing by Neon Docks Garage for a quick Respray or duck into a back-alley.`,
           quickReplies: [
             {
               label: 'On my way to garage',
-              prompt: 'I am heading to Neon Docks Garage with VCPD on me—get the respray bay ready!',
+              prompt: 'I am heading to Neon Docks Garage with HCPD on me—get the respray bay ready!',
               trustEffect: 2,
             },
             {
               label: 'I can outrun them',
-              prompt: 'Relax Vikram, I can shake VCPD on the Neon Strip myself.',
+              prompt: 'Relax Vikram, I can shake HCPD on the Neon Strip myself.',
               trustEffect: 0,
             },
           ],
@@ -1104,8 +1105,8 @@ export default function App() {
               trustEffect: 3,
             },
             {
-              label: 'Stay out of VCPD way',
-              prompt: 'Keep your head down Aarav, VCPD is sweeping the streets tonight.',
+              label: 'Stay out of HCPD way',
+              prompt: 'Keep your head down Aarav, HCPD is sweeping the streets tonight.',
               trustEffect: 2,
             },
           ],
@@ -1114,7 +1115,7 @@ export default function App() {
           fromNpcId: 'meera',
           fromNpcName: NPC_PROFILES.meera.shortName,
           category: 'goal',
-          text: 'Long shift at Neon Mercy Clinic. If VCPD or street racers leave you bruised, drop by—or recruit me and I will keep you patched up on the move.',
+          text: 'Long shift at Neon Mercy Clinic. If HCPD or street racers leave you bruised, drop by—or recruit me and I will keep you patched up on the move.',
           quickReplies: [
             {
               label: 'How is the heist witness?',
@@ -1280,7 +1281,7 @@ export default function App() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(groupPayload),
               });
-              const response = (await res.json()) as GroupChatResponse & { error?: string };
+              const response = normalizePoliceBranding(await res.json()) as GroupChatResponse & { error?: string };
               if (!res.ok) throw new Error(response.error || `Group chat failed with status ${res.status}`);
               data = response;
             } catch {
@@ -1631,7 +1632,7 @@ export default function App() {
               body: JSON.stringify(payload),
             });
 
-            data = (await res.json()) as NpcChatResponse & { error?: string };
+            data = normalizePoliceBranding(await res.json()) as NpcChatResponse & { error?: string };
             if (!res.ok) {
               throw new Error(
                 data?.error || `Server returned status ${res.status}`
@@ -1885,7 +1886,7 @@ export default function App() {
                 toastMessage = `Inspector Arjun rejected your ${specialAction.creditsOffered}₡ bribe! (-10 Trust, -10 City Rep)`;
                 pushNews(
                   'BREAKING',
-                  `VCPD Internal Affairs logs attempted ${specialAction.creditsOffered}₡ bribery against undercover officer downtown.`
+                  `HCPD Internal Affairs logs attempted ${specialAction.creditsOffered}₡ bribery against undercover officer downtown.`
                 );
               } else {
                 toastMessage = `${profile.shortName} refused your ${specialAction.creditsOffered}₡ bribe!`;
@@ -1957,7 +1958,7 @@ export default function App() {
             } else if (data.worldAction === 'pier9_sting') {
               pushNews(
                 'BREAKING',
-                'VCPD tactical units converge on Harbor Pier 9 after Inspector Arjun launches a midnight heist sting!'
+                'HCPD tactical units converge on Harbor Pier 9 after Inspector Arjun launches a midnight heist sting!'
               );
             } else if (data.worldAction === 'drone_scan') {
               pushNews(
@@ -1967,7 +1968,7 @@ export default function App() {
             } else if (data.worldAction === 'zoya_distract_cops') {
               pushNews(
                 'STREET',
-                'Wild scooter-theft decoy near Vice Strip sends VCPD patrol units chasing shadows.'
+                'Wild scooter-theft decoy near Vice Strip sends HCPD patrol units chasing shadows.'
               );
             }
           }
@@ -2042,10 +2043,10 @@ export default function App() {
               adjustedCredits -= RESPRAY_COOLDOWN_COST;
               nextWantedLevel = 0;
               nextWantedReason = null;
-              toastMessage = `Respray & Cool Down complete (-${RESPRAY_COOLDOWN_COST}₡) — all VCPD Police Heat wiped!`;
+              toastMessage = `Respray & Cool Down complete (-${RESPRAY_COOLDOWN_COST}₡) — all HCPD Police Heat wiped!`;
               pushNews(
                 'STREET',
-                'VCPD dispatch loses suspect plates near Neon Docks after a rapid midnight respray.'
+                'HCPD dispatch loses suspect plates near Neon Docks after a rapid midnight respray.'
               );
             }
           } else if (!isCityHostile && data.worldAction === 'espresso_boost') {
@@ -2198,7 +2199,7 @@ export default function App() {
             fromNpcId: followUpSender,
             fromNpcName: NPC_PROFILES[followUpSender].shortName,
             category: 'tip',
-            text: `Heard about "${data.discoveredClue.title}"! Word moves fast in Hack City—sounds like ${profile.shortName} just gave you a piece of the heist puzzle. Come talk to me before VCPD locks the block!`,
+            text: `Heard about "${data.discoveredClue.title}"! Word moves fast in Hack City—sounds like ${profile.shortName} just gave you a piece of the heist puzzle. Come talk to me before HCPD locks the block!`,
             quickReplies: [
               {
                 label: 'What do you know?',
@@ -2476,7 +2477,7 @@ export default function App() {
     const currPlayer = simRef.current.player ?? INITIAL_PLAYER_STATE;
     if ((currPlayer.lockupUntil ?? 0) > Date.now()) {
       showToast(
-        'You are locked in VCPD Lockup! Wait for your sentence to finish or pay bail.'
+        'You are locked in HCPD Lockup! Wait for your sentence to finish or pay bail.'
       );
       return;
     }
@@ -2612,7 +2613,7 @@ export default function App() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
         });
-        const data = (await res.json()) as ChronicleEdition & { error?: string };
+        const data = normalizePoliceBranding(await res.json()) as ChronicleEdition & { error?: string };
         if (!res.ok) {
           throw new Error(data.error || 'Could not print the Hack City Chronicle.');
         }
@@ -2740,7 +2741,7 @@ export default function App() {
     playMissionCompleteSound(false);
     playCashEarnedSound();
     showToast(
-      'CASE CLOSED! VCPD busted the Downtown Bank Heist crew at Harbor Pier 9 (+250₡)!'
+      'CASE CLOSED! HCPD busted the Downtown Bank Heist crew at Harbor Pier 9 (+250₡)!'
     );
   }, [showToast]);
 
@@ -2813,7 +2814,7 @@ export default function App() {
           longTermSummary: targetNpc.longTermSummary,
         }),
       })
-        .then((res) => (res.ok ? res.json() : null))
+        .then(async (res) => res.ok ? normalizePoliceBranding(await res.json()) : null)
         .then((extracted: VoiceMemoryExtractResponse | null) => {
           if (!extracted) return;
           const ts = Date.now();
@@ -3016,7 +3017,7 @@ export default function App() {
         if (obs.type === 'car_hit_npc') {
           if (obs.npcId === 'marcus') {
             nextWanted = Math.min(MAX_WANTED_STARS, Math.max(4, nextWanted + 2));
-            nextWantedReason = 'Assault on VCPD Officer';
+            nextWantedReason = 'Assault on HCPD Officer';
           } else {
             nextWanted = Math.min(MAX_WANTED_STARS, Math.max(2, nextWanted + 1));
             nextWantedReason = `Vehicular Assault on ${NPC_PROFILES[obs.npcId].shortName}`;
@@ -3065,7 +3066,7 @@ export default function App() {
       if (obs.type === 'car_hit_npc') {
         const stars = obs.npcId === 'marcus' ? 4 : 2;
         showToast(
-          `CRIME! You hit ${npcName} with your car — VCPD Pursuit (${stars}★+) dispatched! (-${trustPenalty} trust)`
+          `CRIME! You hit ${npcName} with your car — HCPD Pursuit (${stars}★+) dispatched! (-${trustPenalty} trust)`
         );
       } else if (obs.type === 'crash') {
         showToast(`${npcName} saw your wreck nearby! (-3 trust, -4 rep)`);
@@ -3096,7 +3097,7 @@ export default function App() {
         };
       });
       showToast(
-        `CRIME! Hit ${citizenName} with the ${vehicleName} — VCPD Pursuit (${nextStars}★) chasing you!`
+        `CRIME! Hit ${citizenName} with the ${vehicleName} — HCPD Pursuit (${nextStars}★) chasing you!`
       );
     },
     [showToast]
@@ -3107,10 +3108,10 @@ export default function App() {
       const p = prev.player ?? INITIAL_PLAYER_STATE;
       return {...prev, player: {...p,
         wantedLevel: Math.min(MAX_WANTED_STARS, Math.max(4, (p.wantedLevel ?? 0) + 2)),
-        wantedReason: 'Collision with VCPD Police Vehicle',
+        wantedReason: 'Collision with HCPD Police Vehicle',
       }};
     });
-    showToast(`CRIME! Hit a VCPD police car with the ${vehicleName} — police pursuit (4★+).`);
+    showToast(`CRIME! Hit a HCPD police car with the ${vehicleName} — police pursuit (4★+).`);
   }, [showToast]);
 
   const handlePlayerArrested = useCallback(() => {
@@ -3133,7 +3134,7 @@ export default function App() {
           ...prev.npcs.marcus.memories,
           {
             id: `mem-arrest-${now}`,
-            fact: `VCPD patrol units busted the player and locked them in VCPD Lockup for: ${reason}.`,
+            fact: `HCPD patrol units busted the player and locked them in HCPD Lockup for: ${reason}.`,
             cityTime,
             emotionAtTime: 'Suspicious',
             createdAt: now,
@@ -3165,14 +3166,14 @@ export default function App() {
 
     if (stars >= 5) {
       showToast(
-        'BUSTED AT 5 STARS! VCPD maximum-security takedown — printing the Hack City Chronicle!'
+        'BUSTED AT 5 STARS! HCPD maximum-security takedown — printing the Hack City Chronicle!'
       );
       void generateChronicleEdition('busted_five_stars', {
         wantedLevelAtEnd: stars,
       });
     } else {
       showToast(
-        `BUSTED! Locked in VCPD Lockup for ${sentenceSec}s (${reason}) — serve time or pay ${bail}₡ bail!`
+        `BUSTED! Locked in HCPD Lockup for ${sentenceSec}s (${reason}) — serve time or pay ${bail}₡ bail!`
       );
     }
   }, [showToast, generateChronicleEdition]);
@@ -3194,8 +3195,8 @@ export default function App() {
     });
     showToast(
       nextStars === 0
-        ? 'Escaped VCPD! Wanted status cleared.'
-        : `VCPD losing your trail — Wanted level dropped to ${nextStars}★!`
+        ? 'Escaped HCPD! Wanted status cleared.'
+        : `HCPD losing your trail — Wanted level dropped to ${nextStars}★!`
     );
   }, [showToast]);
 
@@ -3221,7 +3222,7 @@ export default function App() {
         },
       };
     });
-    showToast(`Bail paid (-${bail} CR)! Released from VCPD Lockup — drive safely!`);
+    showToast(`Bail paid (-${bail} CR)! Released from HCPD Lockup — drive safely!`);
   }, [showToast]);
 
   const handleReleaseFromLockup = useCallback(() => {
@@ -3242,7 +3243,7 @@ export default function App() {
       };
     });
     if (hadSentence) {
-      showToast('Sentence served! Released outside VCPD Lockup.');
+      showToast('Sentence served! Released outside HCPD Lockup.');
     }
   }, [showToast]);
 
@@ -3314,7 +3315,7 @@ export default function App() {
               id: `news-quest-${now}`,
               category: isFinaleQuest ? ('BREAKING' as const) : ('QUEST' as const),
               headline: isFinaleQuest
-                ? `DOWNTOWN VAULT FINALE! Midnight legend clears Vice City Bank Vault for +${totalCredits}₡ as VCPD scrambles!`
+                ? `DOWNTOWN VAULT FINALE! Midnight legend clears Vice City Bank Vault for +${totalCredits}₡ as HCPD scrambles!`
                 : quest.questType === 'street_race' || quest.questType === 'getaway'
                   ? `Midnight speed run! "${quest.title}" cleared at ${quest.targetLabel} before the clock ran out (+${totalCredits}₡).`
                   : `City contract completed: "${quest.title}" wrapped at ${quest.targetLabel} for ${quest.giverNpcName} (+${totalCredits}₡).`,
@@ -3513,7 +3514,7 @@ export default function App() {
     });
     triggerNpcBubble(
       'marco',
-      'Keep that VCPD dispatch pass tucked away—flashes it on the radio and drops 2 stars fast.'
+      'Keep that HCPD dispatch pass tucked away—flashes it on the radio and drops 2 stars fast.'
     );
     showToast(
       `Bought Police Bribe Pass (-${POLICE_BRIBE_PASS_COST}₡)! Use from Wanted HUD or Inventory to clear 2★!`
@@ -3551,7 +3552,7 @@ export default function App() {
             id: `news-bribe-pass-${now}`,
             category: 'STREET' as const,
             headline:
-              'Mysterious VCPD channel override pulls pursuit cruisers off a midnight chase (-2★ Heat).',
+              'Mysterious HCPD channel override pulls pursuit cruisers off a midnight chase (-2★ Heat).',
             cityTime,
             createdAt: now,
           },
@@ -3596,7 +3597,7 @@ export default function App() {
             id: `news-respray-${now}`,
             category: 'STREET' as const,
             headline:
-              'Fresh midnight paint & swapped plates at Vikram’s Neon Docks Garage wipe a VCPD pursuit cold.',
+              'Fresh midnight paint & swapped plates at Vikram’s Neon Docks Garage wipe a HCPD pursuit cold.',
             cityTime,
             createdAt: now,
           },
@@ -3605,7 +3606,7 @@ export default function App() {
     });
     triggerNpcBubble(
       'marco',
-      'Fresh coat of midnight paint & clean plates — VCPD scanners won’t recognize a bolt!'
+      'Fresh coat of midnight paint & clean plates — HCPD scanners won’t recognize a bolt!'
     );
     showToast(
       `Respray & Cool Down (-${RESPRAY_COOLDOWN_COST}₡)! All Police Heat cleared!`
@@ -3632,8 +3633,8 @@ export default function App() {
               category: 'STREET' as const,
               headline:
                 source === 'alley'
-                  ? 'Suspect vanishes into Hack City’s back-alleys — VCPD calls off the midnight pursuit.'
-                  : 'VCPD pursuit aborted after suspect vanishes near Neon Docks Garage.',
+                  ? 'Suspect vanishes into Hack City’s back-alleys — HCPD calls off the midnight pursuit.'
+                  : 'HCPD pursuit aborted after suspect vanishes near Neon Docks Garage.',
               cityTime,
               createdAt: now,
             },
@@ -3642,7 +3643,7 @@ export default function App() {
       });
       showToast(
         source === 'alley'
-          ? 'Hidden in shadows for 20s — VCPD called off the search! All Police Heat cleared!'
+          ? 'Hidden in shadows for 20s — HCPD called off the search! All Police Heat cleared!'
           : 'Police Heat cleared!'
       );
     },
@@ -3875,7 +3876,7 @@ export default function App() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
         });
-        const data = (await res.json()) as AutonomousBanterResponse & {
+        const data = normalizePoliceBranding(await res.json()) as AutonomousBanterResponse & {
           error?: string;
         };
         if (!res.ok) {
@@ -4157,7 +4158,7 @@ export default function App() {
           body: JSON.stringify(payload),
         });
         if (!res.ok) return;
-        const data = (await res.json()) as NpcLiveEncounterResponse;
+        const data = normalizePoliceBranding(await res.json()) as NpcLiveEncounterResponse;
 
         const nameA = NPC_PROFILES[npcAId].shortName;
         const nameB = NPC_PROFILES[npcBId].shortName;
@@ -4525,7 +4526,7 @@ export default function App() {
           'Dispatch, this is Inspector Arjun—stand down pursuit units, suspect is assisting my sting.'
         );
         showToast(
-          `Inspector Arjun's ${skill.activeLabel}: VCPD pursuit dropped by 2★!`
+          `Inspector Arjun's ${skill.activeLabel}: HCPD pursuit dropped by 2★!`
         );
         return;
       }
@@ -4606,9 +4607,9 @@ export default function App() {
         });
         triggerNpcBubble(
           'nisha',
-          'Injected 40 ghost license plates into VCPD’s traffic grid—you’re invisible.'
+          'Injected 40 ghost license plates into HCPD’s traffic grid—you’re invisible.'
         );
-        showToast(`Nisha's ${skill.activeLabel}: VCPD heat dropped by 2★!`);
+        showToast(`Nisha's ${skill.activeLabel}: HCPD heat dropped by 2★!`);
         return;
       }
 
@@ -4941,7 +4942,7 @@ export default function App() {
   const handleSummonLiveMeeting = useCallback(() => {
     const snap = simRef.current;
     if ((snap.player?.lockupUntil ?? 0) > Date.now()) {
-      showToast('You are locked inside VCPD Lockup — serve your sentence or pay bail first.');
+      showToast('You are locked inside HCPD Lockup — serve your sentence or pay bail first.');
       return;
     }
     const pairs: Array<[NpcId, NpcId]> = [
@@ -5396,7 +5397,7 @@ export default function App() {
           onBuyMedicalKit={handleBuyMedicalKit}
           onPlayerDamage={(amount,source)=>{handlePlayerDamage(amount,source);if(source==='crash')void director.report('crash',`Player vehicle crash: ${amount} damage.`);}}
           onCitizenHit={(name,vehicle)=>{handleCitizenHit(name,vehicle);void director.report('civilian_collision',`Player collided with a simulated citizen ${name} while driving ${vehicle}.`);}}
-          onPoliceCarHit={vehicle=>{handlePoliceCarHit(vehicle);void director.report('officer_collision',`Player collided with a VCPD police vehicle while driving ${vehicle}.`);}}
+          onPoliceCarHit={vehicle=>{handlePoliceCarHit(vehicle);void director.report('officer_collision',`Player collided with a HCPD police vehicle while driving ${vehicle}.`);}}
           onPlayerArrested={handlePlayerArrested}
           onEvadePolice={handleEvadePolice}
           onPayBail={handlePayBail}

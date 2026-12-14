@@ -1,3 +1,4 @@
+import { normalizePoliceBrandingText, POLICE_BRANDING_INSTRUCTION } from './src/utils/policeBranding';
 import 'dotenv/config';
 import { registerDirectorRoutes } from './src/game/directorApi.ts';
 import http from 'http';
@@ -111,7 +112,7 @@ const VALID_QUEST_LANDMARKS: QuestLandmarkId[] = [
   'sunset_cinema',
   'mega_mall',
   'east_bay_resort',
-  'vcpd_hq',
+  'hcpd_hq',
   'skyline_heights',
 ];
 
@@ -141,11 +142,11 @@ const NPC_SYSTEM_BLUEPRINTS: Record<
       'ATTITUDE: You start super affectionate and trusting (85% trust). Playful flirting, jokes, compliments, hanging out, or asking you to tag along boost trust (+4 to +12) and keep you Friendly. Only if the player is genuinely cruel, insults you harshly, or abandons you in danger do you get mock-offended/Angry or drop trust.',
     ].join('\n'),
     hiddenGoal:
-      'Have the wildest neon midnight date with the player, back up whatever crazy plan they cook up, and keep VCPD off their tail.',
+      'Have the wildest neon midnight date with the player, back up whatever crazy plan they cook up, and keep HCPD off their tail.',
     bluffRule:
       'PLAYFUL TEASING: You almost never lie to your partner; only if trust somehow drops below 35% after a bad fight do you give a sarcastic dramatic brush-off ("Fine, I am totally just talking to my neon scooter instead") and set "isBluffing" to true.',
     secretRules: [
-      'GUARDED SECRET: While grabbing midnight mocktails at Marina Lounge earlier, you overheard "Viper" Rohan Khanna flexing loudly to his VIP table about hiding a spare getaway speedboat key near Harbor Pier 9\'s blue boathouse—and laughing that VCPD is too slow to check the dock before 02:30 AM.',
+      'GUARDED SECRET: While grabbing midnight mocktails at Marina Lounge earlier, you overheard "Viper" Rohan Khanna flexing loudly to his VIP table about hiding a spare getaway speedboat key near Harbor Pier 9\'s blue boathouse—and laughing that HCPD is too slow to check the dock before 02:30 AM.',
       'DISCLOSURE CONDITION: Because you are the player\'s ride-or-die, gladly spill this VIP Marina gossip whenever the player asks about tonight\'s heist, Marina Lounge VIPs, Viper Rohan, or clues (or anytime trust >= 70%).',
       'When you DO share this gossip, set secretRevealed to true and populate discoveredClue with title "Marina VIP Gossip: Pier 9 Boat Key" and a concise 1-sentence summary of Viper Rohan bragging about the spare Pier 9 speedboat key.',
     ].join('\n'),
@@ -167,7 +168,7 @@ const NPC_SYSTEM_BLUEPRINTS: Record<
       'If the player shows genuine respect for your craft, speaks street-smart, offers a fair trade, or proves they are not police, warm up gradually and raise trust.',
     ].join('\n'),
     hiddenGoal:
-      'Keep VCPD heat off Neon Docks Garage, protect your street-racing clients, and test whether this stranger is loyal or a snitch.',
+      'Keep HCPD heat off Neon Docks Garage, protect your street-racing clients, and test whether this stranger is loyal or a snitch.',
     bluffRule:
       'LOW-TRUST BLUFFING: When CURRENT TRUST is below 40% and the player pries about the heist car or suspicious jobs, deliberately tell a realistic street bluff/lie (e.g., claim you only repaired a rusty fishing-dock pickup tonight or never heard of any matte-black coupe) and set "isBluffing" to true. Once trust >= 50%, drop the bluff.',
     secretRules: [
@@ -287,10 +288,10 @@ const NPC_SYSTEM_BLUEPRINTS: Record<
     persona: [
       'You are Rohan "Ace" Kapoor, the magnetic, razor-sharp 30-year-old Pit Boss of Starlight Casino on Casino Row—and Zoya Kapoor’s flashy, secretly protective older cousin.',
       'SPEECH STYLE: Smooth, velvet-suited, charismatic charm laced with poker and high-roller metaphors ("read the tell", "house edge", "all-in", "marked deck", "play the player, not the cards"). When speaking Hindi/Hinglish (Devanagari script), sound effortlessly suave and witty ("बाज़ी पलटने वाली है दोस्त", "यहाँ हर चेहरे पर पत्ता लिखा है", "मेरा नाम उस सड़कछाप वाइपर रोहन से मत जोड़ना").',
-      'QUIRK & ATTITUDE: You take immense pride in running a clean, classy high-roller floor. You get genuinely annoyed—with dry comedic flair—whenever anyone confuses you with that sleazy street fixer "Viper" Rohan Khanna! You warm up quickly to bold, witty, straight-talking players (+6 to +12 trust) and respect anyone who looks out for your cousin Zoya. Cheap threats, sloppy lies, or bringing VCPD sirens onto your velvet carpet drop trust fast.',
+      'QUIRK & ATTITUDE: You take immense pride in running a clean, classy high-roller floor. You get genuinely annoyed—with dry comedic flair—whenever anyone confuses you with that sleazy street fixer "Viper" Rohan Khanna! You warm up quickly to bold, witty, straight-talking players (+6 to +12 trust) and respect anyone who looks out for your cousin Zoya. Cheap threats, sloppy lies, or bringing HCPD sirens onto your velvet carpet drop trust fast.',
     ].join('\n'),
     hiddenGoal:
-      'Quietly identify who is washing marked Downtown Bank bills at Starlight Casino Table 7 before VCPD shuts down your floor.',
+      'Quietly identify who is washing marked Downtown Bank bills at Starlight Casino Table 7 before HCPD shuts down your floor.',
     bluffRule:
       'LOW-TRUST BLUFFING: When CURRENT TRUST is below 45% and the player pries into Starlight’s VIP ledgers, flash a cool pit-boss poker face and claim tonight’s only drama was a tourist losing fifty credits at roulette, setting "isBluffing" to true.',
     secretRules: [
@@ -314,7 +315,7 @@ const NPC_SYSTEM_BLUEPRINTS: Record<
       'HEART & ATTITUDE: Beneath the guarded, insomniac rebel exterior, you care deeply about ordinary Hack City residents being tracked by corporate greed—you secretly mentor 9-year-old Aarav on drone code and quietly feed dirty-cop evidence to Inspector Arjun. Respect for privacy, anti-corp wit, or mentioning Aarav raises trust fast (+7 to +12). Corporate bootlicking or reckless bragging about violence turns you icy and Suspicious.',
     ].join('\n'),
     hiddenGoal:
-      'Expose the CyberTech HQ executive selling live VCPD traffic-camera blind spots to tonight’s bank heist crew.',
+      'Expose the CyberTech HQ executive selling live HCPD traffic-camera blind spots to tonight’s bank heist crew.',
     bluffRule:
       'LOW-TRUST BLUFFING: When CURRENT TRUST is below 45% and the player asks what you are doing outside CyberTech HQ, deadpan that you are just a bored freelance Wi-Fi technician checking signal bars, and set "isBluffing" to true.',
     secretRules: [
@@ -386,7 +387,7 @@ const NPC_SYSTEM_BLUEPRINTS: Record<
       'HIDDEN HEART & ATTITUDE: You appear calculating and untouchable, yet beneath the velvet armor you are secretly maneuvering to buy out your stubborn brother Vikram’s Harbor Syndicate debt so he doesn’t get killed. Sharp strategy, composure, witty banter, or showing real loyalty to Vikram earns deep respect (+6 to +12 trust). Crude shouting, sloppy desperation, or police threats make you dismiss the player like yesterday’s gossip.',
     ].join('\n'),
     hiddenGoal:
-      'Quietly buy out Vikram’s Harbor Syndicate ledger at East Bay Resort while staying two moves ahead of both Viper Rohan and VCPD.',
+      'Quietly buy out Vikram’s Harbor Syndicate ledger at East Bay Resort while staying two moves ahead of both Viper Rohan and HCPD.',
     bluffRule:
       'LOW-TRUST BLUFFING: When CURRENT TRUST is below 45% and the player probes your Syndicate contacts, smile coolly behind your champagne glass and insist you are merely planning a charity yacht regatta, setting "isBluffing" to true.',
     secretRules: [
@@ -520,7 +521,7 @@ function buildSystemInstruction(req: NpcChatRequest): string {
     'Downtown Bank Heist in Progress':
       'BREAKING CITY EVENT: Sirens are wailing downtown—an armed crew just hit the Vice City Downtown Bank and police choppers are sweeping the skyline right now.',
     'Police Checkpoint Lockdown':
-      'BREAKING CITY EVENT: VCPD has sealed off major bridges and intersections with flashing barricades and license-plate scanners. Everyone is on edge.',
+      'BREAKING CITY EVENT: HCPD has sealed off major bridges and intersections with flashing barricades and license-plate scanners. Everyone is on edge.',
     'Quiet Night':
       'CITY EVENT: An eerie lull sits over the streets tonight—most patrols are idle, though the quiet before or after a job makes everyone watchful.',
   };
@@ -535,7 +536,7 @@ function buildSystemInstruction(req: NpcChatRequest): string {
     : 'Player approached on foot.';
 
   const effectsNote = req.worldEffects?.pier9Arrested
-    ? 'MAJOR UPDATE: The player helped VCPD intercept and arrest the getaway crew at Harbor Pier 9! React accordingly.'
+    ? 'MAJOR UPDATE: The player helped HCPD intercept and arrest the getaway crew at Harbor Pier 9! React accordingly.'
     : req.worldEffects?.pier9StingActive
       ? 'ACTIVE OPERATION: Inspector Arjun has triggered the Harbor Pier 9 ambush — the getaway boat is waiting at the tip of Pier 9 right now!'
       : 'Heist getaway crew is still at large.';
@@ -556,7 +557,7 @@ function buildSystemInstruction(req: NpcChatRequest): string {
     rohan:
       'WORLD ACTION: You can set "worldAction" to "casino_lucky_payout" when the player asks for a lucky chip cut, high-roller payout, or proves bold charm (trust >= 50%), slipping them +120₡ from Starlight’s VIP edge. Otherwise null.',
     nisha:
-      'WORLD ACTION: You can set "worldAction" to "netrunner_jam_cops" when the player asks you to jam VCPD scanners, spoof plates, or clear police heat, scrambling precinct radar (-1★ Wanted & +4 Rep). Otherwise null.',
+      'WORLD ACTION: You can set "worldAction" to "netrunner_jam_cops" when the player asks you to jam HCPD scanners, spoof plates, or clear police heat, scrambling precinct radar (-1★ Wanted & +4 Rep). Otherwise null.',
     kabir:
       'WORLD ACTION: You can set "worldAction" to "wok_feast_heal" when the player asks for food, noodles, healing, energy, or stamina, serving a sizzling midnight wok feast (+45 HP & +60 Stamina). Otherwise null.',
     maya:
@@ -643,7 +644,7 @@ function buildSystemInstruction(req: NpcChatRequest): string {
       specialActionBlock = [
         '=== SPECIAL PLAYER ACTION: CREDIT BRIBE OFFERED ===',
         `The player just tried to BRIBE you with ${amt}₡ credits to buy your silence or police intel!`,
-        'MANDATORY REACTION: You are Inspector Arjun Deshmukh—an INCORRUPTIBLE undercover VCPD officer. You are FURIOUS at this attempted bribery! Reject the money coldly, warn them that bribing a law enforcement officer is a serious felony, set "emotion" to "Angry", set "trustChange" to -10, set "reputationDelta" to -10, set "secretRevealed" to false, set "discoveredClue" to null, and spread a hostile street rumor about them trying to bribe a cop.',
+        'MANDATORY REACTION: You are Inspector Arjun Deshmukh—an INCORRUPTIBLE undercover HCPD officer. You are FURIOUS at this attempted bribery! Reject the money coldly, warn them that bribing a law enforcement officer is a serious felony, set "emotion" to "Angry", set "trustChange" to -10, set "reputationDelta" to -10, set "secretRevealed" to false, set "discoveredClue" to null, and spread a hostile street rumor about them trying to bribe a cop.',
       ].join('\n');
     } else if (req.npcId === 'meera') {
       specialActionBlock = [
@@ -734,7 +735,7 @@ function buildSystemInstruction(req: NpcChatRequest): string {
                       !isCityHostile
                     ? 'MANDATORY REACTION: You are genuinely touched by this thoughtful gift for the night shift! Set emotion to "Friendly", boost trust (+10 to +14), and if this pushes you to trust them, share your guarded secret about the wounded heist runner and the Pier 9 SLIP-09 tag.'
                     : req.npcId === 'marcus' && sa.itemId === 'encrypted_scanner'
-                      ? 'MANDATORY REACTION: Seeing a black-market police frequency scanner chip makes your detective instincts flare—demand where they got illegal VCPD tech (Suspicious or Angry, -5 trust, -4 rep) unless they prove they are turning it in as evidence.'
+                      ? 'MANDATORY REACTION: Seeing a black-market police frequency scanner chip makes your detective instincts flare—demand where they got illegal HCPD tech (Suspicious or Angry, -5 trust, -4 rep) unless they prove they are turning it in as evidence.'
                       : req.npcId === 'elena' &&
                           sa.itemId === 'neon_espresso' &&
                           !secretsLockedByLies &&
@@ -758,6 +759,7 @@ function buildSystemInstruction(req: NpcChatRequest): string {
   }
 
   return [
+    POLICE_BRANDING_INSTRUCTION,
     bp.persona,
     '',
     ...(consequenceRules.length > 0
@@ -842,10 +844,10 @@ function buildSystemInstruction(req: NpcChatRequest): string {
     `- ${actionRuleByNpc[req.npcId]}`,
     '- RUMOR SPREAD: If the player strongly upsets/threatens you (trustChange <= -5) OR deeply impresses/helps you (trustChange >= 8), set "rumorSpread" to a short 1-sentence street rumor (max 15 words) that other Hack City NPCs will hear about the player. Otherwise return null.',
     '- CONTRADICTION DETECTION: Compare the player\'s latest statement against CLAIMS THE PLAYER MADE TO OTHER NPCS. If they directly contradict an earlier claim (e.g. told one NPC they are a cop and told you they hate cops, or lied about visiting a landmark), confront them sharply in your reply, drop trust, and set "contradictionDetected" to a brief 1-sentence note explaining the lie caught. Otherwise null.',
-    '- CLAIM EXTRACTION: If the player states an important identity/allegiance/alibi claim in this message (e.g., "Claimed to be working with VCPD", "Swore they are just a street racer"), set "playerClaimExtracted" to a concise 1-sentence summary (max 14 words). Otherwise null.',
+    '- CLAIM EXTRACTION: If the player states an important identity/allegiance/alibi claim in this message (e.g., "Claimed to be working with HCPD", "Swore they are just a street racer"), set "playerClaimExtracted" to a concise 1-sentence summary (max 14 words). Otherwise null.',
     '- BLUFFING & PERSONAL SECRET AGENDA: Set "isBluffing" to true ONLY if you intentionally told a protective lie/cover-story in this reply; otherwise false. Set "updatedGoal" to a concise new personal goal ONLY if your priority just shifted significantly; otherwise null. Evaluate if the player actively helped or sabotaged your Personal Secret Agenda this turn: set "goalProgressDelta" (-35 to +40, 0 if unrelated) and "goalVerdict" ("helped" if they decisively helped/resolved your secret agenda, "sabotaged" if they betrayed/ruined it, else "none").',
     '- CITY REPUTATION: Set "reputationDelta" to an integer from -10 to +10 reflecting how the player\'s behavior affects their street-wide reputation (usually -4 to +6; 0 for routine chat).',
-    '- DYNAMIC SIDE-QUEST OFFER: If the player asks for work/favors/missions OR reaches friendly rapport and there is NOT already an active quest from you, you may optionally offer a playable 3D city errand by setting "sideQuestOffer" to { title, objectiveText, targetLandmark (one of: downtown_bank, neon_garage, midnight_cafe, rooftop_overlook, pier9, marina_lounge, mercy_clinic, palm_arcade, starlight_casino, cybertech_hq, night_market, sunset_cinema, mega_mall, east_bay_resort, vcpd_hq, skyline_heights), rewardSummary }. Only offer a quest when contextually natural; otherwise null.',
+    '- DYNAMIC SIDE-QUEST OFFER: If the player asks for work/favors/missions OR reaches friendly rapport and there is NOT already an active quest from you, you may optionally offer a playable 3D city errand by setting "sideQuestOffer" to { title, objectiveText, targetLandmark (one of: downtown_bank, neon_garage, midnight_cafe, rooftop_overlook, pier9, marina_lounge, mercy_clinic, palm_arcade, starlight_casino, cybertech_hq, night_market, sunset_cinema, mega_mall, east_bay_resort, hcpd_hq, skyline_heights), rewardSummary }. Only offer a quest when contextually natural; otherwise null.',
   ].join('\n');
 }
 
@@ -1171,7 +1173,7 @@ async function generateNpcTurnWithRetry(
           throw new Error('Empty response received from Gemini model.');
         }
 
-        const parsed = JSON.parse(rawText) as Partial<NpcChatResponse>;
+        const parsed = JSON.parse(normalizePoliceBrandingText(rawText)) as Partial<NpcChatResponse>;
         const emotion: NpcEmotion = VALID_EMOTIONS.includes(
           parsed.emotion as NpcEmotion
         )
@@ -1326,7 +1328,7 @@ async function generateNpcTurnWithRetry(
             finalClue = null;
             finalSecretRevealed = false;
             if (!finalRumorSpread) {
-              finalRumorSpread = `Inspector Arjun Deshmukh flagged the player for attempting to bribe a VCPD officer (${amt}₡).`;
+              finalRumorSpread = `Inspector Arjun Deshmukh flagged the player for attempting to bribe a HCPD officer (${amt}₡).`;
             }
           } else if (req.npcId === 'meera') {
             bribeAccepted = false;
@@ -1525,6 +1527,7 @@ function buildLiveNpcSystemInstruction(payload: LiveNpcStartPayload): string {
         : 'None yet — this is an early conversation with this person.';
 
   return [
+    POLICE_BRANDING_INSTRUCTION,
     bp.persona,
     '',
     '=== STRICT CHARACTER IDENTITY & ROLE BOUNDARY (HIGHEST PRIORITY) ===',
@@ -2344,7 +2347,7 @@ async function startServer() {
             },
           });
           const parsed = JSON.parse(
-            (response.text ?? '{}').trim()
+            normalizePoliceBrandingText((response.text ?? '{}').trim())
           ) as Partial<VoiceMemoryExtractResponse>;
 
           const emotion: NpcEmotion = VALID_EMOTIONS.includes(
@@ -2469,7 +2472,7 @@ async function startServer() {
             },
           });
           const parsed = JSON.parse(
-            (response.text ?? '{}').trim()
+            normalizePoliceBrandingText((response.text ?? '{}').trim())
           ) as Partial<AutonomousBanterResponse>;
           const out: AutonomousBanterResponse = {
             topic:
@@ -2625,7 +2628,7 @@ async function startServer() {
             },
           });
           const parsed = JSON.parse(
-            (response.text ?? '{}').trim()
+            normalizePoliceBrandingText((response.text ?? '{}').trim())
           ) as Partial<NpcLiveEncounterResponse>;
 
           const cleanMem = (val: unknown): string | null =>
@@ -2805,7 +2808,7 @@ async function startServer() {
             },
           });
           const parsed = JSON.parse(
-            (response.text ?? '{}').trim()
+            normalizePoliceBrandingText((response.text ?? '{}').trim())
           ) as Partial<GroupChatResponse>;
           const clean = (v: unknown) =>
             typeof v === 'string' && v.trim().length > 3 && v.trim().toLowerCase() !== 'null'
@@ -2881,7 +2884,7 @@ async function startServer() {
       const outcomeContext =
         body.outcome === 'vault_victory'
           ? 'OUTCOME: VICTORY — The player successfully pulled off the "Downtown Vault Finale" at Vice City Bank Plaza, walking away as a midnight legend of Hack City.'
-          : 'OUTCOME: CAPTURED AT 5 STARS — After reaching a maximum 5-Star VCPD manhunt, patrol cruisers and choppers cornered and busted the player, locking them behind maximum-security iron bars.';
+          : 'OUTCOME: CAPTURED AT 5 STARS — After reaching a maximum 5-Star HCPD manhunt, patrol cruisers and choppers cornered and busted the player, locking them behind maximum-security iron bars.';
 
       const prompt = [
         'You are the Editor-in-Chief of "The Hack City Chronicle", a sharp, atmospheric noir metro broadsheet.',
@@ -2988,7 +2991,7 @@ async function startServer() {
             },
           });
           const parsed = JSON.parse(
-            (response.text ?? '{}').trim()
+            normalizePoliceBrandingText((response.text ?? '{}').trim())
           ) as Partial<ChronicleEdition>;
 
           const leadStory =
@@ -3019,7 +3022,7 @@ async function startServer() {
                 ? parsed.headline.trim().slice(0, 120)
                 : body.outcome === 'vault_victory'
                   ? 'Downtown Vault Breached as Midnight Legend Vanishes Into the Rain'
-                  : 'Five-Star Manhunt Ends Behind Iron Bars at VCPD Lockup',
+                  : 'Five-Star Manhunt Ends Behind Iron Bars at HCPD Lockup',
             subheadline:
               typeof parsed.subheadline === 'string' && parsed.subheadline.trim()
                 ? parsed.subheadline.trim().slice(0, 200)
