@@ -3648,6 +3648,7 @@ export function HackCityWorld({
       const left = keys.has('a') || keys.has('arrowleft') || dpad.left;
       const right = keys.has('d') || keys.has('arrowright') || dpad.right;
       const boost = keys.has('shift');
+      const handbrake = keys.has(' ');
 
       const p = playerRef.current;
       const frameStartX = p.x, frameStartY = p.y, frameStartAngle = p.angle;
@@ -3669,7 +3670,11 @@ export function HackCityWorld({
               : 1;
           const accel = (boost ? 600 : 415) * speedBonus;
           const topSpeed = (boost ? car.maxSpeed * 1.28 : car.maxSpeed) * speedBonus;
-          if (up) {
+          if (handbrake) {
+            // Spacebar handbrake: strong tire drag + drift turn boost
+            car.speed *= Math.pow(0.06, dt);
+            if (Math.abs(car.speed) < 6) car.speed = 0;
+          } else if (up) {
             car.speed = Math.min(topSpeed, car.speed + accel * dt);
             if (
               boost &&
@@ -3680,7 +3685,8 @@ export function HackCityWorld({
               playNitroBoostSound(isNitroArmoredBanshee || isTunedBanshee);
             }
           } else if (down) {
-            car.speed = Math.max(-160, car.speed - 480 * dt);
+            const brakePower = car.speed > 10 ? 820 : 480;
+            car.speed = Math.max(-160, car.speed - brakePower * dt);
           } else {
             car.speed *= Math.pow(0.18, dt);
             if (Math.abs(car.speed) < 5) car.speed = 0;
@@ -3689,8 +3695,16 @@ export function HackCityWorld({
           let turn=0;
           if(Math.abs(car.speed)>1) {
             const steerDir=car.speed>=0?1:-1;
-            const turnRate=2.6*Math.min(1,Math.max(.17,Math.abs(car.speed)/140));
+            const driftBoost = handbrake ? 1.65 : 1;
+            const turnRate=2.6*driftBoost*Math.min(1,Math.max(.17,Math.abs(car.speed)/140));
             turn=((right?1:0)-(left?1:0))*turnRate*steerDir*dt;
+          }
+          // Lateral skid/drift slide when handbraking at speed
+          if (handbrake && Math.abs(car.speed) > 35 && (left || right)) {
+            const skidDir = (right ? -1 : 1) * Math.sign(car.speed);
+            const skidAmount = Math.min(95, Math.abs(car.speed) * 0.28) * skidDir * dt;
+            car.x += Math.cos(car.angle + Math.PI / 2) * skidAmount;
+            car.y += Math.sin(car.angle + Math.PI / 2) * skidAmount;
           }
           const preImpactSpeed=Math.abs(car.speed),direction=Math.sign(car.speed);
           const hitActors=new Set<string>();
@@ -6516,6 +6530,12 @@ export function HackCityWorld({
             </div>
           )}
         </div>
+        {/* GTA 5 Style 3-Segment Health / Armor / Special Bar */}
+        <div className="grid grid-cols-3 gap-[2px] bg-[#090c10] p-[2px] h-[9px]">
+          <div className="bg-[#5eb367] h-full" title="Health" />
+          <div className="bg-[#4fa3d1] h-full" title="Armor" />
+          <div className="bg-[#d6b349] h-full" title="Special" />
+        </div>
       </div>
 
       {/* Top-Center 5-Star HCPD Wanted Heat Alert */}
@@ -6678,9 +6698,9 @@ export function HackCityWorld({
         );
       })()}
 
-      {/* Bottom-Left Interactive Corner Radar Minimap (Moving NPCs & Active Quest Waypoints) */}
+      {/* Bottom-Left Interactive GTA 5 Style Radar Minimap */}
       <div
-        className={`pointer-events-auto absolute bottom-3 left-3 sm:bottom-4 sm:left-4 z-20 rounded-xl overflow-hidden border border-white/15 bg-[#1A1614]/92 shadow-xl transition-all duration-200 ${
+        className={`pointer-events-auto absolute bottom-3 left-3 sm:bottom-4 sm:left-4 z-20 rounded-sm overflow-hidden border-[3px] border-[#090c10] bg-[#12161c]/95 shadow-[0_12px_32px_rgba(0,0,0,0.75)] transition-all duration-200 ${
           dockOpen ? 'hidden lg:block' : 'block'
         }`}
       >
@@ -6860,6 +6880,12 @@ export function HackCityWorld({
                 </span>
               </span>
             ) : null)}
+        </div>
+        {/* GTA 5 Style 3-Segment Health / Armor / Special Bar */}
+        <div className="grid grid-cols-3 gap-[2px] bg-[#090c10] p-[2px] h-[9px]">
+          <div className="bg-[#5eb367] h-full" title="Health" />
+          <div className="bg-[#4fa3d1] h-full" title="Armor" />
+          <div className="bg-[#d6b349] h-full" title="Special" />
         </div>
       </div>
 
@@ -7340,6 +7366,12 @@ export function HackCityWorld({
             <ChevronRight className="w-5 h-5" />
           </button>
         </div>
+        {/* GTA 5 Style 3-Segment Health / Armor / Special Bar */}
+        <div className="grid grid-cols-3 gap-[2px] bg-[#090c10] p-[2px] h-[9px]">
+          <div className="bg-[#5eb367] h-full" title="Health" />
+          <div className="bg-[#4fa3d1] h-full" title="Armor" />
+          <div className="bg-[#d6b349] h-full" title="Special" />
+        </div>
       </div>
     </main>
   );
@@ -7636,6 +7668,59 @@ function drawRadarOverlay(
       3.2 * uiScale
     );
   }
+
+  // GTA 5 Style Road-Following GPS Route Line to Active Quest Waypoint
+  if (activeQuestWaypoint) {
+    const qx = activeQuestWaypoint.x * sx;
+    const qy = activeQuestWaypoint.y * sy;
+    const ppx = px * sx;
+    const ppy = py * sy;
+
+    // Snap route along city road grid (Manhattan road-following path)
+    const midX = Math.abs(qx - ppx) > Math.abs(qy - ppy) ? qx : ppx;
+    const midY = Math.abs(qx - ppx) > Math.abs(qy - ppy) ? ppy : qy;
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.78)';
+    ctx.lineWidth = 4.5 * uiScale;
+    ctx.beginPath();
+    ctx.moveTo(ppx, ppy);
+    ctx.lineTo(midX, midY);
+    ctx.lineTo(qx, qy);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 2.6 * uiScale;
+    ctx.beginPath();
+    ctx.moveTo(ppx, ppy);
+    ctx.lineTo(midX, midY);
+    ctx.lineTo(qx, qy);
+    ctx.stroke();
+
+    // GTA 5 Distance Readout (bottom-left)
+    const distKm = (Math.hypot(activeQuestWaypoint.x - px, activeQuestWaypoint.y - py) / 1000).toFixed(2);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+    ctx.fillRect(6 * uiScale, h - 22 * uiScale, 58 * uiScale, 16 * uiScale);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = `bold ${Math.round(9.5 * uiScale)}px sans-serif`;
+    ctx.fillText(`↑ ${distKm}km`, 10 * uiScale, h - 10 * uiScale);
+    ctx.restore();
+  }
+
+  // GTA 5 North (N) Badge
+  ctx.save();
+  ctx.fillStyle = '#090c10';
+  ctx.beginPath();
+  ctx.arc(w - 14 * uiScale, 14 * uiScale, 8 * uiScale, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = `bold ${Math.round(8.5 * uiScale)}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('N', w - 14 * uiScale, 14.5 * uiScale);
+  ctx.restore();
 
   // Active Player Walk Destination Marker
   if (walkTarget) {
