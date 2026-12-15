@@ -3671,8 +3671,8 @@ export function HackCityWorld({
           const accel = (boost ? 600 : 415) * speedBonus;
           const topSpeed = (boost ? car.maxSpeed * 1.28 : car.maxSpeed) * speedBonus;
           if (handbrake) {
-            // Spacebar handbrake: strong tire drag + drift turn boost
-            car.speed *= Math.pow(0.06, dt);
+            // Spacebar handbrake: preserve momentum for visible skid/drift while dragging
+            car.speed *= Math.pow(0.32, dt);
             if (Math.abs(car.speed) < 6) car.speed = 0;
           } else if (up) {
             car.speed = Math.min(topSpeed, car.speed + accel * dt);
@@ -3700,9 +3700,9 @@ export function HackCityWorld({
             turn=((right?1:0)-(left?1:0))*turnRate*steerDir*dt;
           }
           // Lateral skid/drift slide when handbraking at speed
-          if (handbrake && Math.abs(car.speed) > 35 && (left || right)) {
+          if (handbrake && Math.abs(car.speed) > 20 && (left || right)) {
             const skidDir = (right ? -1 : 1) * Math.sign(car.speed);
-            const skidAmount = Math.min(95, Math.abs(car.speed) * 0.28) * skidDir * dt;
+            const skidAmount = Math.min(200, Math.abs(car.speed) * 0.7) * skidDir * dt;
             car.x += Math.cos(car.angle + Math.PI / 2) * skidAmount;
             car.y += Math.sin(car.angle + Math.PI / 2) * skidAmount;
           }
