@@ -7453,7 +7453,7 @@ function getRadarBackdrop(w: number, h: number, expanded: boolean): HTMLCanvasEl
   if (octx) {
     const sx = w / WORLD_WIDTH;
     const sy = h / WORLD_HEIGHT;
-    octx.fillStyle = '#201815';
+    octx.fillStyle = '#1a1f26';
     octx.fillRect(0, 0, w, h);
 
     // Subtle tactical radar coordinate grid
