@@ -1,3 +1,4 @@
+import { nearestVehicle, isStreetCar } from '../game/vehicleAccess';
 import { createCloudSky } from '../game/sky';
 import { coastDemo, addPromenade } from '../game/coast';
 import { steerVehicleWheels } from '../game/vehicleVisuals';
@@ -1881,13 +1882,16 @@ export function HackCityWorld({
 
   const trafficRef = useRef<TrafficVehicle[]>(createAmbientTraffic());
   const citizensRef = useRef<AmbientCitizen[]>([]);
+  const claimedRef = useRef(new Set<string>());
+  const streetRigsRef = useRef(new Map<string,VehicleRig>());
+  const driveRigsRef = useRef(new Map<string,VehicleRig>());
   const pursuitRef = useRef<PolicePursuitUnit[]>([]);
   // Every moving actor queries the most recent positions of every other actor.
   const dynamicBodies = (ignore:string):Body[] => {
     const bodies:Body[]=[];
     for (const v of vehiclesRef.current) {
       const id='vehicle:'+v.id;
-      if(id!==ignore)bodies.push({id,shape:vehicleShape(v)});
+      if(id!==ignore)bodies.push({id,shape:vehicleShape(v,isStreetCar(v.id))});
     }
     for(const v of trafficRef.current)if(v.active!==false&&v.id!==ignore)bodies.push({id:v.id,shape:vehicleShape(v,true)});
     for (const c of citizensRef.current) if (c.id !== ignore) bodies.push({id:c.id,shape:circle(c.x,c.y,NPC_RADIUS)});
@@ -1914,23 +1918,15 @@ export function HackCityWorld({
     const dynamicIndex=createDynamicCollisionIndex(dynamicBodies(id));
     return (pos:VehiclePose)=>cityPhysics.blocked(vehicleShape(pos,ambient),{checkpoint,ambient,allowPier:!ambient,dynamicIndex});
   };
-  const doorCorridorBlocked=(carId:string,checkpoint=checkpointActive())=>{
+  const doorCorridorBlocked=(carId:string,checkpoint=checkpointActive(),bodyId="vehicle:"+carId)=>{
     const shared=frameDynamicIndexRef.current;
-    if(shared)return (pos:Point)=>cityPhysics.blocked(circle(pos.x,pos.y,PLAYER_RADIUS),{checkpoint,allowPier:true,dynamicIndex:shared,ignoreId:'player',ignoreId2:'vehicle:'+carId});
-    const dynamicIndex=createDynamicCollisionIndex(dynamicBodies('player').filter(body=>body.id!=='vehicle:'+carId));
+    if(shared)return (pos:Point)=>cityPhysics.blocked(circle(pos.x,pos.y,PLAYER_RADIUS),{checkpoint,allowPier:true,dynamicIndex:shared,ignoreId:'player',ignoreId2:bodyId});
+    const dynamicIndex=createDynamicCollisionIndex(dynamicBodies('player').filter(body=>body.id!==bodyId));
     return (pos:Point)=>cityPhysics.blocked(circle(pos.x,pos.y,PLAYER_RADIUS),{checkpoint,allowPier:true,dynamicIndex});
   };
-  const reachableCar=(p:Point,checkpoint=checkpointActive())=>{
-    let best:ParkedVehicle|null=null,bestDist=72;
-    for(const car of vehiclesRef.current) {
-      const dist=Math.hypot(car.x-p.x,car.y-p.y);
-      // Do not let the enter-car interaction teleport through a bench or wall.
-      if(dist<bestDist&&clearSegment(p,car,doorCorridorBlocked(car.id,checkpoint))){
-        best=car;bestDist=dist;
-      }
-    }
-    return best;
-  };
+  const reachableCar=(p:Point,checkpoint=checkpointActive())=>
+    nearestVehicle(p,vehiclesRef.current,trafficRef.current,pursuitRef.current,
+      (car,id)=>clearSegment(p,car,doorCorridorBlocked(car.id,checkpoint,id)));
   // Cached navigation paths are calculated only when a goal changes or a route is obstructed.
   const routesRef=useRef(new Map<string,PendingRoute>());
   const navBudgetRef=useRef(createNavigationBudget());
@@ -2122,8 +2118,21 @@ export function HackCityWorld({
       return;
     }
 
-    const best=reachableCar(p);
-    if (best) {
+    const choice=reachableCar(p);
+    if (choice) {
+      const {vehicle:best,source}=choice;
+      if(source){
+        const rig=streetRigsRef.current.get(best.id);
+        if(!rig)return;
+        source.active=false;
+        claimedRef.current.add(best.id);
+        vehiclesRef.current.push(best);
+        driveRigsRef.current.set(best.id,rig);
+        rig.group.visible=true;
+        for(const lamp of [rig.sirenRed,rig.sirenBlue]){
+          if(lamp)(lamp.material as THREE.MeshStandardMaterial).emissiveIntensity=.15;
+        }
+      }
       p.inVehicleId = best.id;
       p.x = best.x;
       p.y = best.y;
@@ -2722,7 +2731,10 @@ export function HackCityWorld({
 
     // ==================== DRIVABLE 3D CARS & TRAFFIC ====================
     const drivableRigs = new Map<string, VehicleRig>();
+    driveRigsRef.current=drivableRigs;
+    streetRigsRef.current.clear();
     for (const v of vehiclesRef.current) {
+      if(isStreetCar(v.id))continue;
       const rig = createVehicleModel({
         bodyHex: v.bodyColor,
         accentHex: v.stripeColor,
@@ -2757,7 +2769,7 @@ export function HackCityWorld({
       rig.group.rotation.y = Math.atan2(Math.cos(car.angle), Math.sin(car.angle));
       batchRig(rig);
       addCullable(rig.group,10,2,false,createDistanceCar(car.color,car.isPolice?'#38BDF8':'#E2E8F0',false,shadowTex,car.isPolice));
-      return Object.assign(car, { rig, brakeTimer: 0, trafficRank });
+      return Object.assign(car, { rig, brakeTimer: 0, trafficRank, yielded:false });
     });
     let prevTrafficClockMin = worldRef.current.clockMinutes;
 
@@ -2863,6 +2875,16 @@ export function HackCityWorld({
 
     citizensRef.current = citizenList;
     pursuitRef.current = pursuitList;
+    for(const unit of [...trafficList,...pursuitList]){
+      streetRigsRef.current.set(unit.id,unit.rig);
+      if(!claimedRef.current.has(unit.id))continue;
+      const parked=vehiclesRef.current.find(v=>v.id===unit.id)!;
+      unit.active=false;
+      unit.rig.group.visible=true;
+      unit.rig.group.position.set(parked.x/SCALE,0,parked.y/SCALE);
+      unit.rig.group.rotation.y=Math.PI/2-parked.angle;
+      drivableRigs.set(unit.id,unit.rig);
+    }
 
     // 5 Subtle 3D Alley Hideout Stealth Rings (only visible when player has Police Heat)
     const alleyRingMeshes: THREE.Mesh[] = ALLEY_HIDEOUTS.map((alley) => {
@@ -3250,8 +3272,8 @@ export function HackCityWorld({
       const barriers=cityPhysics.colliders.filter(body=>body.checkpointOnly);
       const touches=(shape:Body['shape'])=>barriers.some(body=>overlaps(shape,body.shape));
       for(const car of vehiclesRef.current) {
-        if(!touches(vehicleShape(car)))continue;
-        const blocked=carBlocked('vehicle:'+car.id,false,true);
+        if(!touches(vehicleShape(car,isStreetCar(car.id))))continue;
+        const blocked=carBlocked('vehicle:'+car.id,isStreetCar(car.id),true);
         const safe=nearestClear(car,p=>blocked({...p,angle:car.angle}),180);
         if(!safe)continue;
         car.x=safe.x;car.y=safe.y;car.speed=0;
@@ -3719,14 +3741,14 @@ export function HackCityWorld({
           const hitActors=new Set<string>();
           const dynamic=dynamicBodies('vehicle:'+car.id);
           const blocked=(pose:VehiclePose)=>{
-            const shape=vehicleShape(pose);
+            const shape=vehicleShape(pose,isStreetCar(car.id));
             for(const body of dynamic)if(overlaps(shape,body.shape))hitActors.add(body.id);
             return cityPhysics.blocked(shape,{checkpoint:isCheckpoint,allowPier:true,dynamic});
           };
           const movement=moveVehicle(car,car.speed*dt,turn,blocked);
           for(const tc of trafficList)if(hitActors.has(tc.id))tc.brakeTimer=Math.max(tc.brakeTimer,1.2);
           car.x=movement.x;car.y=movement.y;car.angle=movement.angle;
-          frameDyn.update('vehicle:'+car.id,vehicleShape(car));
+          frameDyn.update('vehicle:'+car.id,vehicleShape(car,isStreetCar(car.id)));
           const crashed=movement.hit&&preImpactSpeed>95;
           // The swept chassis test records only genuine contacts made by the player's car.
           // Hitting scenery or an ordinary empty vehicle is not a police offence.
@@ -4133,7 +4155,7 @@ export function HackCityWorld({
             staminaLocalRef.current = Math.min(100, staminaLocalRef.current + 9.5 * dt);
           }
 
-          const pace=canSprint ? 54 : 30;
+          const pace=canSprint ? 54 : 45;
           p.strideSpeed=mag>.01 ? THREE.MathUtils.damp(p.strideSpeed,pace,11,dt) : 0;
           if (mag > 0.01) {
             const boostMult = staminaSurgeActive
@@ -4160,7 +4182,7 @@ export function HackCityWorld({
             // Drive the stride by actual displacement, not held keys (walls stop the feet).
           }
           const actualSpeed = Math.hypot(p.x-frameStartX,p.y-frameStartY)/Math.max(dt,.001);
-          const running = actualSpeed > 31;
+          const running = actualSpeed > 31; // Use the running gait at the faster travel pace.
           const ratio = Math.min(1.2,actualSpeed/(running?49:18));
           const reverseStride = down && !up && manualMove;
           const strideDt = dt * (running ? 1 : 1.25);
@@ -5178,6 +5200,7 @@ export function HackCityWorld({
       const isNightCalmTraffic = dayNight.nightFactor >= 0.72;
 
       for(const car of trafficList) {
+        if(claimedRef.current.has(car.id))continue;
         const rig = car.rig;
         const shouldBeActive = car.trafficRank < activeTrafficLimit;
         if (!shouldBeActive) {
@@ -5208,6 +5231,12 @@ export function HackCityWorld({
           }
         }
 
+        // Give a pedestrian beside a passing car time to tap Drive.
+        const gap=Math.hypot(car.x-p.x,car.y-p.y);
+        if(!p.inVehicleId&&gap<54&&!car.yielded){
+          car.brakeTimer=Math.max(car.brakeTimer,1.8);
+          car.yielded=true;
+        }else if(gap>85)car.yielded=false;
         car.brakeTimer = Math.max(0, car.brakeTimer - dt);
         const speedMult = car.isPolice && (isHeist || isCheckpoint)
           ? 1.55
@@ -5263,9 +5292,11 @@ export function HackCityWorld({
       }
 
       let minCopDist = Infinity;
+      let availableUnit=0;
       for (let i = 0; i < pursuitList.length; i++) {
         const cop = pursuitList[i];
-        const shouldBeActive = i < targetPoliceCount;
+        if(claimedRef.current.has(cop.id))continue;
+        const shouldBeActive = availableUnit++ < targetPoliceCount;
         if (shouldBeActive && !cop.active) {
           spawnPursuitUnitNearPlayer(cop, i);
         } else if (!shouldBeActive && cop.active) {
@@ -5408,6 +5439,7 @@ export function HackCityWorld({
             wasLockedUpRef.current = true;
 
             for (const cop of pursuitList) {
+              if(claimedRef.current.has(cop.id))continue;
               cop.active = false;
               cop.speed = 0;
               cop.rig.group.visible = false;
@@ -5429,6 +5461,7 @@ export function HackCityWorld({
               alleyHideLabelRef.current = null;
               evadeTimerRef.current = 0;
               for (const cop of pursuitList) {
+                if(claimedRef.current.has(cop.id))continue;
                 cop.active = false;
                 cop.speed = 0;
                 cop.rig.group.visible = false;
@@ -5632,7 +5665,7 @@ export function HackCityWorld({
       const submitStart=performance.now();
       sampleSim+=submitStart-frameNow;
       updateSky(camera,dayNight.cloudOpacity,dayNight.sunsetFactor,dayNight.nightFactor,isRain);
-      updateCoast(camera,dayNight.nightFactor,dayNight.sunsetFactor,isRain,quality.tier);
+      updateCoast(camera,dayNight.nightFactor,dayNight.sunsetFactor);
       renderer.render(scene, camera);
       sampleRender+=performance.now()-submitStart;sampleCount++;
 
@@ -5834,7 +5867,7 @@ export function HackCityWorld({
           }
         }
 
-        const nearbyVehicleName=p.inVehicleId?null:reachableCar(p,isCheckpoint)?.name??null;
+        const nearbyVehicleName=p.inVehicleId?null:reachableCar(p,isCheckpoint)?.vehicle.name??null;
 
         const nextDistrict = getDistrictLabel(p.x, p.y);
         const speedMph = activeCar
@@ -5925,7 +5958,7 @@ export function HackCityWorld({
                 )
               : 0,
           lockupSecondsLeft,
-          activePoliceCount: targetPoliceCount,
+          activePoliceCount: pursuitList.filter(unit=>unit.active).length,
           labels,
           citizenBarks,
         });

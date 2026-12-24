@@ -103,27 +103,6 @@ export function addPromenade(scene:T.Scene){
  });
  batch(frame,new T.BoxGeometry(),steel);batch(neon,new T.BoxGeometry(),light);
  batch(bulbs,new T.SphereGeometry(1,7,5),light);batch(halos,new T.PlaneGeometry(),flare);
- // Screen-independent wet asphalt highlights. No second scene render or readback.
- const wet=new T.ShaderMaterial({depthWrite:false,transparent:true,uniforms:{uNight:{value:1},uRain:{value:0}},
- vertexShader:`varying vec3 v;void main(){v=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(v,1.);}`,
- fragmentShader:`varying vec3 v;uniform float uNight,uRain;
- float hash(vec2 p){vec3 a=fract(p.xyx*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
- float noise(vec2 p){vec2 a=floor(p),f=fract(p);f=f*f*(3.-2.*f);
- return mix(mix(hash(a),hash(a+vec2(1,0)),f.x),mix(hash(a+vec2(0,1)),hash(a+1.),f.x),f.y);}
- void main(){
- vec2 p=v.xz;float grain=noise(p*vec2(9.,32.));float rip=noise(p*vec2(1.3,8.));
- float patches=smoothstep(.29,.75,noise(p*.68)*.64+noise(p*2.2)*.26+.17*grain);
- float dist=length(cameraPosition-v);vec3 eye=normalize(cameraPosition-v);
- float t=p.x+eye.x*min(16.,abs(p.y-183.)/max(.25,abs(eye.z)))+(rip-.5)*2.;
- float key=floor(t/11.+.5);float dx=abs(t-11.*key);
- float w=exp(-dx*dx*.92)*(.12+grain*.88)*patches*exp(-.095*abs(p.y-184.));
- vec3 hue=mix(vec3(1.,.28,.47),vec3(.18,.78,1.),step(.54,hash(vec2(key,1.))));
- vec3 col=mix(vec3(.08,.064,.13),vec3(.23,.13,.26),1.-abs(eye.y))+hue*w;
- float a=(.28+.47*patches+.20*w)*(.67+.33*uRain)*uNight*(1.-smoothstep(38.,80.,dist));
- gl_FragColor=vec4(col,a);
- }`});
- const surface=new T.Mesh(new T.PlaneGeometry(360,15.92).rotateX(-Math.PI/2),wet);
- surface.position.set(180,.032,191);root.add(surface);
  // Paint a distant bay once. Place it at sky depth so that it never covers playable geometry.
  const bay=document.createElement('canvas');bay.width=4096;bay.height=512;
  const sky=bay.getContext('2d')!;
@@ -151,15 +130,13 @@ export function addPromenade(scene:T.Scene){
  skylineMat.onBeforeCompile=shader=>{shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n gl_Position.z=gl_Position.w*.999999;');};
  const skyline=new T.Mesh(new T.CylinderGeometry(100,100,78,96,1,true),skylineMat);
  skyline.renderOrder=-50;skyline.frustumCulled=false;root.add(skyline);
- return (cam:T.Camera,night:number,sunset:number,rain:boolean,tier:number)=>{
+ return (cam:T.Camera,night:number,sunset:number)=>{
     const d=Math.abs(cam.position.z-187);root.visible=d<104;if(!root.visible)return;
     const dusk=Math.min(1,night+T.MathUtils.smoothstep(sunset,.29,.85));
     skyline.position.copy(cam.position);skyline.position.y+=35;
     skylineMat.opacity=T.MathUtils.smoothstep(sunset,.35,.83)*Math.min(1,(104-d)/28);
     skyline.visible=skylineMat.opacity>.01;
     light.color.setScalar(.44+.56*dusk);flare.opacity=.17+.73*dusk;
-    wet.uniforms.uNight.value=dusk;wet.uniforms.uRain.value=rain?1:0;
-    surface.visible=dusk>.06&&d<(tier>1?48:78);
     for(const sign of signs)sign.visible=sign.position.distanceToSquared(cam.position)<8100;
  };
 }
