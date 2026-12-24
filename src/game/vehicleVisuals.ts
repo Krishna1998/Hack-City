@@ -5,8 +5,8 @@ export interface VehicleVisualOptions{
   bodyHex:string;accentHex:string;isPolice?:boolean;isSports?:boolean;style?:string;shadowTex:THREE.Texture;
 }
 const paint=(hex:string|number)=>new THREE.Color(hex);
-const carMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.31,metalness:.26});
-const rubber=paint(0x15191e),chrome=paint(0xa8b2bd),glass=paint(0x1c3447),black=paint(0x182029);
+const carMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.22,metalness:.39,envMapIntensity:1.24});
+const rubber=paint(0x15191e),chrome=paint(0xa8b2bd),glass=paint(0x163249),black=paint(0x182029);
 type V3=[number,number,number];
 function tint(geo:THREE.BufferGeometry,color:THREE.Color) {
   const n=geo.getAttribute('position').count,c=new Float32Array(n*3);
@@ -73,7 +73,7 @@ function bodyShell(group:THREE.Group,len:number,wid:number,color:THREE.Color,spo
     const pts:V3[]=[[0,.25,0],[hw*.70,.25,0],[hw*.91,sideBottom,0],[hw,Math.min(top-.045,mid),0],
       [hw*.92,top-.012,0],[hw*.70,top+.018,0],[0,top+.034,0],[-hw*.70,top+.018,0],
       [-hw*.92,top-.012,0],[-hw,Math.min(top-.045,mid),0],[-hw*.91,sideBottom,0],[-hw*.70,.25,0]];
-    const colors=[shade(.34),shade(.39),shade(.68),shade(.92),shade(1.12),shade(1.08),shade(1.02),shade(1.08),shade(1.12),shade(.92),shade(.68),shade(.39)];
+    const colors=[shade(.34),shade(.39),shade(.52),shade(.92),shade(1.30),shade(1.08),shade(1.02),shade(1.08),shade(1.30),shade(.92),shade(.52),shade(.39)];
     return {z,points:pts,colors};
   });
   addLoft(group,sections);
@@ -89,9 +89,9 @@ function cabin(group:THREE.Group,len:number,wid:number,body:THREE.Color,sport:bo
       [h*(topWidth||width*.85)*.68,y+.005,0],[0,y+.015,0],[-h*(topWidth||width*.85)*.68,y+.005,0],
       [-h*(topWidth||width*.85),y-.017,0],[-h*(width*.97),lerp(base,y,.21),0],[-h*width,base,0],[0,base-.025,0]];
     const isRoof=z>-.20&&z<.10;
-    const cols=[glass.clone().multiplyScalar(.75),glass,glass.clone().multiplyScalar(1.5),isRoof?body:glass.clone().multiplyScalar(1.3),
+    const cols=[glass.clone().multiplyScalar(.75),glass,glass.clone().lerp(paint(0x93c9e0),.30),isRoof?body:glass.clone().multiplyScalar(1.3),
       isRoof?body:glass.clone().multiplyScalar(1.45),isRoof?body:glass.clone().multiplyScalar(1.3),
-      glass.clone().multiplyScalar(1.5),glass,glass.clone().multiplyScalar(.75),black];
+      glass.clone().lerp(paint(0x93c9e0),.30),glass,glass.clone().multiplyScalar(.75),black];
     return {z:z*len,points:pts,colors:cols};
   });
   addLoft(group,sections);
@@ -110,19 +110,22 @@ function cabin(group:THREE.Group,len:number,wid:number,body:THREE.Color,sport:bo
 function wheelGeometry(side:number){
   const parts:THREE.BufferGeometry[]=[];
   const add=(g:THREE.BufferGeometry,c:THREE.Color)=>parts.push(tint(g,c));
-  // Lathed rounded rubber tyre and five-spoke inset metal rim, all one mesh.
+  // Lathed rounded rubber tyre and split-spoke inset metal rim, all one mesh.
   const lathe=new THREE.LatheGeometry([
     new THREE.Vector2(.245,-.136),new THREE.Vector2(.329,-.155),new THREE.Vector2(.367,-.128),
     new THREE.Vector2(.385,-.071),new THREE.Vector2(.385,.071),new THREE.Vector2(.367,.128),
     new THREE.Vector2(.329,.155),new THREE.Vector2(.245,.136)
-  ],16).rotateZ(Math.PI/2);
+  ],24).rotateZ(Math.PI/2);
   add(lathe,rubber);
   add(new THREE.CylinderGeometry(.241,.241,.278,12).rotateZ(Math.PI/2),paint(0x323d46));
-  const ring=new THREE.TorusGeometry(.218,.018,4,12).rotateY(Math.PI/2).translate(side*.153,0,0);
+  const ring=new THREE.TorusGeometry(.218,.014,5,24).rotateY(Math.PI/2).translate(side*.153,0,0);
   add(ring,chrome);
   for(let k=0;k<5;k++){
     const t=k*Math.PI*2/5;
-    add(new THREE.BoxGeometry(.027,.04,.165).translate(side*.155,0,.112).rotateX(t),chrome);
+    for(const branch of [-1,1]){
+      add(new THREE.BoxGeometry(.024,.020,.174).rotateX(branch*.18).translate(side*.155,0,.129).rotateX(t),chrome);
+    }
+    add(new THREE.BoxGeometry(.015,.023,.023).translate(side*.17,0,.043).rotateX(t),black);
   }
   add(new THREE.CylinderGeometry(.054,.054,.322,8).rotateZ(Math.PI/2),chrome);
   const g=mergeGeometries(parts,false);parts.forEach(p=>p.dispose());
@@ -157,6 +160,54 @@ export function buildVehicleVisual(options:VehicleVisualOptions,falloff?:THREE.T
   if(!far&&sport&&style!=='apex-skyline'&&style!=='sunset-roadster'){
     box(group,body,0,1.10,-len*.43,wid*.85,.045,.24,.04);
     for(const sign of [-1,1])box(group,black,sign*wid*.30,.97,-len*.43,.055,.225,.115);
+  }
+  if(!far){
+    // Integrated grille, rear diffuser and paired exhausts share the body batch.
+    for(const y of [.461,.503,.545,.587])box(group,paint(0x5a6c70),0,y,len*.508,wid*.45,.013,.019);
+    for(const x of [-.31,-.16,0,.16,.31])box(group,black,x,.318,-len*.483,.03,.13,.25);
+    for(const side of [-1,1]){
+      const X=side*wid;
+      mesh(group,new THREE.CylinderGeometry(.071,.068,.16,12).rotateX(Math.PI/2),chrome,X*.31,.342,-len*.493);
+      mesh(group,new THREE.CircleGeometry(.055,12).rotateY(Math.PI),rubber,X*.31,.342,-len*.493-.081);
+      box(group,paint(0xff3442).multiplyScalar(2.5),X*.31,.735,-len*.515,.412,.021,.024);
+      box(group,paint(0xdaf5ff).multiplyScalar(2.2),X*.309,.706,len*.514,.373,.023,.022);
+      box(group,chrome,X*.403,.91,-len*.025,.023,.021,len*.428);
+      box(group,paint(0x222833),X*.50,1.022,len*.135-.093,.143,.067,.023);
+      box(group,chrome,X*.50,1.023,len*.135-.109,.122,.052,.013);
+      if(sport){
+        box(group,black,X*.24,.925,len*.318,.16,.019,.34,.09);
+        box(group,accent,X*.458,.342,0,.046,.025,len*.393);
+      }
+    }
+  }
+  if(!far){
+    const rear=style==='turbo-banshee'?-.27:style==='cyber-drift'?-.26:-.30;
+    // Tapered rear glass with heated-glass lines and painted C-pillars.
+    const glassBase=rear*len;
+    for(let j=1;j<6;j++){
+      const t=j/6;
+      box(group,paint(0x557084),0,.907+t*(roof-1.03),glassBase+( -.21*len-glassBase)*t-.007,
+        wid*(.53-.16*t),.009,.012);
+    }
+    const rail=(a:V3,b:V3,r:number,c:THREE.Color)=>{
+      const start=new THREE.Vector3(...a),end=new THREE.Vector3(...b);
+      const mid=start.clone().lerp(end,.5),dir=end.sub(start);
+      const tube=mesh(group,new THREE.CylinderGeometry(r,r,dir.length(),7),c,mid.x,mid.y,mid.z);
+      tube.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir.normalize());
+    };
+    for(const side of [-1,1]){
+      const x=wid*side;
+      rail([x*.322,.91,glassBase],[x*.192,roof-.115,-.21*len],.044,body);
+      rail([x*.192,roof-.115,-.21*len],[x*.271,roof,-.125*len],.041,body);
+      rail([x*.271,roof,-.125*len],[x*.28,roof,.025*len],.028,body);
+      rail([x*.28,roof,.025*len],[x*.245,roof-.08,.095*len],.025,body);
+      const front=style==='sunset-roadster'?.17:style==='viper-interceptor'?.20:.24;
+      rail([x*.245,roof-.08,.095*len],[x*.34,.90,front*len],.028,body);
+    }
+    box(group,paint(0xff2836),0,.945,glassBase-.009,.36,.025,.04);
+    box(group,paint(0x14171e),0,.699,-len*.505,wid*.38,.091,.045);
+    box(group,chrome,0,.707,-len*.513,.12,.043,.012);
+    for(let n=0;n<6;n++)box(group,black,(n-2.5)*.048,.549,-len*.522,.025,.06,.012);
   }
   const wheels:THREE.Mesh[]=[];
   const frontSteering:THREE.Group[]=[];

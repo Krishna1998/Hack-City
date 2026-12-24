@@ -1,3 +1,4 @@
+import { coastDemo } from './game/coast';
 import { normalizePoliceBranding, normalizePoliceBrandingText } from './utils/policeBranding';
 import { collisionWantedLevel } from './game/drivingRules';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -91,7 +92,7 @@ import type {
   ZoyaCompanionAction,
 } from './types/simulation';
 
-const STORAGE_KEY = 'hack_city_npc_sim_v1';
+const STORAGE_KEY = coastDemo ? 'devx_coast_preview' : 'hack_city_npc_sim_v1';
 const AUTOSPEAK_STORAGE_KEY = 'hack_city_autospeak_v1';
 const SKIP_LANDING_STORAGE_KEY = 'hack_city_skip_landing_v1';
 const MAX_MESSAGES_PER_NPC = 40;
@@ -430,7 +431,15 @@ function loadAutoSpeakPref(): boolean {
 }
 
 export default function App() {
-  const [sim, setSim] = useState<SimulationState>(loadPersistedState);
+  const [sim, setSim] = useState<SimulationState>(() => {
+    const initial=loadPersistedState();
+    if(coastDemo) {
+      const sunset=new URLSearchParams(window.location.search).has('sunset');
+      initial.world.clockMinutes=sunset ? 1150 : 720;
+      if(!sunset) initial.world.weather='Clear Night'; // The existing clear-weather preset follows the clock.
+    }
+    return initial;
+  });
   const [graphicsMode,setGraphicsMode]=useState<GraphicsMode>(()=> {
     try{return parseGraphicsMode(window.localStorage.getItem('hack_city_graphics_v1'));}catch{return 'auto';}
   });
@@ -440,7 +449,7 @@ export default function App() {
     try{window.localStorage.setItem('hack_city_graphics_v1',mode);}catch{/* optional */}
   };
   const [dockOpen, setDockOpen] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+    typeof window !== 'undefined' ? !coastDemo && window.innerWidth >= 1024 : true
   );
   const [dockTab, setDockTab] = useState<RightDockTab>('chat');
   const [teleportTarget, setTeleportTarget] = useState<{
@@ -483,6 +492,7 @@ export default function App() {
     }
   });
   const [showLanding, setShowLanding] = useState<boolean>(() => {
+    if(coastDemo)return false;
     try {
       return window.localStorage.getItem(SKIP_LANDING_STORAGE_KEY) !== 'true';
     } catch {
@@ -5340,7 +5350,7 @@ export default function App() {
                 ? 'top-2 sm:top-4'
                 : playerState.wantedLevel > 0
                   ? 'top-[196px] sm:top-[108px]'
-                  : 'top-[112px] sm:top-4'
+                  : 'top-[156px] sm:top-4'
             }`}
           >
             {worldToast}

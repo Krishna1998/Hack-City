@@ -1,3 +1,5 @@
+import { createCloudSky } from '../game/sky';
+import { coastDemo, addPromenade } from '../game/coast';
 import { steerVehicleWheels } from '../game/vehicleVisuals';
 import { steerWalkInput } from '../game/drivingRules';
 import { policeUnits, type Position, type Strategy, type WorldCommand } from '../game/hackathon';
@@ -1850,10 +1852,11 @@ export function HackCityWorld({
 
   // Playable character & camera mutable 3D state
   const playerRef = useRef({
-    x: NPC_PLACEMENTS[activeNpcId].spawnPlayerX,
-    y: NPC_PLACEMENTS[activeNpcId].spawnPlayerY,
-    angle: Math.PI, // 2D heading in radians (0 = +X, PI/2 = +Z)
+    x: coastDemo ? 1098 : NPC_PLACEMENTS[activeNpcId].spawnPlayerX,
+    y: coastDemo ? 1825 : NPC_PLACEMENTS[activeNpcId].spawnPlayerY,
+    angle: coastDemo ? .18 : Math.PI, // 2D heading in radians (0 = +X, PI/2 = +Z)
     walkCycle: 0,
+    strideSpeed: 0,
     inVehicleId: null as string | null,
     knockVx: 0,
     knockVy: 0,
@@ -2683,6 +2686,10 @@ export function HackCityWorld({
     // ==================== 3D PLAYABLE CHARACTER & 3 NPCs ====================
     const playerRig = createCharacterModel('player', shadowTex);
     playerRig.group.position.set(initX, 0, initZ);
+    if(coastDemo){
+      playerRig.group.rotation.y=Math.PI/2-playerRef.current.angle;
+      if(playerRig.ringMesh)playerRig.ringMesh.visible=false;
+    }
     batchRig(playerRig);scene.add(playerRig.group);
 
     const npcRigs = {} as Record<NpcId, CharacterRig>;
@@ -3185,6 +3192,8 @@ export function HackCityWorld({
       if(rig.sirenBlue)directEffects.add(rig.sirenBlue);
     }
     const fastPipeline=createFastMaterialPipeline(scene,directEffects);
+    const updateCoast=addPromenade(scene);
+    const updateSky=createCloudSky(scene);
     let sampleSim=0,sampleRender=0,sampleCount=0;
     const surfaceBumps=new Map<THREE.MeshStandardMaterial,THREE.Texture>();
     scene.traverse(o=>{
@@ -3384,7 +3393,7 @@ export function HackCityWorld({
 
       renderer.toneMappingExposure = THREE.MathUtils.damp(
         renderer.toneMappingExposure,
-        dayNight.exposure*.96,
+        dayNight.exposure*(coastDemo ? .79 : .96),
         2.6,
         dt
       );
@@ -4124,13 +4133,15 @@ export function HackCityWorld({
             staminaLocalRef.current = Math.min(100, staminaLocalRef.current + 9.5 * dt);
           }
 
+          const pace=canSprint ? 54 : 30;
+          p.strideSpeed=mag>.01 ? THREE.MathUtils.damp(p.strideSpeed,pace,11,dt) : 0;
           if (mag > 0.01) {
             const boostMult = staminaSurgeActive
               ? 1.4
               : espressoActive
                 ? 1.45
                 : 1;
-            const moveSpeed = (canSprint ? 265 : 185) * boostMult;
+            const moveSpeed = p.strideSpeed * boostMult;
             const step = Math.min(autoDistance, moveSpeed * dt);
             const dx = (vx / mag) * step;
             const dy = (vy / mag) * step;
@@ -4149,9 +4160,11 @@ export function HackCityWorld({
             // Drive the stride by actual displacement, not held keys (walls stop the feet).
           }
           const actualSpeed = Math.hypot(p.x-frameStartX,p.y-frameStartY)/Math.max(dt,.001);
-          const running = canSprint || espressoActive || staminaSurgeActive;
-          const ratio = Math.min(1.2,actualSpeed/(running?265:185));
-          p.walkCycle = advanceHumanStride(p.walkCycle,ratio,running,dt);
+          const running = actualSpeed > 31;
+          const ratio = Math.min(1.2,actualSpeed/(running?49:18));
+          const reverseStride = down && !up && manualMove;
+          const strideDt = dt * (running ? 1 : 1.25);
+          p.walkCycle = advanceHumanStride(p.walkCycle,ratio,running,reverseStride ? -strideDt : strideDt);
           animateHumanLocomotion(playerRig,p.walkCycle,ratio,running,dt,elapsed);
 
           playerRig.group.rotation.x = THREE.MathUtils.damp(playerRig.group.rotation.x, 0, 10, dt);
@@ -4516,7 +4529,7 @@ export function HackCityWorld({
             const safe=nearestClear({x:targetX,y:targetY},npcBlocked,100);
             if(safe){agent.x=safe.x;agent.y=safe.y;}
           } else if (dFollow > 22 && !isZoyaDancing) {
-            isMoving = moveNpcToward({x:targetX,y:targetY}, dFollow > 125 ? 128 : 88);
+            isMoving = moveNpcToward({x:targetX,y:targetY}, dFollow > 125 ? 62 : 44);
 
             const moveYaw = Math.atan2(dx, dy);
             let dRot = moveYaw - rig.group.rotation.y;
@@ -4568,7 +4581,7 @@ export function HackCityWorld({
               agent.pathQueue.shift();
             } else {
               isMoving = true;
-              const emergSpeed = id === 'meera' ? 76 : 64;
+              const emergSpeed = id === 'meera' ? 56 : 48;
               isMoving = moveNpcToward(wp, emergSpeed);
 
               const moveYaw = Math.atan2(dx, dy);
@@ -4654,12 +4667,12 @@ export function HackCityWorld({
               isMoving = true;
               const npcSpeed =
                 emotion === 'Panicked'
-                  ? 62
+                  ? 48
                   : id === 'aarav'
-                    ? 54
+                    ? 20
                     : isRain
-                      ? 48
-                      : 42;
+                      ? 21
+                      : 16;
               isMoving = moveNpcToward(wp, npcSpeed);
 
 
@@ -4729,17 +4742,17 @@ export function HackCityWorld({
 
         // Smooth 11-bone gait; distinct walking/running cadence and flexion.
         const gaitSpeed=isMoving?Math.hypot(agent.x-gaitStartX,agent.y-gaitStartY)/Math.max(dt,.001):0;
-        const gaitRunning=gaitSpeed>73 || (emotion==='Panicked'&&gaitSpeed>25);
-        const gaitRatio=Math.min(1.2,gaitSpeed/(gaitRunning?88:42));
+        const gaitRunning=gaitSpeed>24 || (emotion==='Panicked'&&gaitSpeed>25);
+        const gaitRatio=Math.min(1.2,gaitSpeed/(gaitRunning?49:18));
         agent.walkCycle=advanceHumanStride(agent.walkCycle,gaitRatio,gaitRunning,dt);
         animateHumanLegs(rig,agent.walkCycle,gaitRatio,gaitRunning,dt,elapsed+agent.x*.02);
         const armSwing=humanArmSwing(agent.walkCycle,gaitRunning,gaitRatio);
 
         // Keep emotion, conversation, emergency and weather gesture overrides.
-        let targetLeftArmX = armSwing-(gaitRunning?.16*Math.min(gaitRatio,1):0);
-        let targetLeftArmZ = 0;
-        let targetRightArmX = -armSwing-(gaitRunning?.16*Math.min(gaitRatio,1):0);
-        let targetRightArmZ = 0;
+        let targetLeftArmX = armSwing+(gaitRunning?.34:.1)*Math.min(gaitRatio,1);
+        let targetLeftArmZ = -.096;
+        let targetRightArmX = -armSwing+(gaitRunning?.34:.1)*Math.min(gaitRatio,1);
+        let targetRightArmZ = .096;
         let targetTorsoX = (gaitRunning?.14:.035)*Math.min(gaitRatio,1);
         let targetHeadX = -(gaitRunning?.09:.02)*Math.min(gaitRatio,1);
         let targetHeadY = 0;
@@ -5123,7 +5136,7 @@ export function HackCityWorld({
 
           if (dTarget > 8) {
             const gaitX=cit.x,gaitY=cit.y;
-            const moveSpd = cit.panicTimer > 0 ? cit.speed * 2.2 : cit.speed;
+            const moveSpd = cit.speed * (cit.panicTimer > 0 ? 1.07 : .36);
             const blocked = walkerBlocked(cit.id, NPC_RADIUS, isCheckpoint);
             const nav = routePoint(cit.id,cit,targetPt,blocked,nowMs);
             if(nav.point) {
@@ -5145,7 +5158,7 @@ export function HackCityWorld({
             cit.rig.group.rotation.y += dRot * Math.min(1, dt * 7);
 
             const running=cit.panicTimer>0;
-            const ratio=Math.min(1.2,Math.hypot(cit.x-gaitX,cit.y-gaitY)/Math.max(dt*moveSpd,.001));
+            const ratio=Math.min(1.2,Math.hypot(cit.x-gaitX,cit.y-gaitY)/Math.max(dt*(running?49:18),.001));
             cit.walkCycle=advanceHumanStride(cit.walkCycle,ratio,running,dt);
             animateHumanLocomotion(cit.rig,cit.walkCycle,ratio,running,dt,elapsed);
           } else {
@@ -5503,15 +5516,18 @@ export function HackCityWorld({
       });
       const follow = cameraCtrl.follow;
       const sin = Math.sin(follow.yaw), cos = Math.cos(follow.yaw);
-      const focusHeight = activeCar ? 1.2 : WALK_FOCUS_HEIGHT;
+      const streetShot=coastDemo&&!activeCar&&cameraCtrl.mode==='chase';
+      const focusHeight = activeCar ? 1.2 : streetShot ? 1.64 : WALK_FOCUS_HEIGHT;
+      const shotHeight=follow.height-(streetShot ? .66 : 0);
+      const shotDistance=follow.distance*(streetShot ? .80 : 1);
       // Smooth the orbit angle and radius rather than world coordinates; a 180°
       // turn must go around the player, never through them or leave them behind.
       _camAnchor.set(px3, focusHeight, pz3);
-      _camDesired.set(px3 + sin * follow.distance, follow.height, pz3 + cos * follow.distance);
+      _camDesired.set(px3 + sin * shotDistance, shotHeight, pz3 + cos * shotDistance);
       const clearance = updateCameraClearance(follow,
         cameraClearance(_camAnchor, _camDesired, CAMERA_OBSTACLES), dt);
       camera.position.copy(_camAnchor).lerp(_camDesired, clearance);
-      camera.position.y = cameraElevation(focusHeight, follow.height, clearance);
+      camera.position.y = cameraElevation(focusHeight, shotHeight, clearance);
       // Look slightly ahead in the current view, keeping the actor in frame.
       const lead = follow.lead * clearance;
       _camTarget.set(px3 - sin * lead, focusHeight, pz3 - cos * lead);
@@ -5615,6 +5631,8 @@ export function HackCityWorld({
       fastPipeline.sync();
       const submitStart=performance.now();
       sampleSim+=submitStart-frameNow;
+      updateSky(camera,dayNight.cloudOpacity,dayNight.sunsetFactor,dayNight.nightFactor,isRain);
+      updateCoast(camera,dayNight.nightFactor,dayNight.sunsetFactor,isRain,quality.tier);
       renderer.render(scene, camera);
       sampleRender+=performance.now()-submitStart;sampleCount++;
 
@@ -5971,11 +5989,13 @@ export function HackCityWorld({
 
   const dayNight = computeCityVisualTheme(world.clockMinutes, world.weather);
 
+  const twilight=dayNight.sunsetFactor;
+  const grade=(base:string,tint:string)=>`color-mix(in srgb, ${base}, ${tint} ${twilight*93}%)`;
   const containerThemeVars = {
-    '--hc-sky-top': dayNight.skyTop,
-    '--hc-sky-mid': dayNight.skyMid,
-    '--hc-sky-low': dayNight.skyLow,
-    '--hc-sky-horizon': dayNight.skyHorizon,
+    '--hc-sky-top': grade(dayNight.skyTop,'#210f39'),
+    '--hc-sky-mid': grade(dayNight.skyMid,'#8b286b'),
+    '--hc-sky-low': grade(dayNight.skyLow,'#f96973'),
+    '--hc-sky-horizon': grade(dayNight.skyHorizon,'#ffaf72'),
     '--hc-horizon-glow': dayNight.horizonGlow,
     '--hc-cloud-opacity': dayNight.cloudOpacity,
     '--hc-veil-top': dayNight.lightingVeilTop,
@@ -5989,8 +6009,7 @@ export function HackCityWorld({
       style={containerThemeVars}
       className="flex-1 min-w-0 h-full relative hack-city-sky overflow-hidden select-none"
     >
-      {/* One static sky texture behind the transparent WebGL canvas; never overlaps world geometry. */}
-      <div aria-hidden="true" className="hack-city-clouds" />
+
       {/* Dedicated Transparent WebGL Mount Container */}
       <div ref={mountRef} className="relative z-[1] w-full h-full cursor-crosshair" />
 
@@ -6327,7 +6346,7 @@ export function HackCityWorld({
       {/* Top-Right Minimal Controls: Go Menu Popover, Camera, Audio, Keybinds */}
       <div
         ref={topRightControlsRef}
-        className={`absolute top-3 right-3 sm:top-4 sm:right-4 z-20 items-center gap-1.5 ${
+        className={`absolute top-[104px] right-3 sm:top-4 sm:right-4 z-20 items-center gap-1.5 ${
           dockOpen ? 'hidden sm:flex' : 'flex'
         }`}
       >

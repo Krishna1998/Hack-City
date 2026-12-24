@@ -74,7 +74,7 @@ function palmGeometries(variant:number,lowDetail=false) {
         const tip=p.clone().addScaledVector(across,side*spread)
           .addScaledVector(radial,.34+.35*t).addScaledVector(UP,-.19-.33*t);
         const mid=p.clone().lerp(tip,.52).addScaledVector(UP,.075);
-        const width=(.094+.057*Math.sin(Math.PI*t))*(.82+rnd()*.3);
+        const width=(lowDetail ? .44 : .185+.078*Math.sin(Math.PI*t))*(.82+rnd()*.3);
         const edgeA=mid.clone().addScaledVector(radial,width).addScaledVector(UP,-.055);
         const edgeB=mid.clone().addScaledVector(radial,-width).addScaledVector(UP,-.055);
         const color=.38+rnd()*.27;

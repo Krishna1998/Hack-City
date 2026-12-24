@@ -14,7 +14,7 @@ type Outfit='shirt'|'jacket'|'mechanic'|'apron'|'police'|'doctor'|'hoodie'|'suit
 type Hair='swept'|'short'|'bun'|'long'|'bob'|'crop'|'cap'|'chef'|'pony';
 interface Look {skin:number; hair:number; top:number; inner:number; pants:number; accent:number; outfit:Outfit; hairStyle:Hair; body:number; height:number; feminine?:boolean; beard?:boolean; ring:number}
 const looks:Record<Exclude<HumanVariant,'citizen'>,Look> = {
-  player:{skin:0xc99573,hair:0x211b19,top:0xe0dfd3,inner:0xecebe4,pants:0x33465a,accent:0x687c82,outfit:'shirt',hairStyle:'swept',body:1,height:1,beard:true,ring:0x52d9bf},
+  player:{skin:0xc99573,hair:0x211b19,top:0x163951,inner:0xffebd1,pants:0x252b38,accent:0xff704c,outfit:'jacket',hairStyle:'swept',body:1,height:1,beard:true,ring:0x52d9bf},
   marco:{skin:0xbd8969,hair:0x292322,top:0x46525b,inner:0x48504b,pants:0x343d44,accent:0x925844,outfit:'mechanic',hairStyle:'short',body:1.07,height:1.02,beard:true,ring:0x22d3ee},
   elena:{skin:0xe0b495,hair:0x2b1e1a,top:0xe4d9c9,inner:0x574538,pants:0x343b42,accent:0x765849,outfit:'apron',hairStyle:'bun',body:.91,height:.96,feminine:true,ring:0xf59e0b},
   marcus:{skin:0xb98b65,hair:0x201d1a,top:0x9c8b64,inner:0xa99a75,pants:0x8c7e5f,accent:0x554638,outfit:'police',hairStyle:'short',body:1.08,height:1.04,beard:true,ring:0xf43f8e},
@@ -219,7 +219,7 @@ export function createHumanCharacter(variant:HumanVariant,shadowTex:THREE.Textur
   const bw=l.body,small=variant==='citizen';
   const child=variant==='aarav';
   const isOpen=['jacket','suit','doctor','tech','dj','elegant','captain'].includes(l.outfit);
-  const shortSleeve=['apron','chef','sport'].includes(l.outfit)||variant==='player'||l.outfit==='police';
+  const shortSleeve=['apron','chef','sport'].includes(l.outfit)||l.outfit==='police';
   // Keep the original world-space gameplay pivots; only geometry and visual height differ.
   torso.position.y=.84;head.position.set(0,.833,0);
   head.scale.set(child?.98:(l.feminine?.83:.87)*(l.body*.22+.78),child?.98:.86,child?.98:.89);
@@ -246,10 +246,14 @@ export function createHumanCharacter(variant:HumanVariant,shadowTex:THREE.Textur
     [.67,.072,.068],[.688,.052,.052]
   ];
   surface(torso,clothRows,small?14:24,top,(x,y,z,a,j)=>{
-    const wr=.0035*Math.sin(j*1.8+a*4)+.003*Math.sin(j*2.4-a*6);
+    const wr=.006*Math.sin(j*1.8+a*4)+.004*Math.sin(j*2.4-a*6);
     return [x*(1+wr*4),y,z+wr*Math.cos(a)];
   },(x,y,_z,a,j)=>{
-    let c=top.clone().multiplyScalar(.95+.05*Math.sin(a*5+j*2.5));
+    const fold=.90+.095*Math.sin(a*5+j*2.5)+.055*Math.cos(9*a-j);
+    let c=top.clone().multiplyScalar(fold*(.69+.32*Math.abs(Math.cos(a))));
+    if(j<=1||j===12)c=mix(c,stitch,.74);
+    if(variant==='player'&&j>=8&&j<11)c=colour(0xf1d9ad).multiplyScalar(fold);
+    if(variant==='player'&&j===7)c=accent.clone();
     const front=Math.cos(a)>.58;
     if(front&&isOpen){
       const opening=.035+Math.max(0,y-.24)*.18;
@@ -257,6 +261,16 @@ export function createHumanCharacter(variant:HumanVariant,shadowTex:THREE.Textur
     }
     return c;
   });
+  // Curved embroidered sunset on the jacket back, sewn into the same skin.
+  if(variant==='player'){
+    for(let row=0;row<9;row++){
+      const y=.196+row*.021,r=.099*Math.sqrt(1-((row-4)/4.6)**2);
+      const z=-.124-(y-.19)*.084;
+      const badge=panel(torso,mix(accent,colour(0xffcf77),row/9),[[y,-r,r,z],[y+.015,-r,r,z-.001]],-.014);
+      badge.geometry.scale(-1,1,1);
+    }
+    for(const side of [-1,1])box(torso,stitch,side*.144,.108,-.083,.024,.078,.028);
+  }
   // Neck joins face at anatomical level; simple collar opening.
   surface(torso,[[.625,.058,.057],[.66,.061,.056],[.733,.054,.052],[.765,.046,.045],[.78,.035,.035]],12,s);
   if(l.outfit==='apron'||l.outfit==='chef'){
@@ -316,22 +330,30 @@ export function createHumanCharacter(variant:HumanVariant,shadowTex:THREE.Textur
       [-.54,.074,.081,-.018],[-.45,.077,.086,-.009],[-.36,.081,.088,.008],
       [-.27,.088,.094,.008],[-.16,.097*bw,.105,-.002],[-.05,.105*bw,.108,0],[.025,.101*bw,.102]];
     surface(leg,rows,small?12:16,pants,(x,y,z,a,j)=>{
-      const fold=.005*Math.sin(j*2.1+a*2)*Math.max(.15,gaussian(y+.43,.26));
+      const fold=.008*Math.sin(j*2.1+a*2)*Math.max(.15,gaussian(y+.43,.26));
       return [x+fold*Math.sin(a),y,z+fold*Math.cos(a)];
-    },(_x,_y,_z,a,j)=>pants.clone().multiplyScalar(.92+.08*Math.sin(a*3+j*1.6)));
+    },(_x,_y,_z,a,j)=>pants.clone().multiplyScalar((.87+.13*Math.sin(a*3+j*1.6))*(j===1?.62:1)));
     // Shoes have toe box, heel and shaped outsole, not cuboids.
     surface(leg,[[-.828,.058,.103,.046],[-.81,.073,.145,.05],[-.79,.074,.148,.05]],14,sole);
     surface(leg,[[-.789,.073,.145,.05],[-.758,.071,.139,.049],[-.728,.063,.098,.02],[-.704,.054,.063,.002]],14,shoes);
+    if(variant==='player'){
+      box(leg,accent,0,-.766,-.09,.081,.026,.013);
+      box(leg,top,sign*.075,-.213,.004,.051,.147,.142);
+      box(leg,stitch,sign*.092,-.161,.005,.038,.04,.15);
+    }
     if(!small&&variant!=='marcus'&&variant!=='tariq'){
       for(const y of [-.742,-.755])line(leg,mix(shoes,colour(0xffffff),.22),[[-.028,y,.116],[0,y+.003,.126],[.028,y,.116]],.0035);
     }
   }
   for(const [i,arm] of [leftArm,rightArm].entries()){
-    const sign=i===0?-1:1;arm.position.set(sign*(shoulder-.023)*bw,.552,0);
+    const sign=i===0?-1:1;arm.position.set(sign*(shoulder-.036)*bw,.552,0);
     const armRows:Ring[]=[[-.492,.034,.036],[-.445,.039,.041],[-.37,.045,.049],[-.284,.049,.056],
-      [-.23,.052,.055],[-.135,.060,.066],[-.047,.067,.073],[.018,.064,.070],[.046,.052,.056],[.066,.027,.03],[.071,.002,.002]];
+      [-.23,.052,.055],[-.135,.060,.066],[-.047,.073,.076],[.018,.065,.070],[.035,.049,.055],[.048,.031,.036],[.052,.001,.002]];
     surface(arm,armRows,small?10:14,top,(x,y,z,a,j)=>[x*(1+.035*Math.sin(j*2+a)),y,z],(_x,y,_z,a,j)=>{
-      if(shortSleeve&&y<-.23)return s;
+      if(shortSleeve&&y<-.23)return s.clone().multiplyScalar(.89+.1*Math.cos(a));
+      if(variant==='player'&&j===5)return accent;
+      if(variant==='player'&&j>=6)return colour(0xe8d6b5);
+      if(j===0||j===1)return stitch;
       return top.clone().multiplyScalar(.95+.05*Math.cos(a*3+j));
     });
     if(shortSleeve){
