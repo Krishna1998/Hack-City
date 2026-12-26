@@ -1,7 +1,50 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 export type BikeStyle = 'sportbike' | 'cruiser' | 'dirtbike' | 'scooter' | 'caferacer';
+
+const gltfLoader = new GLTFLoader();
+const glbCache = new Map<BikeStyle, Promise<THREE.Group | null>>();
+
+/** Lazily loads a real PBR .glb model from public/models/bikes/<style>.glb if present. */
+function loadBikeGlb(style: BikeStyle): Promise<THREE.Group | null> {
+  const cached = glbCache.get(style);
+  if (cached) return cached;
+  const base = (typeof import.meta !== 'undefined' && (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL) || '/';
+  const url = `${base.endsWith('/') ? base : base + '/'}models/bikes/${style}.glb`;
+  const promise = new Promise<THREE.Group | null>((resolve) => {
+    gltfLoader.load(
+      url,
+      (gltf) => {
+        const scene = gltf.scene;
+        // Normalize size to ~2.1m length facing +Z and resting on y=0
+        const box3 = new THREE.Box3().setFromObject(scene);
+        const size = new THREE.Vector3();
+        box3.getSize(size);
+        const maxSpan = Math.max(size.x, size.z, 0.001);
+        const targetLen = style === 'cruiser' ? 2.45 : style === 'scooter' ? 1.85 : 2.15;
+        const scale = targetLen / maxSpan;
+        scene.scale.setScalar(scale);
+        const scaledBox = new THREE.Box3().setFromObject(scene);
+        const center = new THREE.Vector3();
+        scaledBox.getCenter(center);
+        scene.position.set(-center.x, -scaledBox.min.y, -center.z);
+        scene.traverse((o) => {
+          if (o instanceof THREE.Mesh) {
+            o.castShadow = true;
+            o.receiveShadow = false;
+          }
+        });
+        resolve(scene);
+      },
+      undefined,
+      () => resolve(null) // Graceful fallback to procedural bike when .glb isn't present yet
+    );
+  });
+  glbCache.set(style, promise);
+  return promise;
+}
 
 export interface BikeVisualOptions {
   bodyHex: string;
@@ -462,6 +505,22 @@ export function buildBikeVisual(options: BikeVisualOptions, falloff?: THREE.Text
 
   // NPC rider (hidden when parked or when player rides with their own dress)
   const riderGroup = far ? undefined : buildNpcRider(leanGroup, style, accent);
+
+  // If a real PBR .glb model exists at public/models/bikes/<style>.glb, swap it in seamlessly!
+  if (!far && typeof window !== 'undefined') {
+    void loadBikeGlb(style).then((template) => {
+      if (!template) return;
+      const model = template.clone(true);
+      // Remove procedural body/wheels but keep riderGroup, leanGroup, shadow & headlight glow
+      const keep = new Set<THREE.Object3D>();
+      if (riderGroup) keep.add(riderGroup);
+      for (let i = leanGroup.children.length - 1; i >= 0; i--) {
+        const child = leanGroup.children[i];
+        if (!keep.has(child)) leanGroup.remove(child);
+      }
+      leanGroup.add(model);
+    });
+  }
 
   // Ground contact shadow
   const shadow = new THREE.Mesh(
