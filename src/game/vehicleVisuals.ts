@@ -7,7 +7,7 @@ export interface VehicleVisualOptions{
   bikeStyle?:'sportbike'|'cruiser'|'dirtbike'|'scooter'|'caferacer';
 }
 const paint=(hex:string|number)=>new THREE.Color(hex);
-const carMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.22,metalness:.39,envMapIntensity:1.24});
+const carMat=new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:.18,metalness:.46,clearcoat:1.0,clearcoatRoughness:.12,envMapIntensity:1.45});
 const rubber=paint(0x15191e),chrome=paint(0xa8b2bd),glass=paint(0x163249),black=paint(0x182029);
 type V3=[number,number,number];
 function tint(geo:THREE.BufferGeometry,color:THREE.Color) {

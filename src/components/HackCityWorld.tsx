@@ -2412,6 +2412,7 @@ export function HackCityWorld({
     canvas.style.width = '100%';
     canvas.style.height = '100%';
     canvas.style.display = 'block';
+    canvas.style.filter = 'contrast(1.06) saturate(1.12)';
     canvas.style.touchAction = 'none';
     container.appendChild(canvas);
 
@@ -2462,6 +2463,9 @@ export function HackCityWorld({
     moonKey.castShadow = renderer.shadowMap.enabled;
     if (!isSoftwareGl) {
       moonKey.shadow.mapSize.set(1024,1024);
+      moonKey.shadow.radius = 2.6;
+      moonKey.shadow.bias = -0.0004;
+      moonKey.shadow.normalBias = 0.025;
       moonKey.shadow.camera.near = 20;
       moonKey.shadow.camera.far = 260;
       moonKey.shadow.camera.left = -48;
@@ -3237,7 +3241,7 @@ export function HackCityWorld({
       const tier=RENDER_TIERS[quality.tier];
       const fast=quality.tier>=2;
       fastPipeline.setActive(fast);
-      scene.environment=fast?null:envTex;
+      scene.environment=isSoftwareGl?null:envTex;
       neonRimLight.visible=!fast;bankStrobeLight.visible=!fast;localGlowLight.visible=!fast;
       const ratio=renderPixelRatio(quality.tier,viewportWidth,viewportHeight,window.devicePixelRatio);
       if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio);
