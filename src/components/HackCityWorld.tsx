@@ -4083,9 +4083,13 @@ export function HackCityWorld({
               if (rig.tailLightMat) {
                 rig.tailLightMat.emissiveIntensity = down ? 4.2 : 1.7;
               }
-              // Position actual player character on the bike seat so their dress/face/hair never change
-              const seatBack = car.bikeStyle === 'cruiser' ? 0.30 : car.bikeStyle === 'scooter' ? 0.24 : 0.20;
-              const seatHeight = car.bikeStyle === 'cruiser' ? 0.26 : car.bikeStyle === 'dirtbike' ? 0.46 : 0.36;
+              // Position & pose actual player character SEATED on the bike saddle (same dress, face, hair)
+              const isSportPose = car.bikeStyle === 'sportbike' || car.bikeStyle === 'caferacer';
+              const isCruiserPose = car.bikeStyle === 'cruiser';
+              const isScooterPose = car.bikeStyle === 'scooter';
+              const seatBack = isCruiserPose ? 0.34 : isScooterPose ? 0.28 : 0.26;
+              // Lower seatHeight so hips sit snugly on the saddle instead of standing inside the bike
+              const seatHeight = isCruiserPose ? 0.04 : car.bikeStyle === 'dirtbike' ? 0.24 : isScooterPose ? 0.14 : 0.14;
               const headingY = rig.group.rotation.y;
               playerRig.group.visible = true;
               playerRig.group.position.set(
@@ -4095,6 +4099,30 @@ export function HackCityWorld({
               );
               playerRig.group.rotation.set(leanX, headingY, leanZ);
               if (playerRig.ringMesh) playerRig.ringMesh.visible = false;
+
+              // Seated riding joint pose
+              const torsoPitch = isSportPose ? 0.42 : isCruiserPose ? -0.06 : isScooterPose ? 0.05 : 0.18;
+              playerRig.torso.rotation.set(torsoPitch, 0, 0);
+              playerRig.head.rotation.set(-torsoPitch * 0.72, 0, 0);
+
+              // Legs straddling tank, knees bent back onto footpegs
+              const hipPitch = isCruiserPose ? -1.15 : isScooterPose ? -1.25 : -1.05;
+              const legSpread = isScooterPose ? 0.14 : 0.22;
+              const kneeBend = isCruiserPose ? 0.72 : isScooterPose ? 1.28 : 1.12;
+              playerRig.leftLeg.rotation.set(hipPitch, 0, legSpread);
+              playerRig.rightLeg.rotation.set(hipPitch, 0, -legSpread);
+              playerRig.leftKnee.rotation.set(kneeBend, 0, 0);
+              playerRig.rightKnee.rotation.set(kneeBend, 0, 0);
+              playerRig.leftAnkle.rotation.set(-0.18, 0, 0);
+              playerRig.rightAnkle.rotation.set(-0.18, 0, 0);
+
+              // Arms reaching forward to grip handlebars
+              const armPitch = isSportPose ? -1.02 : isCruiserPose ? -1.18 : -1.08;
+              const armSpread = isCruiserPose ? 0.24 : 0.16;
+              playerRig.leftArm.rotation.set(armPitch, 0, -armSpread);
+              playerRig.rightArm.rotation.set(armPitch, 0, armSpread);
+              playerRig.leftElbow.rotation.set(-0.32, 0, 0);
+              playerRig.rightElbow.rotation.set(-0.32, 0, 0);
             }
           }
         }
@@ -4102,6 +4130,18 @@ export function HackCityWorld({
         playerRig.group.visible = true;
         playerRig.group.rotation.x = 0;
         playerRig.group.rotation.z = 0;
+        playerRig.torso.rotation.set(0, 0, 0);
+        playerRig.head.rotation.set(0, 0, 0);
+        playerRig.leftLeg.rotation.set(0, 0, 0);
+        playerRig.rightLeg.rotation.set(0, 0, 0);
+        playerRig.leftKnee.rotation.set(0, 0, 0);
+        playerRig.rightKnee.rotation.set(0, 0, 0);
+        playerRig.leftAnkle.rotation.set(0, 0, 0);
+        playerRig.rightAnkle.rotation.set(0, 0, 0);
+        playerRig.leftArm.rotation.set(0, 0, 0);
+        playerRig.rightArm.rotation.set(0, 0, 0);
+        playerRig.leftElbow.rotation.set(0, 0, 0);
+        playerRig.rightElbow.rotation.set(0, 0, 0);
         if (playerRig.ringMesh) playerRig.ringMesh.visible = true;
         if (playerRig.ringMesh) {
           (playerRig.ringMesh.material as THREE.MeshBasicMaterial).color.setHex(
