@@ -210,13 +210,13 @@ export function createAmbientTraffic():TrafficVehicle[] {
     {id:'traffic-9',x:2800,y:1945,vx:-120,vy:0,angle:Math.PI,color:'#A855F7',isPolice:false},
     {id:'traffic-10',x:2550,y:420,vx:0,vy:135,angle:Math.PI/2,color:'#0F172A',isPolice:true},
     {id:'traffic-11',x:3155,y:1480,vx:0,vy:-130,angle:-Math.PI/2,color:'#F59E0B',isPolice:false},
-    // Ambient NPC bikes in varied models & colors
-    {id:'traffic-bike-0',x:520,y:285,vx:158,vy:0,angle:0,color:'#EF4444',accentColor:'#FCA5A5',isPolice:false,kind:'bike',bikeStyle:'sportbike'},
-    {id:'traffic-bike-1',x:2100,y:393,vx:-145,vy:0,angle:Math.PI,color:'#06B6D4',accentColor:'#A5F3FC',isPolice:false,kind:'bike',bikeStyle:'sportbike'},
-    {id:'traffic-bike-2',x:1200,y:854,vx:122,vy:0,angle:0,color:'#1F2937',accentColor:'#F59E0B',isPolice:false,kind:'bike',bikeStyle:'cruiser'},
-    {id:'traffic-bike-3',x:2400,y:915,vx:-108,vy:0,angle:Math.PI,color:'#F472B6',accentColor:'#FDF2F8',isPolice:false,kind:'bike',bikeStyle:'scooter'},
-    {id:'traffic-bike-4',x:1255,y:620,vx:0,vy:135,angle:Math.PI/2,color:'#16A34A',accentColor:'#BBF7D0',isPolice:false,kind:'bike',bikeStyle:'dirtbike'},
-    {id:'traffic-bike-5',x:625,y:1150,vx:0,vy:-142,angle:-Math.PI/2,color:'#7C2D12',accentColor:'#FDE68A',isPolice:false,kind:'bike',bikeStyle:'caferacer'},
+    // Ambient NPC bikes in varied models & colors (paced to their lane so traffic flows smoothly)
+    {id:'traffic-bike-0',x:1600,y:285,vx:115,vy:0,angle:0,color:'#EF4444',accentColor:'#FCA5A5',isPolice:false,kind:'bike',bikeStyle:'sportbike'},
+    {id:'traffic-bike-1',x:900,y:393,vx:-125,vy:0,angle:Math.PI,color:'#06B6D4',accentColor:'#A5F3FC',isPolice:false,kind:'bike',bikeStyle:'sportbike'},
+    {id:'traffic-bike-2',x:2050,y:854,vx:135,vy:0,angle:0,color:'#1F2937',accentColor:'#F59E0B',isPolice:false,kind:'bike',bikeStyle:'cruiser'},
+    {id:'traffic-bike-3',x:1100,y:915,vx:-110,vy:0,angle:Math.PI,color:'#F472B6',accentColor:'#FDF2F8',isPolice:false,kind:'bike',bikeStyle:'scooter'},
+    {id:'traffic-bike-4',x:2400,y:1345,vx:132,vy:0,angle:0,color:'#16A34A',accentColor:'#BBF7D0',isPolice:false,kind:'bike',bikeStyle:'dirtbike'},
+    {id:'traffic-bike-5',x:1400,y:1425,vx:-126,vy:0,angle:Math.PI,color:'#7C2D12',accentColor:'#FDE68A',isPolice:false,kind:'bike',bikeStyle:'caferacer'},
   ];
 }
 /** Priority indices so low night traffic stays balanced across civilian lanes, bikes, and HCPD patrol routes. */
