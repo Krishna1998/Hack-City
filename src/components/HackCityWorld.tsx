@@ -2518,6 +2518,30 @@ export function HackCityWorld({
     oceanMesh.position.set(WORLD_WIDTH / (2 * SCALE), -0.45, WORLD_HEIGHT / (2 * SCALE));
     scene.add(oceanMesh);
 
+    // Lightweight GPU-friendly exhaust smoke & tire dust particle system for cars & bikes
+    const EXHAUST_COUNT = 96;
+    const exhaustPos = new Float32Array(EXHAUST_COUNT * 3);
+    const exhaustVel = new Float32Array(EXHAUST_COUNT * 3);
+    const exhaustLife = new Float32Array(EXHAUST_COUNT);
+    for (let i = 0; i < EXHAUST_COUNT; i++) {
+      exhaustPos[i * 3 + 1] = -999;
+      exhaustLife[i] = 0;
+    }
+    const exhaustGeo = new THREE.BufferGeometry();
+    exhaustGeo.setAttribute('position', new THREE.BufferAttribute(exhaustPos, 3));
+    const exhaustMat = new THREE.PointsMaterial({
+      color: 0xdbe4ee,
+      size: 0.42,
+      transparent: true,
+      opacity: 0.34,
+      depthWrite: false,
+    });
+    const exhaustPoints = new THREE.Points(exhaustGeo, exhaustMat);
+    exhaustPoints.frustumCulled = false;
+    scene.add(exhaustPoints);
+    let exhaustCursor = 0;
+    let exhaustEmitAccum = 0;
+
     // City landmass sidewalk slab
     const sidewalkMesh = new THREE.Mesh(
       tileTop(new THREE.BoxGeometry(WORLD_WIDTH / SCALE, .6, WATER_RECT.y / SCALE), WORLD_WIDTH/SCALE,WATER_RECT.y/SCALE,4),
@@ -4127,6 +4151,26 @@ export function HackCityWorld({
               playerRig.rightArm.rotation.set(armPitch, 0, armSpread);
               playerRig.leftElbow.rotation.set(-0.42, 0, 0);
               playerRig.rightElbow.rotation.set(-0.42, 0, 0);
+            }
+            // Emit exhaust / tire dust particles behind moving car or bike
+            const absSpd = Math.abs(car.speed);
+            if (absSpd > 35 || up) {
+              exhaustEmitAccum += dt * (up ? 32 : 16);
+              const rearDist = rig.isBike ? 1.15 : 2.35;
+              const yaw = rig.group.rotation.y;
+              while (exhaustEmitAccum >= 1) {
+                exhaustEmitAccum -= 1;
+                const idx = exhaustCursor * 3;
+                const spread = (Math.random() - 0.5) * (rig.isBike ? 0.25 : 0.75);
+                exhaustPos[idx] = car.x / SCALE - Math.sin(yaw) * rearDist + Math.cos(yaw) * spread;
+                exhaustPos[idx + 1] = rig.isBike ? 0.34 : 0.30;
+                exhaustPos[idx + 2] = car.y / SCALE - Math.cos(yaw) * rearDist - Math.sin(yaw) * spread;
+                exhaustVel[idx] = -Math.sin(yaw) * (1.2 + Math.random() * 1.4) + (Math.random() - 0.5) * 0.6;
+                exhaustVel[idx + 1] = 0.75 + Math.random() * 0.75;
+                exhaustVel[idx + 2] = -Math.cos(yaw) * (1.2 + Math.random() * 1.4) + (Math.random() - 0.5) * 0.6;
+                exhaustLife[exhaustCursor] = 0.55 + Math.random() * 0.35;
+                exhaustCursor = (exhaustCursor + 1) % EXHAUST_COUNT;
+              }
             }
           }
         }
@@ -5757,6 +5801,24 @@ export function HackCityWorld({
         renderer.shadowMap.needsUpdate=true;lastShadowAt=frameNow;
       }
       frameDynamicIndexRef.current = null;
+      // Advance lightweight exhaust / tire dust particles
+      let exhaustDirty = false;
+      for (let i = 0; i < EXHAUST_COUNT; i++) {
+        if (exhaustLife[i] <= 0) continue;
+        exhaustLife[i] -= dt;
+        const idx = i * 3;
+        if (exhaustLife[i] <= 0) {
+          exhaustPos[idx + 1] = -999;
+        } else {
+          exhaustPos[idx] += exhaustVel[idx] * dt;
+          exhaustPos[idx + 1] += exhaustVel[idx + 1] * dt;
+          exhaustPos[idx + 2] += exhaustVel[idx + 2] * dt;
+          exhaustVel[idx] *= 0.96;
+          exhaustVel[idx + 2] *= 0.96;
+        }
+        exhaustDirty = true;
+      }
+      if (exhaustDirty) exhaustGeo.attributes.position.needsUpdate = true;
       fastPipeline.sync();
       const submitStart=performance.now();
       sampleSim+=submitStart-frameNow;
