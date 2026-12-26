@@ -56,11 +56,13 @@ export interface BikeVisualOptions {
 const paint = (hex: string | number) => new THREE.Color(hex);
 const bikeMat = new THREE.MeshPhysicalMaterial({
   vertexColors: true,
-  roughness: 0.17,
-  metalness: 0.52,
+  roughness: 0.16,
+  metalness: 0.54,
   clearcoat: 1.0,
-  clearcoatRoughness: 0.11,
-  envMapIntensity: 1.5,
+  clearcoatRoughness: 0.09,
+  iridescence: 0.25,
+  iridescenceIOR: 1.38,
+  envMapIntensity: 1.6,
 });
 
 const rubber = paint(0x14171c);
