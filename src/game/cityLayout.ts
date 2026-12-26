@@ -717,7 +717,7 @@ export const INITIAL_VEHICLES: ParkedVehicle[] = [
   {
     id: 'bike-ninja-cyan',
     name: 'Kestrel RR 1000',
-    x: 615,
+    x: 520,
     y: 1030,
     angle: -Math.PI / 2,
     bodyColor: '#0A192F',
@@ -815,7 +815,7 @@ export const INITIAL_VEHICLES: ParkedVehicle[] = [
   {
     id: 'bike-amber-cafe',
     name: 'Monza Café 750',
-    x: 2565,
+    x: 2430,
     y: 1885,
     angle: Math.PI,
     bodyColor: '#92400E',
