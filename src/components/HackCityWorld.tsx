@@ -1383,7 +1383,6 @@ export function HackCityWorld({
   const keysRef = useRef<Set<string>>(new Set());
   const dpadRef = useRef({ up: false, down: false, left: false, right: false });
   const boostRef = useRef(false);
-  const joyThumbRef = useRef<HTMLDivElement | null>(null);
 
   // Dynamic NPC live positions, autonomous sidewalk pathfinding, face-to-face meetings & car-hit physics
   const npcAgentsRef = useRef<
@@ -7544,63 +7543,59 @@ export function HackCityWorld({
       </div>
 
 
-      {/* Mobile Left Touch Joystick (replaces D-pad on < sm) */}
+      {/* Mobile Left Touch D-Pad (Up / Down / Left / Right buttons) */}
       <div
         className={`absolute bottom-5 left-4 z-20 sm:hidden touch-none select-none ${
           dockOpen ? 'hidden' : 'flex'
         }`}
       >
-        <div
-          aria-label="Movement Joystick"
-          onPointerDown={(e) => {
-            e.currentTarget.setPointerCapture(e.pointerId);
-            const rect = e.currentTarget.getBoundingClientRect();
-            const dx = e.clientX - (rect.left + rect.width / 2);
-            const dy = e.clientY - (rect.top + rect.height / 2);
-            const maxR = rect.width * 0.36;
-            const dist = Math.hypot(dx, dy);
-            const clamped = Math.min(dist, maxR);
-            const nx = dist > 0 ? (dx / dist) * clamped : 0;
-            const ny = dist > 0 ? (dy / dist) * clamped : 0;
-            if (joyThumbRef.current) joyThumbRef.current.style.transform = `translate(${nx}px, ${ny}px)`;
-            const dead = 10;
-            dpadRef.current.left = dx < -dead;
-            dpadRef.current.right = dx > dead;
-            dpadRef.current.up = dy < -dead;
-            dpadRef.current.down = dy > dead;
-          }}
-          onPointerMove={(e) => {
-            if (!(e.buttons & 1)) return;
-            const rect = e.currentTarget.getBoundingClientRect();
-            const dx = e.clientX - (rect.left + rect.width / 2);
-            const dy = e.clientY - (rect.top + rect.height / 2);
-            const maxR = rect.width * 0.36;
-            const dist = Math.hypot(dx, dy);
-            const clamped = Math.min(dist, maxR);
-            const nx = dist > 0 ? (dx / dist) * clamped : 0;
-            const ny = dist > 0 ? (dy / dist) * clamped : 0;
-            if (joyThumbRef.current) joyThumbRef.current.style.transform = `translate(${nx}px, ${ny}px)`;
-            const dead = 10;
-            dpadRef.current.left = dx < -dead;
-            dpadRef.current.right = dx > dead;
-            dpadRef.current.up = dy < -dead;
-            dpadRef.current.down = dy > dead;
-          }}
-          onPointerUp={() => {
-            if (joyThumbRef.current) joyThumbRef.current.style.transform = 'translate(0px, 0px)';
-            dpadRef.current.up = dpadRef.current.down = dpadRef.current.left = dpadRef.current.right = false;
-          }}
-          onPointerCancel={() => {
-            if (joyThumbRef.current) joyThumbRef.current.style.transform = 'translate(0px, 0px)';
-            dpadRef.current.up = dpadRef.current.down = dpadRef.current.left = dpadRef.current.right = false;
-          }}
-          className="relative w-28 h-28 rounded-full bg-slate-950/60 border border-cyan-400/35 backdrop-blur-sm flex items-center justify-center shadow-lg"
-        >
-          <div className="w-20 h-20 rounded-full border border-white/10" />
-          <div
-            ref={joyThumbRef}
-            className="absolute w-12 h-12 rounded-full bg-cyan-400/85 border-2 border-white/70 shadow-md transition-transform duration-75"
-          />
+        <div className="grid grid-cols-3 gap-1 bg-[#1E1917]/92 p-1.5 rounded-xl border border-slate-400/25 touch-none select-none shadow-lg">
+          <div />
+          <button
+            type="button"
+            onPointerDown={() => (dpadRef.current.up = true)}
+            onPointerUp={() => (dpadRef.current.up = false)}
+            onPointerLeave={() => (dpadRef.current.up = false)}
+            onPointerCancel={() => (dpadRef.current.up = false)}
+            aria-label="Move Forward"
+            className="touch-none w-11 h-11 rounded-lg bg-[#392B26] text-slate-200 flex items-center justify-center active:bg-cyan-500 active:text-slate-950"
+          >
+            <ChevronUp className="w-5 h-5" />
+          </button>
+          <div />
+          <button
+            type="button"
+            onPointerDown={() => (dpadRef.current.left = true)}
+            onPointerUp={() => (dpadRef.current.left = false)}
+            onPointerLeave={() => (dpadRef.current.left = false)}
+            onPointerCancel={() => (dpadRef.current.left = false)}
+            aria-label="Move Left"
+            className="touch-none w-11 h-11 rounded-lg bg-[#392B26] text-slate-200 flex items-center justify-center active:bg-cyan-500 active:text-slate-950"
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+          <button
+            type="button"
+            onPointerDown={() => (dpadRef.current.down = true)}
+            onPointerUp={() => (dpadRef.current.down = false)}
+            onPointerLeave={() => (dpadRef.current.down = false)}
+            onPointerCancel={() => (dpadRef.current.down = false)}
+            aria-label="Move Back"
+            className="touch-none w-11 h-11 rounded-lg bg-[#392B26] text-slate-200 flex items-center justify-center active:bg-cyan-500 active:text-slate-950"
+          >
+            <ChevronDown className="w-5 h-5" />
+          </button>
+          <button
+            type="button"
+            onPointerDown={() => (dpadRef.current.right = true)}
+            onPointerUp={() => (dpadRef.current.right = false)}
+            onPointerLeave={() => (dpadRef.current.right = false)}
+            onPointerCancel={() => (dpadRef.current.right = false)}
+            aria-label="Move Right"
+            className="touch-none w-11 h-11 rounded-lg bg-[#392B26] text-slate-200 flex items-center justify-center active:bg-cyan-500 active:text-slate-950"
+          >
+            <ChevronRight className="w-5 h-5" />
+          </button>
         </div>
       </div>
 
