@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { sculptedPositions } from './sculptedMeshes.generated';
 import { createHumanCharacter, type HumanVariant, type CitizenAppearance } from './humanCharacters';
 import { buildVehicleVisual, type VehicleVisualOptions } from './vehicleVisuals';
+import { buildBikeVisual } from './bikeVisuals';
 
 /** Procedural glowing neon signboard texture for landmarks */
 export function createNeonSignTexture(
@@ -200,6 +201,12 @@ export interface VehicleRig {
   sirenRed?: THREE.Mesh;
   sirenBlue?: THREE.Mesh;
   headlightGlow?: THREE.Mesh;
+  underglowMat?: THREE.MeshStandardMaterial;
+  leanGroup?: THREE.Group;
+  riderGroup?: THREE.Group;
+  tailLightMat?: THREE.MeshStandardMaterial;
+  isBike?: boolean;
+  headlightGlow?: THREE.Mesh;
   underglowMat: THREE.MeshStandardMaterial;
 }
 
@@ -224,8 +231,17 @@ export function createCharacterModel(variant: HumanVariant, shadowTex: THREE.Tex
   return createHumanCharacter(variant, shadowTex, citizenPalette);
 }
 
-/** Optimized realistic sports cars, sedans and police interceptors face +Z. */
+/** Optimized realistic sports cars, sedans, police interceptors, and motorcycles face +Z. */
 export function createVehicleModel(options:VehicleVisualOptions):VehicleRig {
+  if (options.kind === 'bike') {
+    const bike = buildBikeVisual({
+      bodyHex: options.bodyHex,
+      accentHex: options.accentHex,
+      style: options.bikeStyle,
+      shadowTex: options.shadowTex,
+    }, createLightFalloff(options.shadowTex));
+    return { ...bike, isBike: true };
+  }
   return buildVehicleVisual(options,createLightFalloff(options.shadowTex));
 }
 

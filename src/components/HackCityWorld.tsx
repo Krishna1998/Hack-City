@@ -1891,9 +1891,9 @@ export function HackCityWorld({
     const bodies:Body[]=[];
     for (const v of vehiclesRef.current) {
       const id='vehicle:'+v.id;
-      if(id!==ignore)bodies.push({id,shape:vehicleShape(v,isStreetCar(v.id))});
+      if(id!==ignore)bodies.push({id,shape:vehicleShape(v,isStreetCar(v.id),v.kind)});
     }
-    for(const v of trafficRef.current)if(v.active!==false&&v.id!==ignore)bodies.push({id:v.id,shape:vehicleShape(v,true)});
+    for(const v of trafficRef.current)if(v.active!==false&&v.id!==ignore)bodies.push({id:v.id,shape:vehicleShape(v,true,v.kind)});
     for (const c of citizensRef.current) if (c.id !== ignore) bodies.push({id:c.id,shape:circle(c.x,c.y,NPC_RADIUS)});
     for (const cop of pursuitRef.current) if(cop.active && cop.id !== ignore) bodies.push({id:cop.id,shape:vehicleShape(cop,true)});
     for(const id of NPC_ORDER) {
@@ -2735,17 +2735,21 @@ export function HackCityWorld({
     streetRigsRef.current.clear();
     for (const v of vehiclesRef.current) {
       if(isStreetCar(v.id))continue;
+      const isBike = v.kind === 'bike';
       const rig = createVehicleModel({
         bodyHex: v.bodyColor,
         accentHex: v.stripeColor,
-        isSports: true,
+        isSports: !isBike,
         style: v.id,
         shadowTex,
+        kind: v.kind,
+        bikeStyle: v.bikeStyle,
       });
+      if (rig.riderGroup) rig.riderGroup.visible = false;
       rig.group.position.set(v.x / SCALE, 0, v.y / SCALE);
       rig.group.rotation.y = Math.atan2(Math.cos(v.angle), Math.sin(v.angle));
       batchRig(rig);
-      addCullable(rig.group,10,2,false,createDistanceCar(v.bodyColor,v.stripeColor,true,shadowTex,false,v.id));
+      addCullable(rig.group,10,2,false,createDistanceCar(v.bodyColor,v.stripeColor,!isBike,shadowTex,false,v.id,v.kind,v.bikeStyle));
       drivableRigs.set(v.id, rig);
     }
 
@@ -2754,12 +2758,16 @@ export function HackCityWorld({
       trafficRef.current.length
     );
     const trafficList = trafficRef.current.map((car, idx) => {
+      const accentHex = car.accentColor ?? (car.isPolice ? '#38BDF8' : '#E2E8F0');
       const rig = createVehicleModel({
         bodyHex: car.color,
-        accentHex: car.isPolice ? '#38BDF8' : '#E2E8F0',
+        accentHex,
         isPolice: car.isPolice,
         shadowTex,
+        kind: car.kind,
+        bikeStyle: car.bikeStyle,
       });
+      if (rig.riderGroup) rig.riderGroup.visible = true;
       const rankIdx = AMBIENT_TRAFFIC_PRIORITY.indexOf(idx);
       const trafficRank = rankIdx >= 0 ? rankIdx : idx;
       const startActive = trafficRank < initialTrafficLimit;
@@ -2768,7 +2776,7 @@ export function HackCityWorld({
       rig.group.position.set(car.x / SCALE, 0, car.y / SCALE);
       rig.group.rotation.y = Math.atan2(Math.cos(car.angle), Math.sin(car.angle));
       batchRig(rig);
-      addCullable(rig.group,10,2,false,createDistanceCar(car.color,car.isPolice?'#38BDF8':'#E2E8F0',false,shadowTex,car.isPolice));
+      addCullable(rig.group,10,2,false,createDistanceCar(car.color,accentHex,false,shadowTex,car.isPolice,undefined,car.kind,car.bikeStyle));
       return Object.assign(car, { rig, brakeTimer: 0, trafficRank, yielded:false });
     });
     let prevTrafficClockMin = worldRef.current.clockMinutes;
@@ -3684,7 +3692,16 @@ export function HackCityWorld({
       const p = playerRef.current;
       const frameStartX = p.x, frameStartY = p.y, frameStartAngle = p.angle;
 
-      for(const [id,rig] of drivableRigs)if(id!==p.inVehicleId)steerVehicleWheels(rig,0,dt);
+      for(const [id,rig] of drivableRigs){
+        if(id!==p.inVehicleId){
+          steerVehicleWheels(rig,0,dt);
+          if(rig.riderGroup) rig.riderGroup.visible = false;
+          if(rig.leanGroup){
+            rig.leanGroup.rotation.z += (0 - rig.leanGroup.rotation.z) * Math.min(1, dt * 8);
+            rig.leanGroup.rotation.x += (0 - rig.leanGroup.rotation.x) * Math.min(1, dt * 8);
+          }
+        }
+      }
 
       // 1. Update Player or Driven 3D Vehicle
       if (p.inVehicleId) {
@@ -4043,9 +4060,24 @@ export function HackCityWorld({
               Math.cos(car.angle),
               Math.sin(car.angle)
             );
-            steerVehicleWheels(rig,Number(right)-Number(left),dt);
+            const steerInput = Number(right) - Number(left);
+            steerVehicleWheels(rig, steerInput, dt);
             for (const wheel of rig.wheels) {
-              wheel.rotation.x += direction * movement.distance / SCALE * 2.2;
+              wheel.rotation.x += direction * movement.distance / SCALE * (rig.isBike ? 2.9 : 2.2);
+            }
+            if (rig.isBike) {
+              if (rig.riderGroup) rig.riderGroup.visible = true;
+              if (rig.leanGroup) {
+                const speedNorm = THREE.MathUtils.clamp(Math.abs(car.speed) / Math.max(1, car.maxSpeed), 0, 1);
+                const targetLean = -steerInput * speedNorm * 0.42;
+                const accelPitch = up ? -0.055 * speedNorm : down ? 0.045 * speedNorm : 0;
+                const damp = 1 - Math.exp(-10 * Math.max(0, dt));
+                rig.leanGroup.rotation.z += (targetLean - rig.leanGroup.rotation.z) * damp;
+                rig.leanGroup.rotation.x += (accelPitch - rig.leanGroup.rotation.x) * damp;
+              }
+              if (rig.tailLightMat) {
+                rig.tailLightMat.emissiveIntensity = down ? 4.2 : 1.6;
+              }
             }
           }
         }

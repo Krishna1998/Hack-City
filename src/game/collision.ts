@@ -9,6 +9,9 @@ export interface Body { id:string; shape:Collider }
 export interface VehiclePose extends Point { angle:number }
 export interface TrafficVehicle extends VehiclePose {
   id:string; vx:number; vy:number; color:string; isPolice:boolean; active?:boolean;
+  kind?:'car'|'bike';
+  bikeStyle?:'sportbike'|'cruiser'|'dirtbike'|'scooter'|'caferacer';
+  accentColor?:string;
 }
 
 // All collision measurements use layout pixels (10 px = 1 world metre).
@@ -16,12 +19,13 @@ export const PLAYER_RADIUS=7.5;
 export const NPC_RADIUS=7;
 export const SPORTS_CAR={halfLength:25.5,halfWidth:12.4};
 export const AMBIENT_CAR={halfLength:23.5,halfWidth:11.8};
+export const BIKE_FOOTPRINT={halfLength:14.5,halfWidth:5.8};
 const STEP=2.5;
 const EPS=1e-6;
 export const circle=(x:number,y:number,radius:number):Circle=>({kind:'circle',x,y,radius});
 export const box=(x:number,y:number,halfLength:number,halfWidth:number,angle=0):OrientedBox=>({kind:'box',x,y,halfLength,halfWidth,angle});
-export const vehicleShape=(pose:VehiclePose,ambient=false):OrientedBox=>{
-  const size=ambient?AMBIENT_CAR:SPORTS_CAR;
+export const vehicleShape=(pose:VehiclePose,ambient=false,kind?:'car'|'bike'):OrientedBox=>{
+  const size=kind==='bike'?BIKE_FOOTPRINT:ambient?AMBIENT_CAR:SPORTS_CAR;
   return box(pose.x,pose.y,size.halfLength,size.halfWidth,pose.angle);
 };
 export function bounds(s:Collider):Rect {
@@ -206,13 +210,20 @@ export function createAmbientTraffic():TrafficVehicle[] {
     {id:'traffic-9',x:2800,y:1945,vx:-120,vy:0,angle:Math.PI,color:'#A855F7',isPolice:false},
     {id:'traffic-10',x:2550,y:420,vx:0,vy:135,angle:Math.PI/2,color:'#0F172A',isPolice:true},
     {id:'traffic-11',x:3155,y:1480,vx:0,vy:-130,angle:-Math.PI/2,color:'#F59E0B',isPolice:false},
+    // Ambient NPC bikes in varied models & colors
+    {id:'traffic-bike-0',x:520,y:285,vx:158,vy:0,angle:0,color:'#EF4444',accentColor:'#FCA5A5',isPolice:false,kind:'bike',bikeStyle:'sportbike'},
+    {id:'traffic-bike-1',x:2100,y:393,vx:-145,vy:0,angle:Math.PI,color:'#06B6D4',accentColor:'#A5F3FC',isPolice:false,kind:'bike',bikeStyle:'sportbike'},
+    {id:'traffic-bike-2',x:1200,y:854,vx:122,vy:0,angle:0,color:'#1F2937',accentColor:'#F59E0B',isPolice:false,kind:'bike',bikeStyle:'cruiser'},
+    {id:'traffic-bike-3',x:2400,y:915,vx:-108,vy:0,angle:Math.PI,color:'#F472B6',accentColor:'#FDF2F8',isPolice:false,kind:'bike',bikeStyle:'scooter'},
+    {id:'traffic-bike-4',x:1255,y:620,vx:0,vy:135,angle:Math.PI/2,color:'#16A34A',accentColor:'#BBF7D0',isPolice:false,kind:'bike',bikeStyle:'dirtbike'},
+    {id:'traffic-bike-5',x:625,y:1150,vx:0,vy:-142,angle:-Math.PI/2,color:'#7C2D12',accentColor:'#FDE68A',isPolice:false,kind:'bike',bikeStyle:'caferacer'},
   ];
 }
-/** Priority indices so low night traffic stays balanced across civilian lanes and HCPD patrol routes. */
-export const AMBIENT_TRAFFIC_PRIORITY: readonly number[] = [0, 4, 2, 5, 1, 6, 10, 3, 7, 8, 9, 11];
+/** Priority indices so low night traffic stays balanced across civilian lanes, bikes, and HCPD patrol routes. */
+export const AMBIENT_TRAFFIC_PRIORITY: readonly number[] = [0, 4, 12, 2, 5, 13, 1, 6, 14, 10, 3, 15, 7, 8, 16, 9, 11, 17];
 
 /** Lower ambient road traffic during late-night hours (22:00–05:00) and ease in/out at dusk & dawn. */
-export function getAmbientTrafficLimit(clockMinutes: number, totalCount = 12): number {
+export function getAmbientTrafficLimit(clockMinutes: number, totalCount = 18): number {
   const m = ((clockMinutes % 1440) + 1440) % 1440;
   // Deep night (10:00 PM – 5:00 AM): quiet low traffic (~33% of daytime volume)
   if (m >= 1320 || m < 300) return Math.min(totalCount, Math.max(2, Math.round(totalCount * 0.33)));

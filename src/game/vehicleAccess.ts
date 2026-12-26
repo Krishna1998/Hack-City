@@ -5,9 +5,20 @@ type Patrol = VehiclePose & {id:string; active:boolean};
 type Candidate = ParkedVehicle | TrafficVehicle | Patrol;
 export const isStreetCar=(id:string)=>id.startsWith('traffic-')||id.startsWith('hcpd-pursuit-');
 
-// Keep the original rig and pose. The car becomes a normal parked car on exit.
+// Keep the original rig and pose. The car or bike becomes a normal parked vehicle on exit.
 function toDriveable(source:Candidate):ParkedVehicle {
   if ('maxSpeed' in source) return source;
+  const isBike='kind' in source && source.kind==='bike';
+  if (isBike) {
+    const style=source.bikeStyle??'sportbike';
+    const accent=source.accentColor??'#38BDF8';
+    const names:Record<string,string>={sportbike:'Sportbike',cruiser:'Cruiser',dirtbike:'Dirtbike',scooter:'Scooter',caferacer:'Café Racer'};
+    const speeds:Record<string,number>={sportbike:535,cruiser:455,dirtbike:465,scooter:345,caferacer:490};
+    return {id:source.id,x:source.x,y:source.y,angle:source.angle,
+      name:names[style]??'Street Bike',bodyColor:source.color,
+      stripeColor:accent,glowColor:accent,speed:0,maxSpeed:speeds[style]??480,
+      kind:'bike',bikeStyle:style};
+  }
   const police=!('isPolice' in source)||source.isPolice;
   const accent=police?'#38BDF8':'#E2E8F0';
   return {id:source.id, x:source.x, y:source.y, angle:source.angle,

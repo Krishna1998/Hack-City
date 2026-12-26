@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildVehicleVisual } from './vehicleVisuals';
+import { buildBikeVisual, type BikeStyle } from './bikeVisuals';
 
 /** Merge rigid, opaque sibling pieces without moving a pivot, changing a material or removing a rig control. */
 export function batchRigidMeshes(root:THREE.Object3D, preserved:Set<THREE.Object3D>, retired:Set<THREE.BufferGeometry>) {
@@ -106,7 +107,10 @@ export function createFastMaterialPipeline(scene:THREE.Scene,preserve:Set<THREE.
   };
 }
 
-/** Same car silhouette from afar, with one opaque draw and one shadow. */
-export function createDistanceCar(bodyColor:string,accentColor:string,isSports:boolean,shadowTex:THREE.Texture,isPolice=false,style?:string){
+/** Same car or bike silhouette from afar, with one opaque draw and one shadow. */
+export function createDistanceCar(bodyColor:string,accentColor:string,isSports:boolean,shadowTex:THREE.Texture,isPolice=false,style?:string,kind?:'car'|'bike',bikeStyle?:BikeStyle){
+  if (kind === 'bike') {
+    return buildBikeVisual({bodyHex:bodyColor,accentHex:accentColor,style:bikeStyle,shadowTex},undefined,true).group;
+  }
   return buildVehicleVisual({bodyHex:bodyColor,accentHex:accentColor,isSports,isPolice,shadowTex,style},undefined,true).group;
 }

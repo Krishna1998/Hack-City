@@ -3,6 +3,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export interface VehicleVisualOptions{
   bodyHex:string;accentHex:string;isPolice?:boolean;isSports?:boolean;style?:string;shadowTex:THREE.Texture;
+  kind?:'car'|'bike';
+  bikeStyle?:'sportbike'|'cruiser'|'dirtbike'|'scooter'|'caferacer';
 }
 const paint=(hex:string|number)=>new THREE.Color(hex);
 const carMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.22,metalness:.39,envMapIntensity:1.24});
