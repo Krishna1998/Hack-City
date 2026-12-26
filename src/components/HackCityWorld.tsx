@@ -7,6 +7,9 @@ import { policeUnits, type Position, type Strategy, type WorldCommand } from '..
 import { useEffect, useRef, useState, type CSSProperties, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {
   BriefcaseMedical,
   Camera,
@@ -2449,6 +2452,19 @@ export function HackCityWorld({
     pmrem.dispose();
 
     const camera = new THREE.PerspectiveCamera(56, 1, 0.12, RENDER_TIERS[quality.tier].far);
+    // Desktop-only Emissive + Bloom post-processing (mobile keeps native zero-overhead rendering)
+    let composer: EffectComposer | null = null;
+    if (!mobile && !isSoftwareGl) {
+      composer = new EffectComposer(renderer);
+      composer.addPass(new RenderPass(scene, camera));
+      const bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(Math.max(1, container.clientWidth), Math.max(1, container.clientHeight)),
+        0.26, // subtle cinematic glow
+        0.45, // radius
+        0.88  // threshold (only bright neon/headlights/tail-lights bloom)
+      );
+      composer.addPass(bloomPass);
+    }
     const initX = playerRef.current.x / SCALE;
     const initZ = playerRef.current.y / SCALE;
     const initYaw = behindYaw(playerRef.current.angle);
@@ -5826,7 +5842,11 @@ export function HackCityWorld({
       sampleSim+=submitStart-frameNow;
       updateSky(camera,dayNight.cloudOpacity,dayNight.sunsetFactor,dayNight.nightFactor,isRain);
       updateCoast(camera,dayNight.nightFactor,dayNight.sunsetFactor);
-      renderer.render(scene, camera);
+      if (composer && quality.tier <= 1) {
+        composer.render();
+      } else {
+        renderer.render(scene, camera);
+      }
       sampleRender+=performance.now()-submitStart;sampleCount++;
 
       // Update Corner Radar Minimap at 10 Hz (using cached HiDPI static city backdrop)
