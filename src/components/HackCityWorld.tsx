@@ -4088,8 +4088,8 @@ export function HackCityWorld({
               const isCruiserPose = car.bikeStyle === 'cruiser';
               const isScooterPose = car.bikeStyle === 'scooter';
               const seatBack = isCruiserPose ? 0.34 : isScooterPose ? 0.28 : 0.26;
-              // Lower seatHeight so hips sit snugly on the saddle instead of standing inside the bike
-              const seatHeight = isCruiserPose ? 0.04 : car.bikeStyle === 'dirtbike' ? 0.24 : isScooterPose ? 0.14 : 0.14;
+              // Lower seatHeight so hips (at ~0.85m above rig origin) sit DIRECTLY on the bike saddle
+              const seatHeight = isCruiserPose ? -0.24 : car.bikeStyle === 'dirtbike' ? -0.02 : isScooterPose ? -0.10 : -0.12;
               const headingY = rig.group.rotation.y;
               playerRig.group.visible = true;
               playerRig.group.position.set(
@@ -4100,29 +4100,29 @@ export function HackCityWorld({
               playerRig.group.rotation.set(leanX, headingY, leanZ);
               if (playerRig.ringMesh) playerRig.ringMesh.visible = false;
 
-              // Seated riding joint pose
-              const torsoPitch = isSportPose ? 0.42 : isCruiserPose ? -0.06 : isScooterPose ? 0.05 : 0.18;
+              // Seated riding joint pose (aggressive forward tuck on sportbike, relaxed upright on cruiser/scooter)
+              const torsoPitch = isSportPose ? 0.68 : isCruiserPose ? -0.08 : isScooterPose ? 0.08 : 0.34;
               playerRig.torso.rotation.set(torsoPitch, 0, 0);
-              playerRig.head.rotation.set(-torsoPitch * 0.72, 0, 0);
+              playerRig.head.rotation.set(-torsoPitch * 0.78, 0, 0);
 
               // Legs straddling tank, knees bent back onto footpegs
-              const hipPitch = isCruiserPose ? -1.15 : isScooterPose ? -1.25 : -1.05;
-              const legSpread = isScooterPose ? 0.14 : 0.22;
-              const kneeBend = isCruiserPose ? 0.72 : isScooterPose ? 1.28 : 1.12;
+              const hipPitch = isCruiserPose ? -1.25 : isScooterPose ? -1.35 : -1.28;
+              const legSpread = isScooterPose ? 0.14 : 0.24;
+              const kneeBend = isCruiserPose ? 0.82 : isScooterPose ? 1.42 : 1.38;
               playerRig.leftLeg.rotation.set(hipPitch, 0, legSpread);
               playerRig.rightLeg.rotation.set(hipPitch, 0, -legSpread);
               playerRig.leftKnee.rotation.set(kneeBend, 0, 0);
               playerRig.rightKnee.rotation.set(kneeBend, 0, 0);
-              playerRig.leftAnkle.rotation.set(-0.18, 0, 0);
-              playerRig.rightAnkle.rotation.set(-0.18, 0, 0);
+              playerRig.leftAnkle.rotation.set(-0.22, 0, 0);
+              playerRig.rightAnkle.rotation.set(-0.22, 0, 0);
 
               // Arms reaching forward to grip handlebars
-              const armPitch = isSportPose ? -1.02 : isCruiserPose ? -1.18 : -1.08;
-              const armSpread = isCruiserPose ? 0.24 : 0.16;
+              const armPitch = isSportPose ? -1.48 : isCruiserPose ? -1.28 : -1.32;
+              const armSpread = isCruiserPose ? 0.26 : 0.18;
               playerRig.leftArm.rotation.set(armPitch, 0, -armSpread);
               playerRig.rightArm.rotation.set(armPitch, 0, armSpread);
-              playerRig.leftElbow.rotation.set(-0.32, 0, 0);
-              playerRig.rightElbow.rotation.set(-0.32, 0, 0);
+              playerRig.leftElbow.rotation.set(-0.42, 0, 0);
+              playerRig.rightElbow.rotation.set(-0.42, 0, 0);
             }
           }
         }
