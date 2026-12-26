@@ -1379,6 +1379,8 @@ export function HackCityWorld({
 
   const keysRef = useRef<Set<string>>(new Set());
   const dpadRef = useRef({ up: false, down: false, left: false, right: false });
+  const boostRef = useRef(false);
+  const joyThumbRef = useRef<HTMLDivElement | null>(null);
 
   // Dynamic NPC live positions, autonomous sidewalk pathfinding, face-to-face meetings & car-hit physics
   const npcAgentsRef = useRef<
@@ -3714,7 +3716,7 @@ export function HackCityWorld({
       const down = keys.has('s') || keys.has('arrowdown') || dpad.down;
       const left = keys.has('a') || keys.has('arrowleft') || dpad.left;
       const right = keys.has('d') || keys.has('arrowright') || dpad.right;
-      const boost = keys.has('shift');
+      const boost = keys.has('shift') || boostRef.current;
       const handbrake = keys.has(' ');
 
       const p = playerRef.current;
@@ -3786,7 +3788,7 @@ export function HackCityWorld({
           const hitActors=new Set<string>();
           const dynamic=dynamicBodies('vehicle:'+car.id);
           const blocked=(pose:VehiclePose)=>{
-            const shape=vehicleShape(pose,isStreetCar(car.id));
+            const shape=vehicleShape(pose,isStreetCar(car.id),car.kind);
             for(const body of dynamic)if(overlaps(shape,body.shape))hitActors.add(body.id);
             return cityPhysics.blocked(shape,{checkpoint:isCheckpoint,allowPier:true,dynamic});
           };
@@ -7522,58 +7524,92 @@ export function HackCityWorld({
       </div>
 
 
-      {/* Mobile Touch D-Pad (auto-hides when Chat/Live/Brain dock is open) */}
+      {/* Mobile Left Touch Joystick (replaces D-pad on < sm) */}
       <div
-        className={`absolute bottom-2.5 right-2.5 z-20 flex-col items-end gap-2 sm:hidden ${
+        className={`absolute bottom-5 left-4 z-20 sm:hidden touch-none select-none ${
           dockOpen ? 'hidden' : 'flex'
         }`}
       >
-        <div className="grid grid-cols-3 gap-1 bg-[#1E1917]/92 p-1.5 rounded-xl border border-slate-400/25 touch-none select-none">
-          <div />
+        <div
+          aria-label="Movement Joystick"
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            const rect = e.currentTarget.getBoundingClientRect();
+            const dx = e.clientX - (rect.left + rect.width / 2);
+            const dy = e.clientY - (rect.top + rect.height / 2);
+            const maxR = rect.width * 0.36;
+            const dist = Math.hypot(dx, dy);
+            const clamped = Math.min(dist, maxR);
+            const nx = dist > 0 ? (dx / dist) * clamped : 0;
+            const ny = dist > 0 ? (dy / dist) * clamped : 0;
+            if (joyThumbRef.current) joyThumbRef.current.style.transform = `translate(${nx}px, ${ny}px)`;
+            const dead = 10;
+            dpadRef.current.left = dx < -dead;
+            dpadRef.current.right = dx > dead;
+            dpadRef.current.up = dy < -dead;
+            dpadRef.current.down = dy > dead;
+          }}
+          onPointerMove={(e) => {
+            if (!(e.buttons & 1)) return;
+            const rect = e.currentTarget.getBoundingClientRect();
+            const dx = e.clientX - (rect.left + rect.width / 2);
+            const dy = e.clientY - (rect.top + rect.height / 2);
+            const maxR = rect.width * 0.36;
+            const dist = Math.hypot(dx, dy);
+            const clamped = Math.min(dist, maxR);
+            const nx = dist > 0 ? (dx / dist) * clamped : 0;
+            const ny = dist > 0 ? (dy / dist) * clamped : 0;
+            if (joyThumbRef.current) joyThumbRef.current.style.transform = `translate(${nx}px, ${ny}px)`;
+            const dead = 10;
+            dpadRef.current.left = dx < -dead;
+            dpadRef.current.right = dx > dead;
+            dpadRef.current.up = dy < -dead;
+            dpadRef.current.down = dy > dead;
+          }}
+          onPointerUp={() => {
+            if (joyThumbRef.current) joyThumbRef.current.style.transform = 'translate(0px, 0px)';
+            dpadRef.current.up = dpadRef.current.down = dpadRef.current.left = dpadRef.current.right = false;
+          }}
+          onPointerCancel={() => {
+            if (joyThumbRef.current) joyThumbRef.current.style.transform = 'translate(0px, 0px)';
+            dpadRef.current.up = dpadRef.current.down = dpadRef.current.left = dpadRef.current.right = false;
+          }}
+          className="relative w-28 h-28 rounded-full bg-slate-950/60 border border-cyan-400/35 backdrop-blur-sm flex items-center justify-center shadow-lg"
+        >
+          <div className="w-20 h-20 rounded-full border border-white/10" />
+          <div
+            ref={joyThumbRef}
+            className="absolute w-12 h-12 rounded-full bg-cyan-400/85 border-2 border-white/70 shadow-md transition-transform duration-75"
+          />
+        </div>
+      </div>
+
+      {/* Mobile Right Action Buttons: Sprint/Boost + Car/Bike Entry/Exit */}
+      <div
+        className={`absolute bottom-5 right-4 z-20 flex-col items-end gap-2.5 sm:hidden touch-none select-none ${
+          dockOpen ? 'hidden' : 'flex'
+        }`}
+      >
+        <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onPointerDown={() => (dpadRef.current.up = true)}
-            onPointerUp={() => (dpadRef.current.up = false)}
-            onPointerLeave={() => (dpadRef.current.up = false)}
-            onPointerCancel={() => (dpadRef.current.up = false)}
-            aria-label="Move Forward"
-            className="touch-none w-10 h-10 rounded-lg bg-[#392B26] text-slate-200 flex items-center justify-center active:bg-cyan-500 active:text-slate-950"
+            onPointerDown={() => (boostRef.current = true)}
+            onPointerUp={() => (boostRef.current = false)}
+            onPointerLeave={() => (boostRef.current = false)}
+            onPointerCancel={() => (boostRef.current = false)}
+            aria-label="Sprint or Boost"
+            className="w-14 h-14 rounded-full bg-amber-500/85 border-2 border-amber-200/80 text-slate-950 font-bold text-[11px] tracking-wide flex flex-col items-center justify-center shadow-lg active:scale-95"
           >
-            <ChevronUp className="w-5 h-5" />
+            <span>{hud.inVehicleName ? 'BOOST' : 'RUN'}</span>
           </button>
-          <div />
           <button
             type="button"
-            onPointerDown={() => (dpadRef.current.left = true)}
-            onPointerUp={() => (dpadRef.current.left = false)}
-            onPointerLeave={() => (dpadRef.current.left = false)}
-            onPointerCancel={() => (dpadRef.current.left = false)}
-            aria-label="Move Left"
-            className="touch-none w-10 h-10 rounded-lg bg-[#392B26] text-slate-200 flex items-center justify-center active:bg-cyan-500 active:text-slate-950"
+            onClick={() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f' }))}
+            aria-label="Enter or Exit Vehicle"
+            className="w-14 h-14 rounded-full bg-fuchsia-600/90 border-2 border-fuchsia-200/80 text-white font-bold text-[11px] tracking-wide flex flex-col items-center justify-center shadow-lg active:scale-95"
           >
-            <ChevronLeft className="w-5 h-5" />
-          </button>
-          <button
-            type="button"
-            onPointerDown={() => (dpadRef.current.down = true)}
-            onPointerUp={() => (dpadRef.current.down = false)}
-            onPointerLeave={() => (dpadRef.current.down = false)}
-            onPointerCancel={() => (dpadRef.current.down = false)}
-            aria-label="Move Back"
-            className="touch-none w-10 h-10 rounded-lg bg-[#392B26] text-slate-200 flex items-center justify-center active:bg-cyan-500 active:text-slate-950"
-          >
-            <ChevronDown className="w-5 h-5" />
-          </button>
-          <button
-            type="button"
-            onPointerDown={() => (dpadRef.current.right = true)}
-            onPointerUp={() => (dpadRef.current.right = false)}
-            onPointerLeave={() => (dpadRef.current.right = false)}
-            onPointerCancel={() => (dpadRef.current.right = false)}
-            aria-label="Move Right"
-            className="touch-none w-10 h-10 rounded-lg bg-[#392B26] text-slate-200 flex items-center justify-center active:bg-cyan-500 active:text-slate-950"
-          >
-            <ChevronRight className="w-5 h-5" />
+            <Car className="w-4 h-4 mb-0.5" />
+            <span>{hud.inVehicleName ? 'EXIT' : 'RIDE'}</span>
           </button>
         </div>
         {/* GTA 5 Style 3-Segment Health / Armor / Special Bar */}
