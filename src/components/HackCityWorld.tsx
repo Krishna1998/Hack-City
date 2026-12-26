@@ -4066,7 +4066,10 @@ export function HackCityWorld({
               wheel.rotation.x += direction * movement.distance / SCALE * (rig.isBike ? 2.9 : 2.2);
             }
             if (rig.isBike) {
-              if (rig.riderGroup) rig.riderGroup.visible = true;
+              // Keep the player's own rig & dress visible instead of swapping to a generic NPC rider outfit
+              if (rig.riderGroup) rig.riderGroup.visible = false;
+              let leanZ = 0;
+              let leanX = 0;
               if (rig.leanGroup) {
                 const speedNorm = THREE.MathUtils.clamp(Math.abs(car.speed) / Math.max(1, car.maxSpeed), 0, 1);
                 const targetLean = -steerInput * speedNorm * 0.42;
@@ -4074,15 +4077,32 @@ export function HackCityWorld({
                 const damp = 1 - Math.exp(-10 * Math.max(0, dt));
                 rig.leanGroup.rotation.z += (targetLean - rig.leanGroup.rotation.z) * damp;
                 rig.leanGroup.rotation.x += (accelPitch - rig.leanGroup.rotation.x) * damp;
+                leanZ = rig.leanGroup.rotation.z;
+                leanX = rig.leanGroup.rotation.x;
               }
               if (rig.tailLightMat) {
-                rig.tailLightMat.emissiveIntensity = down ? 4.2 : 1.6;
+                rig.tailLightMat.emissiveIntensity = down ? 4.2 : 1.7;
               }
+              // Position actual player character on the bike seat so their dress/face/hair never change
+              const seatBack = car.bikeStyle === 'cruiser' ? 0.30 : car.bikeStyle === 'scooter' ? 0.24 : 0.20;
+              const seatHeight = car.bikeStyle === 'cruiser' ? 0.26 : car.bikeStyle === 'dirtbike' ? 0.46 : 0.36;
+              const headingY = rig.group.rotation.y;
+              playerRig.group.visible = true;
+              playerRig.group.position.set(
+                car.x / SCALE - Math.sin(headingY) * seatBack,
+                seatHeight,
+                car.y / SCALE - Math.cos(headingY) * seatBack
+              );
+              playerRig.group.rotation.set(leanX, headingY, leanZ);
+              if (playerRig.ringMesh) playerRig.ringMesh.visible = false;
             }
           }
         }
       } else {
         playerRig.group.visible = true;
+        playerRig.group.rotation.x = 0;
+        playerRig.group.rotation.z = 0;
+        if (playerRig.ringMesh) playerRig.ringMesh.visible = true;
         if (playerRig.ringMesh) {
           (playerRig.ringMesh.material as THREE.MeshBasicMaterial).color.setHex(
             staminaSurgeActive ? 0x10b981 : espressoActive ? 0xf59e0b : 0x22d3ee
