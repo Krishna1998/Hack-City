@@ -815,7 +815,7 @@ export const INITIAL_VEHICLES: ParkedVehicle[] = [
   {
     id: 'bike-amber-cafe',
     name: 'Monza Café 750',
-    x: 2430,
+    x: 2380,
     y: 1885,
     angle: Math.PI,
     bodyColor: '#92400E',
