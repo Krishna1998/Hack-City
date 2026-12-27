@@ -373,7 +373,10 @@ export function createHumanCharacter(variant:HumanVariant,shadowTex:THREE.Textur
     }
     // Thin wrist, palm and thumb, joined organic silhouette.
     oval(arm,s,0,-.53,.006,.039,.052,.029,10,7);
-    oval(arm,s,0,-.576,.013,.033,.041,.023,10,7);
+    for(let finger=0;finger<4;finger++){
+      const length=[.032,.038,.036,.028][finger];
+      oval(arm,s,sign*(finger-1.5)*.016,-.554-length*.74,.015+finger*.002,.009,length,.013,6,4);
+    }
     oval(arm,s,-sign*.034,-.534,.024,.013,.028,.014,8,6,sign*.34);
     if(i===0&&!small)surface(arm,[[-.492,.044,.045],[-.475,.044,.045]],10,belt);
   }
@@ -406,13 +409,16 @@ export function createHumanCharacter(variant:HumanVariant,shadowTex:THREE.Textur
   leftAnkle.position.y=rightAnkle.position.y=-.34;
   leftLeg.add(leftKnee);rightLeg.add(rightKnee);leftKnee.add(leftAnkle);rightKnee.add(rightAnkle);
   leftArm.add(leftElbow);rightArm.add(rightElbow);
-  const bones=[torso,leftLeg,rightLeg,leftArm,rightArm,leftKnee,rightKnee,leftElbow,rightElbow,leftAnkle,rightAnkle];
+  const leftWrist=new THREE.Bone(),rightWrist=new THREE.Bone();
+  leftWrist.position.y=rightWrist.position.y=-.244;
+  leftElbow.add(leftWrist);rightElbow.add(rightWrist);
+  const bones=[torso,leftLeg,rightLeg,leftArm,rightArm,leftKnee,rightKnee,leftElbow,rightElbow,leftAnkle,rightAnkle,leftWrist,rightWrist];
   group.updateMatrixWorld(true);
   const parts:THREE.BufferGeometry[]=[];
   const v=new THREE.Vector3();
   const blend=(y:number,center:number,width:number)=>1-THREE.MathUtils.smoothstep(y,center-width,center+width);
   for(const [parent,primary,kneeOrElbow,ankle] of [
-    [torso,0,-1,-1],[leftLeg,1,5,9],[rightLeg,2,6,10],[leftArm,3,7,-1],[rightArm,4,8,-1],
+    [torso,0,-1,-1],[leftLeg,1,5,9],[rightLeg,2,6,10],[leftArm,3,7,11],[rightArm,4,8,12],
   ] as [THREE.Bone,number,number,number][]){
     for(const obj of [...parent.children]){
       if(!(obj instanceof THREE.Mesh)||obj.material!==material)continue;
@@ -421,8 +427,9 @@ export function createHumanCharacter(variant:HumanVariant,shadowTex:THREE.Textur
       obj.updateMatrix();
       for(let i=0;i<positions.count;i++){
         v.fromBufferAttribute(positions,i).applyMatrix4(obj.matrix);
-        const b=kneeOrElbow<0?0:blend(v.y,ankle>=0?-.38:-.25,ankle>=0?.075:.065);
-        const c=ankle<0?0:blend(v.y,-.72,.05);
+        const wrist=ankle>=11;
+        const b=kneeOrElbow<0?0:blend(v.y,wrist?-.25:-.38,wrist?.065:.075);
+        const c=ankle<0?0:wrist?blend(v.y,-.49,.024):blend(v.y,-.72,.05);
         skinIndex.set([primary,Math.max(primary,kneeOrElbow),Math.max(primary,ankle),0],i*4);
         skinWeight.set([1-b,b*(1-c),b*c,0],i*4);
       }
@@ -441,7 +448,7 @@ export function createHumanCharacter(variant:HumanVariant,shadowTex:THREE.Textur
   makeHead(head,l,s,hair,accent,small,face,shadowTex);
   // A child gets an age-appropriate body height; no changes to movement/collision values.
   group.scale.set(child?.74:1,l.height,child?.74:1);
-  return {group,leftLeg,rightLeg,leftArm,rightArm,torso,head,leftKnee,rightKnee,leftElbow,rightElbow,leftAnkle,rightAnkle,ringMesh};
+  return {group,leftLeg,rightLeg,leftArm,rightArm,torso,head,leftKnee,rightKnee,leftElbow,rightElbow,leftAnkle,rightAnkle,leftWrist,rightWrist,ringMesh};
 }
 
 /** Ambient pedestrians and indoor staff use the same efficient human renderer.

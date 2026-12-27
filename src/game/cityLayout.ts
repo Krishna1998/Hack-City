@@ -717,7 +717,7 @@ export const INITIAL_VEHICLES: ParkedVehicle[] = [
   {
     id: 'bike-ninja-cyan',
     name: 'Kestrel RR 1000',
-    x: 520,
+    x: 490,
     y: 1030,
     angle: -Math.PI / 2,
     bodyColor: '#0A192F',
@@ -731,8 +731,8 @@ export const INITIAL_VEHICLES: ParkedVehicle[] = [
   {
     id: 'bike-crimson-blade',
     name: 'Crimson Blade R',
-    x: 1585,
-    y: 820,
+    x: 1565,
+    y: 770,
     angle: Math.PI,
     bodyColor: '#7F1D1D',
     stripeColor: '#FF4D6D',
@@ -745,8 +745,8 @@ export const INITIAL_VEHICLES: ParkedVehicle[] = [
   {
     id: 'bike-iron-cruiser',
     name: 'Ironhawk V-Twin',
-    x: 925,
-    y: 345,
+    x: 940,
+    y: 420,
     angle: 0,
     bodyColor: '#1F1B18',
     stripeColor: '#F59E0B',
@@ -759,7 +759,7 @@ export const INITIAL_VEHICLES: ParkedVehicle[] = [
   {
     id: 'bike-cobalt-cruiser',
     name: 'Midnight Cruiser',
-    x: 2395,
+    x: 2410,
     y: 640,
     angle: -Math.PI / 2,
     bodyColor: '#1E3A8A',
@@ -773,8 +773,8 @@ export const INITIAL_VEHICLES: ParkedVehicle[] = [
   {
     id: 'bike-dune-dirt',
     name: 'Apex Enduro 450',
-    x: 1315,
-    y: 1885,
+    x: 1345,
+    y: 1820,
     angle: 0,
     bodyColor: '#14532D',
     stripeColor: '#84CC16',
@@ -787,8 +787,8 @@ export const INITIAL_VEHICLES: ParkedVehicle[] = [
   {
     id: 'bike-coral-scooter',
     name: 'Paloma E-Scooter',
-    x: 1810,
-    y: 1390,
+    x: 1685,
+    y: 1480,
     angle: Math.PI,
     bodyColor: '#FFF1F2',
     stripeColor: '#FB7185',
@@ -801,8 +801,8 @@ export const INITIAL_VEHICLES: ParkedVehicle[] = [
   {
     id: 'bike-mint-scooter',
     name: 'Coastal Vespa',
-    x: 3020,
-    y: 365,
+    x: 2925,
+    y: 420,
     angle: Math.PI,
     bodyColor: '#0D9488',
     stripeColor: '#99F6E4',
@@ -815,8 +815,8 @@ export const INITIAL_VEHICLES: ParkedVehicle[] = [
   {
     id: 'bike-amber-cafe',
     name: 'Monza Café 750',
-    x: 2380,
-    y: 1885,
+    x: 2375,
+    y: 1820,
     angle: Math.PI,
     bodyColor: '#92400E',
     stripeColor: '#FDE68A',

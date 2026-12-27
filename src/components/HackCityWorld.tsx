@@ -1,3 +1,4 @@
+import {localPoint,chooseDoor,seatPose,timing,curbSpot,bikePose,ease,type Transfer} from '../game/boarding';
 import {beginJob, jobFrame, interactJob} from '../game/fieldJobs';
 import { nearestVehicle, isStreetCar } from '../game/vehicleAccess';
 import { createCloudSky } from '../game/sky';
@@ -1894,10 +1895,16 @@ export function HackCityWorld({
   const driveRigsRef = useRef(new Map<string,VehicleRig>());
   const pursuitRef = useRef<PolicePursuitUnit[]>([]);
   // Every moving actor queries the most recent positions of every other actor.
+  const transfer=useRef<Transfer|null>(null);
   const chaseBody=useRef<Body|null>(null);
   const dynamicBodies = (ignore:string):Body[] => {
     const bodies:Body[]=[];
     if(chaseBody.current&&ignore!==chaseBody.current.id)bodies.push(chaseBody.current);
+    const boarding=transfer.current;
+    if(boarding&&!boarding.path.length&&ignore!=='player'){
+      bodies.push({id:'door-zone',shape:circle(boarding.stand.x,boarding.stand.y,9)});
+      if(boarding.driver)bodies.push({id:'driver-zone',shape:circle(boarding.stepOut.x,boarding.stepOut.y,NPC_RADIUS)});
+    }
     for (const v of vehiclesRef.current) {
       const id='vehicle:'+v.id;
       if(id!==ignore)bodies.push({id,shape:vehicleShape(v,isStreetCar(v.id),v.kind)});
@@ -1954,19 +1961,51 @@ export function HackCityWorld({
       routesRef.current.set(id,route);
     }
     if(!route||!route.points)return {point:null,done:false};
-    while(route.points.length&&Math.hypot(route.points[0].x-from.x,route.points[0].y-from.y)<4)route.points.shift();
+    while(route.points.length&&Math.hypot(route.points[0].x-from.x,route.points[0].y-from.y)<(player && route.points.length===1 ? .5 : 4))route.points.shift();
     return {point:route.points[0]??null,done:route.points.length===0};
   };
   const replanIfBlocked=(id:string,now:number)=>{
     const route=routesRef.current.get(id);
     if(route&&!route.planner&&now>=route.retryAt){route.points=null;route.retryAt=now;}
   };
-  const exitDrivenCar=()=>{
+  const seatSide=useRef(1);
+  const parking=useRef<{car:ParkedVehicle;from:VehiclePose;to:VehiclePose;t:number;duration:number}|null>(null);
+  const [boardingHint,setBoardingHint]=useState('');
+  const hintUntil=useRef(0);
+  const hint=(text:string)=>{setBoardingHint(text);hintUntil.current=Date.now()+2300;};
+  const cancelTransfer=()=>{
+    const job=transfer.current;
+    if(job){
+      job.rig.doors?.forEach(door=>door.rotation.y=0);
+      if(job.driver)seatPose(job.driver,job.car,1,1);
+    }
+    transfer.current=null;parking.current=null;
+  };
+  const bikeBlocked=(id:string)=>{
+    const index=createDynamicCollisionIndex(dynamicBodies('vehicle:'+id));
+    return (pose:VehiclePose)=>cityPhysics.blocked(vehicleShape(pose,false,'bike'),{allowPier:true,checkpoint:checkpointActive(),dynamicIndex:index});
+  };
+  const exitDrivenCar=(park=true)=>{
+    if(transfer.current||parking.current)return false;
     const p=playerRef.current;
     if(!p.inVehicleId)return true;
     const car=vehiclesRef.current.find(v=>v.id===p.inVehicleId);
     if(!car){p.inVehicleId=null;onVehicleChangeRef.current?.(null);return true;}
     car.speed=0;
+    const rig=driveRigsRef.current.get(car.id);
+    if(rig?.doors){
+      const access=chooseDoor(car,p,true,false,walkerBlocked('player',PLAYER_RADIUS),doorCorridorBlocked(car.id),seatSide.current);
+      if(!access){hint('Doors blocked · move the car');return false;}
+      transfer.current={...access,car,rig,exit:true,time:0};
+      return true;
+    }
+    if(park&&car.kind==='bike'&&ROAD_RECTS.some(r=>car.x>=r.x&&car.x<=r.x+r.w&&car.y>=r.y&&car.y<=r.y+r.h)){
+      const to=curbSpot(car,bikeBlocked(car.id));
+      if(!to){hint('No clear parking path · move closer to a curb');return false;}
+      const d=Math.hypot(to.x-car.x,to.y-car.y);
+      parking.current={car,from:{...car},to,t:0,duration:Math.max(.48,d/65)};
+      return true;
+    }
     const exit=findVehicleExit(car,walkerBlocked('player',PLAYER_RADIUS),doorCorridorBlocked(car.id));
     // Stay safely seated when all doors are obstructed.
     if(!exit)return false;
@@ -2021,6 +2060,7 @@ export function HackCityWorld({
   // Fast-travel to an NPC's LIVE roaming position when selecting an NPC card in sidebar (disabled while locked in lockup)
   useEffect(() => {
     if (!teleportTarget) return;
+    cancelTransfer();
     if (playerStateRef.current.lockupUntil > Date.now()) return;
     const spot = NPC_PLACEMENTS[teleportTarget.npcId];
     const agent = npcAgentsRef.current[teleportTarget.npcId];
@@ -2041,6 +2081,7 @@ export function HackCityWorld({
   // On-demand "Watch Live Meeting": bring two NPCs face-to-face on Vice Strip & position player nearby to watch
   useEffect(() => {
     if (!summonMeeting) return;
+    cancelTransfer();
     if (playerStateRef.current.lockupUntil > Date.now()) return;
     const a = npcAgentsRef.current[summonMeeting.npcAId];
     const b = npcAgentsRef.current[summonMeeting.npcBId];
@@ -2120,6 +2161,7 @@ export function HackCityWorld({
   }, [zoyaCommandSignal]);
 
   const toggleVehicleAction = () => {
+    if(transfer.current||parking.current)return;
     if (playerStateRef.current.lockupUntil > Date.now()) return;
     const p = playerRef.current;
     if (p.inVehicleId) {
@@ -2130,6 +2172,15 @@ export function HackCityWorld({
     const choice=reachableCar(p);
     if (choice) {
       const {vehicle:best,source}=choice;
+      const model=source?streetRigsRef.current.get(best.id):driveRigsRef.current.get(best.id);
+      if(!model)return;
+      if(model.doors){
+        const access=chooseDoor(best,p,false,!!model.occupant,walkerBlocked('player',PLAYER_RADIUS),
+          doorCorridorBlocked(best.id,checkpointActive(),source?best.id:'vehicle:'+best.id));
+        if(!access){hint('Door blocked · approach the other side');return;}
+        transfer.current={...access,car:best,rig:model,exit:false,time:0,driver:model.occupant};
+        best.speed=0;
+      }
       if(source){
         const rig=streetRigsRef.current.get(best.id);
         if(!rig)return;
@@ -2141,6 +2192,10 @@ export function HackCityWorld({
         for(const lamp of [rig.sirenRed,rig.sirenBlue]){
           if(lamp)(lamp.material as THREE.MeshStandardMaterial).emissiveIntensity=.15;
         }
+      }
+      if(transfer.current){
+        waypointRef.current=null;routesRef.current.delete('player');
+        return;
       }
       p.inVehicleId = best.id;
       p.x = best.x;
@@ -2157,6 +2212,7 @@ export function HackCityWorld({
   const questPoint=(q:SideQuest)=>q.job && progress.current.id===q.id && field.current
     ? {x:field.current.x,y:field.current.y} : {x:q.targetX,y:q.targetY};
   const resolveQuest=()=>{
+    if(transfer.current||parking.current)return false;
     const q=activeQuestRef.current,p=playerRef.current;
     if(!q||q.status!=='active'||playerStateRef.current.lockupUntil>Date.now())return false;
     if(q.job){
@@ -2171,6 +2227,7 @@ export function HackCityWorld({
     return true;
   };
   const triggerTalkAction = () => {
+    if(transfer.current||parking.current)return;
     if(directorRef.current.onDirectorInteract?.())return;
     const p = playerRef.current;
     // Check Harbor Pier 9 Sting intercept first
@@ -2956,7 +3013,16 @@ export function HackCityWorld({
     pursuitRef.current = pursuitList;
     for(const unit of [...trafficList,...pursuitList]){
       streetRigsRef.current.set(unit.id,unit.rig);
-      if(!claimedRef.current.has(unit.id))continue;
+      if(!claimedRef.current.has(unit.id)){
+        if(!unit.rig.isBike){
+          const palette=CITIZEN_DEFS[streetRigsRef.current.size%CITIZEN_DEFS.length].palette;
+          const driver=createCharacterModel('citizen',shadowTex,citizenAppearanceForRole(palette,unit.id,'Driver'));
+          unit.rig.occupant=driver;
+          driver.group.visible=false;
+          batchRig(driver);addCullable(driver.group,7,1);
+        }
+        continue;
+      }
       const parked=vehiclesRef.current.find(v=>v.id===unit.id)!;
       unit.active=false;
       unit.rig.group.visible=true;
@@ -3072,6 +3138,23 @@ export function HackCityWorld({
     getawayBoat.group.rotation.y = Math.PI * 0.15;
     getawayBoat.group.visible = false;
     batchRig(getawayBoat);scene.add(getawayBoat.group);
+
+    // A displaced driver joins the regular pedestrian simulation, with the same mesh.
+    const releaseDriver=(job:Transfer)=>{
+      const driver=job.driver;
+      if(!driver)return;
+      const {x,y}=job.stepOut;
+      const id='driver-'+job.car.id;
+      const route=CITIZEN_DEFS.filter(d=>!d.isOfficeStaff&&d.route.length>1)
+        .sort((a,b)=>Math.hypot(a.route[0].x-x,a.route[0].y-y)-Math.hypot(b.route[0].x-x,b.route[0].y-y))[0].route;
+      driver.torso.scale.y=1;
+      citizenList.push({id,x,y,name:'Driver',role:'Commuter',route,waypointIdx:0,speed:46,
+        walkCycle:0,knockVx:0,knockVy:0,airY:0,velY:0,stunTimer:0,panicTimer:1.6,
+        tumbleDir:1,hitCooldownUntil:0,chatPauseUntil:0,interactCooldownUntil:0,lastAutoGreetAt:Date.now(),
+        barkText:null,barkUntil:0,barkKind:'friendly',rig:driver});
+      job.rig.occupant=undefined;
+      job.driver=undefined;
+    };
 
     // 3D Dynamic Side-Quest Beacon
     const questBeacon = createQuestBeacon3D();
@@ -3392,7 +3475,7 @@ export function HackCityWorld({
       const barriers=cityPhysics.colliders.filter(body=>body.checkpointOnly);
       const touches=(shape:Body['shape'])=>barriers.some(body=>overlaps(shape,body.shape));
       for(const car of vehiclesRef.current) {
-        if(!touches(vehicleShape(car,isStreetCar(car.id))))continue;
+        if(!touches(vehicleShape(car,isStreetCar(car.id),car.kind)))continue;
         const blocked=carBlocked('vehicle:'+car.id,isStreetCar(car.id),true);
         const safe=nearestClear(car,p=>blocked({...p,angle:car.angle}),180);
         if(!safe)continue;
@@ -3401,7 +3484,7 @@ export function HackCityWorld({
         if(rig)rig.group.position.set(car.x/SCALE,0,car.y/SCALE);
       }
       for(const car of trafficRef.current) {
-        if(car.active===false||!touches(vehicleShape(car,true)))continue;
+        if(car.active===false||!touches(vehicleShape(car,true,car.kind)))continue;
         const blocked=carBlocked(car.id,true,true);
         // Retreat to a clear point on the same lane, like a car waiting behind the barricade.
         let safe:Point|null=null;
@@ -3566,6 +3649,8 @@ export function HackCityWorld({
 
       const wantedLevel = playerStateRef.current.wantedLevel ?? 0;
       const isLockedUp = (playerStateRef.current.lockupUntil ?? 0) > nowMs;
+      if(isLockedUp)cancelTransfer();
+      if(hintUntil.current&&nowMs>hintUntil.current){setBoardingHint('');hintUntil.current=0;}
 
       // Handle Release from HCPD Lockup when sentence finishes or bail is paid!
       if (wasLockedUpRef.current && !isLockedUp) {
@@ -3805,6 +3890,10 @@ export function HackCityWorld({
       const frameStartX = p.x, frameStartY = p.y, frameStartAngle = p.angle;
 
       for(const [id,rig] of drivableRigs){
+        if(rig.occupant&&transfer.current?.rig!==rig){
+          const parked=vehiclesRef.current.find(v=>v.id===id);
+          if(parked)seatPose(rig.occupant,parked,1,1);
+        }
         if(id!==p.inVehicleId){
           steerVehicleWheels(rig,0,dt);
           if(rig.riderGroup) rig.riderGroup.visible = false;
@@ -3815,8 +3904,87 @@ export function HackCityWorld({
         }
       }
 
-      // 1. Update Player or Driven 3D Vehicle
-      if (p.inVehicleId) {
+      // Door transitions own the character until the latch closes.
+      const job=transfer.current;
+      const park=parking.current;
+      if(park){
+        park.t=Math.min(1,park.t+dt/park.duration);
+        const pose=bikePose(park.from,park.to,ease(park.t));
+        if(cityPhysics.blocked(vehicleShape(pose,false,'bike'),{allowPier:true,checkpoint:isCheckpoint,dynamicIndex:frameDyn,ignoreId:'vehicle:'+park.car.id})){
+          parking.current=null;hint('Parking path blocked · try again');
+        }else{
+          Object.assign(park.car,pose);Object.assign(p,pose);
+          const rig=drivableRigs.get(park.car.id)!;
+          rig.group.position.set(p.x/SCALE,0,p.y/SCALE);
+          rig.group.rotation.y=Math.PI/2-p.angle;
+          playerRig.group.position.x=p.x/SCALE;playerRig.group.position.z=p.y/SCALE;
+          playerRig.group.rotation.y=rig.group.rotation.y;
+          frameDyn.update('vehicle:'+park.car.id,vehicleShape(park.car,false,'bike'));
+          if(park.t>=1){
+            parking.current=null;
+            const goal=waypointRef.current;
+            if(exitDrivenCar(false))waypointRef.current=goal;
+          }
+        }
+      }else if(job){
+        const {car,side,rig}=job;
+        const door=rig.doors![side<0?0:1];
+        playerRig.group.visible=true;
+        if(job.path.length){
+          const target=job.path[0],dx=target.x-p.x,dy=target.y-p.y,d=Math.hypot(dx,dy);
+          const fraction=Math.min(1,dt*53/Math.max(.001,d));
+          const walk=moveWalker(p,dx*fraction,dy*fraction,walkerBlocked('player',PLAYER_RADIUS,isCheckpoint));
+          p.x=walk.x;p.y=walk.y;
+          p.angle=Math.atan2(dy,dx);
+          playerRig.group.position.set(p.x/SCALE,0,p.y/SCALE);
+          playerRig.group.rotation.y=Math.PI/2-p.angle;
+          p.walkCycle=advanceHumanStride(p.walkCycle,1,true,dt);
+          animateHumanLocomotion(playerRig,p.walkCycle,1,true,dt,elapsed);
+          if(d<1.5||Math.hypot(target.x-p.x,target.y-p.y)<1)job.path.shift();
+          else if(walk.hit&&walk.distance<.01){
+            cancelTransfer();hint('Path blocked · try again');
+          }
+        }else{
+          job.time+=dt;
+          const t=timing(job.time,job.exit,!!job.driver);
+          door.rotation.y=-side*t.open*1.17;
+          if(job.driver){
+            const driver=job.driver;
+            seatPose(driver,car,side,1-t.depart,t.open*(1-t.depart),1);
+            if(t.away>0){
+              const x=THREE.MathUtils.lerp(job.stand.x,job.stepOut.x,t.away);
+              const y=THREE.MathUtils.lerp(job.stand.y,job.stepOut.y,t.away);
+              driver.group.position.set(x/SCALE,0,y/SCALE);
+              driver.group.rotation.y=Math.PI/2-car.angle-side*Math.PI;
+              animateHumanLocomotion(driver,job.time*10,t.away<1?1:0,false,dt,elapsed);
+            }
+            const approach=ease((job.time-1.23)/.5);
+            const wait=localPoint(car,side*29,3);
+            p.x=THREE.MathUtils.lerp(wait.x,job.stand.x,approach);
+            p.y=THREE.MathUtils.lerp(wait.y,job.stand.y,approach);
+            playerRig.group.position.set(p.x/SCALE,0,p.y/SCALE);
+            playerRig.group.rotation.y=Math.PI/2-car.angle-side*Math.PI/2;
+            animateHumanLocomotion(playerRig,job.time*8,approach*(1-approach)*4,false,dt,elapsed);
+          }
+          if(!job.driver||t.away>=1){
+            const pos=seatPose(playerRig,car,side,t.sit,t.open*(1-t.sit),job.exit?seatSide.current:side);
+            if(!job.exit){p.x=pos.x;p.y=pos.y;}
+          }
+          if(t.done){
+            door.rotation.y=0;
+            releaseDriver(job);
+            transfer.current=null;
+            if(job.exit){
+              p.inVehicleId=null;p.x=job.stand.x;p.y=job.stand.y;
+              p.angle=car.angle-side*Math.PI/2;
+              onVehicleChangeRef.current?.(null);
+            }else{
+              seatSide.current=side;p.inVehicleId=car.id;p.x=car.x;p.y=car.y;p.angle=car.angle;
+              onVehicleChangeRef.current?.(car.name);
+            }
+          }
+        }
+      }else if (p.inVehicleId) {
         playerRig.group.visible = false;
         const car = vehiclesRef.current.find((v) => v.id === p.inVehicleId);
         if (car) {
@@ -3877,7 +4045,7 @@ export function HackCityWorld({
           const movement=moveVehicle(car,car.speed*dt,turn,blocked);
           for(const tc of trafficList)if(hitActors.has(tc.id))tc.brakeTimer=Math.max(tc.brakeTimer,1.2);
           car.x=movement.x;car.y=movement.y;car.angle=movement.angle;
-          frameDyn.update('vehicle:'+car.id,vehicleShape(car,isStreetCar(car.id)));
+          frameDyn.update('vehicle:'+car.id,vehicleShape(car,isStreetCar(car.id),car.kind));
           const crashed=movement.hit&&preImpactSpeed>95;
           // The swept chassis test records only genuine contacts made by the player's car.
           // Hitting scenery or an ordinary empty vehicle is not a police offence.
@@ -4236,6 +4404,7 @@ export function HackCityWorld({
               playerRig.leftElbow.rotation.set(-0.42, 0, 0);
               playerRig.rightElbow.rotation.set(-0.42, 0, 0);
             }
+            if(!rig.isBike)seatPose(playerRig,car,seatSide.current,1);
             // Emit exhaust / tire dust particles behind moving car or bike
             const absSpd = Math.abs(car.speed);
             if (absSpd > 35 || up) {
@@ -4260,6 +4429,7 @@ export function HackCityWorld({
         }
       } else {
         playerRig.group.visible = true;
+        playerRig.torso.scale.y=1;
         playerRig.group.rotation.x = 0;
         playerRig.group.rotation.z = 0;
         playerRig.torso.rotation.set(0, 0, 0);
@@ -5146,7 +5316,7 @@ export function HackCityWorld({
           }
         }
 
-        animateHumanElbows(rig,agent.walkCycle,gaitRatio,gaitRunning,dt,isSpeakingNow||isZoyaDancing||isTreatingNow);
+        animateHumanElbows(rig,agent.walkCycle,gaitRatio,gaitRunning,dt,isSpeakingNow||isZoyaDancing||isTreatingNow,elapsed);
         rig.leftArm.rotation.x = THREE.MathUtils.damp(rig.leftArm.rotation.x, targetLeftArmX, 8, dt);
         rig.leftArm.rotation.z = THREE.MathUtils.damp(rig.leftArm.rotation.z, targetLeftArmZ, 8, dt);
         rig.rightArm.rotation.x = THREE.MathUtils.damp(rig.rightArm.rotation.x, targetRightArmX, 8, dt);
@@ -5321,7 +5491,7 @@ export function HackCityWorld({
 
         if (isChattingWithPlayer) {
           animateHumanLegs(cit.rig,cit.walkCycle,0,false,dt,elapsed);
-          animateHumanElbows(cit.rig,cit.walkCycle,0,false,dt,true);
+          animateHumanElbows(cit.rig,cit.walkCycle,0,false,dt,true,elapsed);
           // Stop walking, face the player smoothly, and wave hello warmly
           const lookYaw = Math.atan2(p.x - cit.x, p.y - cit.y);
           let dRot = lookYaw - cit.rig.group.rotation.y;
@@ -5348,7 +5518,7 @@ export function HackCityWorld({
           cit.rig.torso.position.y = 0.84 + Math.sin(elapsed * 2.4 + cit.x) * 0.024;
         } else if (cit.route.length <= 1) {
           animateHumanLegs(cit.rig,cit.walkCycle,0,false,dt,elapsed);
-          animateHumanElbows(cit.rig,cit.walkCycle,0,false,dt,true);
+          animateHumanElbows(cit.rig,cit.walkCycle,0,false,dt,true,elapsed);
           // Desk-bound Apex Corp Office Staff: face workstation & animate natural typing/working hands
           const restYaw = cit.stationaryFacing ?? 0;
           let dRot = restYaw - cit.rig.group.rotation.y;
@@ -5448,7 +5618,7 @@ export function HackCityWorld({
           if (!spawnBlocked && (jumpedTime || Math.hypot(car.x - p.x, car.y - p.y) > 220)) {
             car.active = true;
             rig.group.visible = true;
-            frameDyn.update(car.id, vehicleShape(car, true));
+            frameDyn.update(car.id, vehicleShape(car, true,car.kind));
           } else {
             rig.group.visible = false;
             continue;
@@ -5468,7 +5638,8 @@ export function HackCityWorld({
             ? 0.84
             : 1;
         const distance=car.brakeTimer > 0 ? 0 : advanceTraffic(car,dt,speedMult,carBlocked(car.id,true,isCheckpoint));
-        if(distance>0)frameDyn.update(car.id,vehicleShape(car,true));
+        if(rig.updateRider&&Math.hypot(car.x-p.x,car.y-p.y)<310)rig.updateRider(elapsed);
+        if(distance>0)frameDyn.update(car.id,vehicleShape(car,true,car.kind));
         for(const wheel of rig.wheels)wheel.rotation.x+=distance/SCALE*2.2;
         rig.group.position.set(car.x/SCALE,0,car.y/SCALE);
         if(car.isPolice&&rig.sirenRed&&rig.sirenBlue) {
@@ -5649,6 +5820,7 @@ export function HackCityWorld({
             hitFlashUntilRef.current = nowMs + 480;
 
             if (activeCarForArrest) activeCarForArrest.speed = 0;
+            cancelTransfer();
             p.inVehicleId = null;
             onVehicleChangeRef.current?.(null);
             p.x = LOCKUP_POS.x;
@@ -5733,6 +5905,21 @@ export function HackCityWorld({
         pt.crown.rotation.z = Math.sin(elapsed * 1.6 + pt.phase) * .045;
       }
 
+      for(const fleet of [trafficList,pursuitList])for(const unit of fleet){
+        const driver=unit.rig.occupant;
+        if(!driver||claimedRef.current.has(unit.id)||transfer.current?.driver===driver)continue;
+        const near=unit.active!==false&&Math.hypot(unit.x-p.x,unit.y-p.y)<245;
+        driver.group.visible=near;
+        if(near){
+          seatPose(driver,unit,1,1);
+          const turn=unit.rig.frontSteering[0]?.rotation.y??0;
+          driver.leftArm.rotation.x+=turn*.4;
+          driver.rightArm.rotation.x-=turn*.4;
+          driver.leftWrist.rotation.z=driver.rightWrist.rotation.z=-turn*.7;
+          driver.head.rotation.y=turn*.55+.075*Math.sin(elapsed*1.45+driver.group.id);
+        }
+      }
+
       // 5. Smooth Third-Person GTA Chase Camera / Aerial Camera / Lockup Cell Camera
       const px3 = p.x / SCALE;
       const pz3 = p.y / SCALE;
@@ -5764,17 +5951,20 @@ export function HackCityWorld({
       const dx = p.x - frameStartX, dz = p.y - frameStartY;
       const moved = Math.hypot(dx, dz) > .025;
       const turned = Math.abs(wrapAngle(p.angle - frameStartAngle)) > .0001;
+      // Frame the opening from the curb. Follow-camera smoothing, wall
+      // clearance and manual orbit remain in control throughout the handover.
+      const boardingShot=job && !job.path.length && cameraCtrl.mode==='chase' && !manualOrbit;
       updateFollowCamera(cameraCtrl.follow, {
-        heading: p.angle, moved: moved || turned,
-        subject: activeCar ? activeCar.id : 'walk', driving: !!activeCar,
-        signedSpeed: dt > 0 ? (dx * Math.cos(p.angle) + dz * Math.sin(p.angle)) / dt : 0,
+        heading: boardingShot?job.car.angle+job.side*1.02:p.angle, moved: moved || turned || !!boardingShot,
+        subject: boardingShot?'boarding':activeCar ? activeCar.id : 'walk', driving: !!activeCar,
+        signedSpeed: !boardingShot && dt > 0 ? (dx * Math.cos(p.angle) + dz * Math.sin(p.angle)) / dt : 0,
         speedRatio, mode: cameraCtrl.mode, zoom: cameraCtrl.distance,
         manualOrbit, now: frameNow, dt,
       });
       const follow = cameraCtrl.follow;
       const sin = Math.sin(follow.yaw), cos = Math.cos(follow.yaw);
-      const streetShot=coastDemo&&!activeCar&&cameraCtrl.mode==='chase';
-      const focusHeight = activeCar ? 1.2 : streetShot ? 1.64 : WALK_FOCUS_HEIGHT;
+      const streetShot=!boardingShot&&coastDemo&&!activeCar&&cameraCtrl.mode==='chase';
+      const focusHeight = boardingShot?1:activeCar ? 1.2 : streetShot ? 1.64 : WALK_FOCUS_HEIGHT;
       const shotHeight=follow.height-(streetShot ? .66 : 0);
       const shotDistance=follow.distance*(streetShot ? .80 : 1);
       // Smooth the orbit angle and radius rather than world coordinates; a 180°
@@ -5786,7 +5976,7 @@ export function HackCityWorld({
       camera.position.copy(_camAnchor).lerp(_camDesired, clearance);
       camera.position.y = cameraElevation(focusHeight, shotHeight, clearance);
       // Look slightly ahead in the current view, keeping the actor in frame.
-      const lead = follow.lead * clearance;
+      const lead = (boardingShot?.48:follow.lead) * clearance;
       _camTarget.set(px3 - sin * lead, focusHeight, pz3 - cos * lead);
       }
       if (cameraShakeRef.current > 0.01) {
@@ -6595,6 +6785,7 @@ export function HackCityWorld({
               <button
                 type="button"
                 onClick={() => {
+                  cancelTransfer();
                   const spot = NPC_PLACEMENTS.meera;
                   playerRef.current.inVehicleId = null;
                   onVehicleChangeRef.current?.(null);
@@ -7264,6 +7455,7 @@ export function HackCityWorld({
         </div>
       </div>
 
+      {boardingHint&&<div role="status" className="pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-[35%] z-30 rounded-lg bg-black/85 px-3 py-2 text-xs text-amber-200">{boardingHint}</div>}
       {/* Bottom-Center Interaction Prompts (lifted cleanly above mobile Radar & D-Pad on < sm) */}
       <div
         className={`absolute bottom-[134px] sm:bottom-5 left-[178px] right-2.5 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 flex-col items-center gap-1.5 sm:gap-2 z-20 sm:max-w-[90%] max-sm:[&>button]:max-w-full max-sm:[&>button]:overflow-hidden max-sm:[&>button]:whitespace-normal max-sm:[&>button]:text-[11px] ${
@@ -7667,7 +7859,7 @@ export function HackCityWorld({
             </div>
           )}
 
-        {(hud.nearbyVehicleName || hud.inVehicleName) && (
+        {!transfer.current&&!parking.current&&(hud.nearbyVehicleName || hud.inVehicleName) && (
           <button
             type="button"
             onClick={toggleVehicleAction}

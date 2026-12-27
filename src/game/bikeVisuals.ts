@@ -218,7 +218,7 @@ function getBikeWheelGeo(
 }
 
 /** NPC-only rider shown on ambient traffic bikes. Player rides with their own character rig so their dress never changes. */
-function buildNpcRider(group: THREE.Object3D, style: BikeStyle, accent: THREE.Color) {
+function buildNpcRider(group: THREE.Object3D, style: BikeStyle, accent: THREE.Color, bars: THREE.Group, grip:THREE.Vector3) {
   const rider = new THREE.Group();
   const isSport = style === 'sportbike' || style === 'caferacer';
   const isScooter = style === 'scooter';
@@ -246,12 +246,41 @@ function buildNpcRider(group: THREE.Object3D, style: BikeStyle, accent: THREE.Co
   mesh(torsoGroup, new THREE.SphereGeometry(0.148, 12, 10), helmet, 0, 0.66, 0.02);
   box(torsoGroup, visor, 0, 0.67, 0.138, 0.19, 0.085, 0.08);
 
-  for (const s of [-1, 1]) {
-    const armLen = isSport ? 0.52 : isCruiser ? 0.58 : 0.48;
-    const armPitch = isSport ? 1.08 : isCruiser ? 1.35 : 1.15;
-    cyl(torsoGroup, jacket, s * 0.215, 0.42, 0.18, 0.055, 0.048, armLen, 8, armPitch, 0, s * -0.12);
-    mesh(torsoGroup, new THREE.SphereGeometry(0.048, 8, 6), darkMetal, s * 0.255, isSport ? 0.30 : 0.36, 0.40);
-  }
+  // Articulated sleeves bridge the moving shoulders and the grips. Each
+  // pivot owns its segment, so static batching never freezes the elbow.
+  const up=new THREE.Vector3(0,1,0),axis=new THREE.Vector3();
+  const arms=[-1,1].map(sign=>{
+    const createSegment=(radius:number)=>{
+      const pivot=new THREE.Group();rider.add(pivot);
+      mesh(pivot,new THREE.CylinderGeometry(radius*.88,radius,1,9),jacket,0,0,0);
+      return pivot;
+    };
+    const upper=createSegment(.064),lower=createSegment(.055);
+    const sleeve=(segment:THREE.Group,a:THREE.Vector3,b:THREE.Vector3)=>{
+      segment.position.lerpVectors(a,b,.5);
+      segment.scale.y=axis.subVectors(b,a).length()+.024;
+      segment.quaternion.setFromUnitVectors(up,axis.normalize());
+    };
+    const glove=new THREE.Group();rider.add(glove);
+    mesh(glove,new THREE.SphereGeometry(.056,9,6).scale(1.23,.88,1),darkMetal,0,0,0);
+    const shoulder=new THREE.Vector3(),elbow=new THREE.Vector3();
+    return (time:number)=>{
+      shoulder.set(sign*.185,.438,0).applyQuaternion(torsoGroup.quaternion).add(torsoGroup.position);
+      const hand=glove.position.copy(grip);hand.x*=sign;
+      hand.applyQuaternion(bars.quaternion).add(bars.position);
+      glove.rotation.x=.1*Math.sin(time*2+sign);
+      elbow.lerpVectors(shoulder,hand,.47);
+      elbow.x+=sign*.078;
+      elbow.y-=.105+.012*Math.sin(time*2+sign);
+      elbow.z-=.079;
+      sleeve(upper,shoulder,elbow);sleeve(lower,elbow,hand);
+    };
+  });
+  const updateRider=(time:number)=>{
+    torsoGroup.rotation.x=torsoLean+.017*Math.sin(time*1.9+rider.id);
+    for(const update of arms)update(time);
+  };
+  updateRider(0);
 
   for (const s of [-1, 1]) {
     if (isScooter) {
@@ -270,7 +299,7 @@ function buildNpcRider(group: THREE.Object3D, style: BikeStyle, accent: THREE.Co
   }
 
   group.add(rider);
-  return rider;
+  return {rider,updateRider};
 }
 
 export function buildBikeVisual(options: BikeVisualOptions, falloff?: THREE.Texture, far = false) {
@@ -528,7 +557,8 @@ export function buildBikeVisual(options: BikeVisualOptions, falloff?: THREE.Text
   }
 
   // NPC rider (hidden when parked or when player rides with their own dress)
-  const riderGroup = far ? undefined : buildNpcRider(leanGroup, style, accent);
+  const rider = far ? undefined : buildNpcRider(leanGroup, style, accent,frontPivot,new THREE.Vector3(barW*.48,barY,barZ-.02));
+  const riderGroup=rider?.rider;
 
   // If a real PBR .glb model exists at public/models/bikes/<style>.glb, swap it in seamlessly!
   if (!far && typeof window !== 'undefined' && import.meta.env?.VITE_BIKE_GLBS === 'true') {
@@ -596,6 +626,7 @@ export function buildBikeVisual(options: BikeVisualOptions, falloff?: THREE.Text
     group: root,
     leanGroup,
     riderGroup,
+    updateRider:rider?.updateRider,
     wheels,
     frontSteering,
     headlightGlow,

@@ -3,7 +3,7 @@ import { getStreetDecorations } from './landscaping.ts';
 
 export interface Point { x:number; y:number }
 export interface Circle extends Point { kind:'circle'; radius:number }
-export interface OrientedBox extends Point { kind:'box'; halfLength:number; halfWidth:number; angle:number }
+export interface OrientedBox extends Point { kind:'box'; halfLength:number; halfWidth:number; angle:number; bodyWidth?:number; bodyLength?:number }
 export type Collider = Circle | OrientedBox;
 export interface Body { id:string; shape:Collider }
 export interface VehiclePose extends Point { angle:number }
@@ -15,7 +15,7 @@ export interface TrafficVehicle extends VehiclePose {
 }
 
 // All collision measurements use layout pixels (10 px = 1 world metre).
-export const PLAYER_RADIUS=7.5;
+export const PLAYER_RADIUS=2.8;
 export const NPC_RADIUS=7;
 export const SPORTS_CAR={halfLength:25.5,halfWidth:12.4};
 export const AMBIENT_CAR={halfLength:23.5,halfWidth:11.8};
@@ -26,7 +26,11 @@ export const circle=(x:number,y:number,radius:number):Circle=>({kind:'circle',x,
 export const box=(x:number,y:number,halfLength:number,halfWidth:number,angle=0):OrientedBox=>({kind:'box',x,y,halfLength,halfWidth,angle});
 export const vehicleShape=(pose:VehiclePose,ambient=false,kind?:'car'|'bike'):OrientedBox=>{
   const size=kind==='bike'?BIKE_FOOTPRINT:ambient?AMBIENT_CAR:SPORTS_CAR;
-  return box(pose.x,pose.y,size.halfLength,size.halfWidth,pose.angle);
+  // Road traffic needs a safety buffer. A person can walk right up to the bodywork.
+  const shape=box(pose.x,pose.y,size.halfLength,size.halfWidth,pose.angle);
+  shape.bodyWidth=kind==='bike'?3.2:ambient?10.1:10.8;
+  shape.bodyLength=kind==='bike'?12.2:ambient?23:25;
+  return shape;
 };
 export function bounds(s:Collider):Rect {
   if(s.kind==='circle')return {x:s.x-s.radius,y:s.y-s.radius,w:2*s.radius,h:2*s.radius};
@@ -38,7 +42,9 @@ const rectsOverlap=(a:Rect,b:Rect)=>a.x<b.x+b.w && a.x+a.w>b.x && a.y<b.y+b.h &&
 function circleBox(c:Circle,b:OrientedBox) {
   const dx=c.x-b.x,dy=c.y-b.y,co=Math.cos(b.angle),si=Math.sin(b.angle);
   const u=dx*co+dy*si,v=-dx*si+dy*co;
-  const du=Math.max(Math.abs(u)-b.halfLength,0),dv=Math.max(Math.abs(v)-b.halfWidth,0);
+  const walking=c.radius===PLAYER_RADIUS;
+  const du=Math.max(Math.abs(u)-(walking?b.bodyLength??b.halfLength:b.halfLength),0);
+  const dv=Math.max(Math.abs(v)-(walking?b.bodyWidth??b.halfWidth:b.halfWidth),0);
   return du*du+dv*dv<c.radius*c.radius-EPS;
 }
 /** SAT on the two cars' real oriented footprints, with exact circle/box contacts for walkers. */
@@ -161,8 +167,19 @@ export function moveWalker(start:Point,dx:number,dy:number,blocked:(p:Point)=>bo
   for(let i=0;i<count;i++) {
     if(!blocked({x:x+sx,y:y+sy})){x+=sx;y+=sy;continue;}
     hit=true;
-    if(sx!==0&&!blocked({x:x+sx,y}))x+=sx;
-    if(sy!==0&&!blocked({x,y:y+sy}))y+=sy;
+    // Use the clear fraction of a blocked step. Don't leave a full movement
+    // increment of empty space at a wall, especially while sprinting.
+    const slide=(dx:number,dy:number)=>{
+      if(!blocked({x:x+dx,y:y+dy})){x+=dx;y+=dy;return;}
+      let lo=0,hi=1;
+      for(let j=0;j<5;j++){
+        const mid=(lo+hi)/2;
+        if(blocked({x:x+dx*mid,y:y+dy*mid}))hi=mid;else lo=mid;
+      }
+      x+=dx*lo;y+=dy*lo;
+    };
+    if(sx)slide(sx,0);
+    if(sy)slide(0,sy);
   }
   return {x,y,hit,distance:Math.hypot(x-start.x,y-start.y)};
 }

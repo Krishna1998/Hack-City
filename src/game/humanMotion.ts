@@ -48,13 +48,27 @@ export function animateHumanLegs(rig:CharacterRig,phase:number,motionRatio:numbe
 export function humanArmSwing(phase:number,running:boolean,motionRatio:number) {
   return Math.sin(phase-.13)*(running?.65:.32)*clamp(motionRatio,0,1);
 }
-export function animateHumanElbows(rig:CharacterRig,phase:number,weight:number,running:boolean,dt:number,gesture=false) {
+export function animateHumanElbows(rig:CharacterRig,phase:number,weight:number,running:boolean,dt:number,gesture=false,elapsed=0) {
   weight=clamp(weight,0,1);
-  const neutral=gesture?.4:.10;
-  const bend=running?.89:.25;
-  // Elbows flex towards positive local Z (negative X rotation).
-  rig.leftElbow.rotation.x=damp(rig.leftElbow.rotation.x,-(neutral+weight*(bend+.13*Math.sin(phase))),17,dt);
-  rig.rightElbow.rotation.x=damp(rig.rightElbow.rotation.x,-(neutral+weight*(bend-.13*Math.sin(phase))),17,dt);
+  // Offset the two sides and the actors; the forearm follows the shoulder,
+  // and the wrist relaxes a fraction of a stride after the forearm.
+  const time=elapsed+rig.group.id*.173;
+  for(const side of [-1,1]){
+    const left=side<0,arm=left?rig.leftArm:rig.rightArm;
+    const elbow=left?rig.leftElbow:rig.rightElbow,wrist=left?rig.leftWrist:rig.rightWrist;
+    const wave=Math.sin(phase-.32)*side;
+    const breath=Math.sin(time*1.72+side*.45);
+    const beat=Math.sin(time*3.6+side)*.68+Math.sin(time*5.24+side*.5)*.32;
+    const resting=.155+.036*breath+clamp(-arm.rotation.x*.35,0,.49);
+    const talking=(left?.53:.76)+.23*beat;
+    const bend=(gesture?talking:resting)*(1-weight)+weight*((running?1.01:.33)+wave*(running?.21:.14));
+    elbow.rotation.x=damp(elbow.rotation.x,-bend,16,dt);
+    elbow.rotation.z=damp(elbow.rotation.z,-side*(gesture?.14+.09*beat:.055),11,dt);
+    arm.rotation.y=damp(arm.rotation.y,-side*(gesture?.25+.1*beat:.07+.025*breath),9,dt);
+    wrist.rotation.x=damp(wrist.rotation.x,.069*breath+weight*.15*side*Math.sin(phase-.78)+(gesture?.19*beat:0),12,dt);
+    wrist.rotation.y=damp(wrist.rotation.y,side*(gesture?.38+.18*beat:.1+.07*breath),10,dt);
+    wrist.rotation.z=damp(wrist.rotation.z,side*(.035+.07*wave*weight+(gesture?.12*beat:0)),10,dt);
+  }
 }
 export function resetHumanJoints(rig:CharacterRig,dt:number) {
   rig.leftKnee.rotation.x=damp(rig.leftKnee.rotation.x,0,14,dt);
@@ -68,7 +82,7 @@ export function resetHumanJoints(rig:CharacterRig,dt:number) {
 export function animateHumanLocomotion(rig:CharacterRig,phase:number,ratio:number,running:boolean,dt:number,elapsed:number) {
   const weight=clamp(ratio,0,1),swing=humanArmSwing(phase,running,weight);
   animateHumanLegs(rig,phase,weight,running,dt,elapsed);
-  animateHumanElbows(rig,phase,weight,running,dt);
+  animateHumanElbows(rig,phase,weight,running,dt,false,elapsed);
   rig.leftArm.rotation.x=damp(rig.leftArm.rotation.x,swing+(running?.34:.1)*weight,12,dt);
   rig.rightArm.rotation.x=damp(rig.rightArm.rotation.x,-swing+(running?.34:.1)*weight,12,dt);
   rig.leftArm.rotation.z=damp(rig.leftArm.rotation.z,-.145-.045*weight,10,dt);

@@ -188,6 +188,7 @@ export interface CharacterRig {
   rightArm: THREE.Object3D;
   torso: THREE.Object3D;
   head: THREE.Group;
+  leftWrist: THREE.Object3D; rightWrist: THREE.Object3D;
   leftKnee: THREE.Object3D; rightKnee: THREE.Object3D;
   leftElbow: THREE.Object3D; rightElbow: THREE.Object3D;
   leftAnkle: THREE.Object3D; rightAnkle: THREE.Object3D;
@@ -195,6 +196,8 @@ export interface CharacterRig {
 }
 
 export interface VehicleRig {
+  doors?: THREE.Group[];
+  occupant?: CharacterRig;
   group: THREE.Group;
   wheels: THREE.Mesh[];
   frontSteering: THREE.Group[];
@@ -203,6 +206,7 @@ export interface VehicleRig {
 
   leanGroup?: THREE.Group;
   riderGroup?: THREE.Group;
+  updateRider?:(time:number)=>void;
   tailLightMat?: THREE.MeshStandardMaterial;
   isBike?: boolean;
   headlightGlow?: THREE.Mesh;
