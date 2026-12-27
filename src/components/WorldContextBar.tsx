@@ -149,7 +149,7 @@ export function WorldContextBar({
           <span className="hidden sm:inline">Contacts</span>
         </button>
 
-        <h1 className="font-display text-sm sm:text-base font-extrabold italic tracking-tight text-slate-100 whitespace-nowrap">
+        <h1 className="hidden sm:block font-display text-sm sm:text-base font-extrabold italic tracking-tight text-slate-100 whitespace-nowrap">
           Hack <span className="text-fuchsia-400">City</span>
         </h1>
 
@@ -189,7 +189,7 @@ export function WorldContextBar({
           onClick={() => setWorldMenuOpen((prev) => !prev)}
           aria-expanded={worldMenuOpen}
           aria-label="World time, graphics, lighting, weather, and city event settings"
-          className={`inline-flex items-center gap-2 h-8 px-2.5 sm:px-3 rounded-lg border text-xs transition-colors ${
+          className={`inline-flex items-center gap-1 sm:gap-2 h-8 px-1.5 sm:px-3 rounded-lg border text-xs transition-colors ${
             worldMenuOpen
               ? 'bg-[#3C2D28] border-cyan-400/45 text-white'
               : hasSpecialEvent
@@ -201,12 +201,12 @@ export function WorldContextBar({
           <span className="font-mono font-medium tabular-nums whitespace-nowrap">
             {formattedTime}
           </span>
-          <span className="text-slate-600" aria-hidden="true">
+          <span className="hidden sm:inline text-slate-600" aria-hidden="true">
             ·
           </span>
           <WeatherIcon className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
           {hasSpecialEvent && (
-            <EventIcon className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <EventIcon className="hidden sm:block w-3.5 h-3.5 text-amber-400 shrink-0" />
           )}
           <ChevronDown
             className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
@@ -216,7 +216,7 @@ export function WorldContextBar({
         </button>
 
         {worldMenuOpen && (
-          <div className="absolute top-10 left-1/2 -translate-x-1/2 w-[280px] sm:w-[310px] max-h-[calc(100dvh-70px)] overflow-y-auto rounded-xl bg-[#302420] border border-white/15 shadow-2xl p-3.5 z-50 flex flex-col gap-3">
+          <div className="fixed top-12 sm:absolute sm:top-10 left-1/2 -translate-x-1/2 w-[280px] sm:w-[310px] max-h-[calc(100dvh-70px)] overflow-y-auto rounded-xl bg-[#302420] border border-white/15 shadow-2xl p-3.5 z-50 flex flex-col gap-3">
             <fieldset className="flex flex-col gap-1.5 min-w-0">
               <legend className="text-[11px] font-medium uppercase tracking-wider text-slate-400 mb-1">Graphics & performance</legend>
               <div className="flex items-center justify-between text-xs">
@@ -241,7 +241,7 @@ export function WorldContextBar({
                     className={`capitalize py-2 rounded-lg text-xs font-semibold border ${graphicsMode===mode?'bg-cyan-500/20 border-cyan-400/55 text-cyan-100':'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'}`}>{mode}</button>
                 ))}
               </div>
-              <p className="text-[10px] leading-snug text-slate-400">{renderStats?.software?'Software renderer detected. Enable browser graphics acceleration; FPS depends on the hardware GPU.':'Fast HD v3: Auto and Smooth use an optimized lighting engine at sharp resolution. High uses full reflections and shadows.'}</p>
+              <p className="text-[10px] leading-snug text-slate-400">{renderStats?.software?'Software renderer detected. Enable browser graphics acceleration; FPS depends on the hardware GPU.':'Auto adapts to frame rate. Smooth reduces lighting cost. High adds detailed shadows and, on desktop, coastal reflections and speed blur.'}</p>
             </fieldset>
             <div className="h-px bg-white/10" />
             {/* Clock & Time of Day */}
@@ -407,7 +407,7 @@ export function WorldContextBar({
             type="button"
             onClick={onOpenMissions}
             aria-label="Open Missions and Police Console"
-            className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 h-8 px-1.5 sm:px-2.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
               hasActiveMission || hasMissionOffer
                 ? 'bg-violet-500/20 border border-violet-400/45 text-violet-200 hover:bg-violet-500/30'
                 : 'text-slate-300 hover:text-white hover:bg-white/8'
@@ -424,7 +424,7 @@ export function WorldContextBar({
             onClick={onOpenBurnerPhone}
             aria-label="Open Burner Phone"
             title="Burner Phone"
-            className={`relative inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+            className={`relative inline-flex items-center gap-1.5 h-8 px-1.5 sm:px-2.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
               unreadPhoneCount > 0
                 ? 'bg-cyan-500/18 border border-cyan-400/45 text-cyan-200'
                 : 'text-slate-300 hover:text-white hover:bg-white/8'
@@ -433,7 +433,7 @@ export function WorldContextBar({
             <Smartphone className="w-3.5 h-3.5 shrink-0" />
             <span className="hidden md:inline">Phone</span>
             {unreadPhoneCount > 0 && (
-              <span className="px-1.5 py-0.2 rounded-md bg-rose-500 text-white font-mono text-[10px] font-bold leading-tight">
+              <span className="max-sm:absolute max-sm:-right-1 max-sm:-top-1 px-1.5 py-0.2 rounded-md bg-rose-500 text-white font-mono text-[10px] font-bold leading-tight">
                 {unreadPhoneCount}
               </span>
             )}

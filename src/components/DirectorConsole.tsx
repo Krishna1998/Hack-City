@@ -64,22 +64,22 @@ export function DirectorToolbar({director,onOpen,player}:{director:Director;onOp
   },[mission?.id]);
   if(!mission&&!twistRun)return null;
   const remaining=mission?.acceptedAt?Math.max(0,Math.ceil((mission.acceptedAt+mission.timeLimit*1000-now)/1000)):0;
-  const needsCar=o?.action==='drive'&&!director.position?.driving;
+  const needsCar=(o?.action==='drive'||o?.roadside)&&!director.position?.driving;
   return <div className="shrink-0 bg-[#2B221F] border-b border-white/10 text-xs">
     {mission&&o&&<div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-1.5">
       <div className="flex items-center gap-2 min-w-0 text-slate-100">
         <Target size={13} className="text-violet-300 shrink-0"/>
         {mission.arcPart>1&&<span className="text-amber-300 text-[11px] font-mono shrink-0">Pt {mission.arcPart}/3</span>}
         <button onClick={()=>onOpen('missions')} className="hover:text-cyan-300 font-medium truncate">
-          {mission.step+1}/{mission.objectives.length} · {QUEST_LANDMARKS[o.landmark].label}
+          {o.roadside&&(mission.step?'Parcel on board · ':'Load parcel · ')}{mission.step+1}/{mission.objectives.length} · {QUEST_LANDMARKS[o.landmark].label}
           {director.distanceMeters!==null&&<span className="text-cyan-300 ml-1 tabular-nums">({director.distanceMeters}m)</span>}
         </button>
         {director.activeSynergy&&<span className="hidden sm:inline-flex items-center gap-1 text-emerald-300 text-[11px]"><Zap size={11}/> {director.activeSynergy.title}</span>}
-        {needsCar&&<span className="text-amber-300 font-medium shrink-0">· Enter car</span>}
+        {needsCar&&<span className="text-amber-300 font-medium shrink-0">· Car or bike required</span>}
       </div>
       <div className="flex items-center gap-1.5 shrink-0">
         <span className={'tabular-nums font-mono px-1.5 py-0.5 rounded bg-white/5 '+(remaining<=45?'text-rose-300':'text-slate-300')}>{time(remaining)}</span>
-        {o.action!=='drive'&&<button onClick={director.navigate} className="rounded-md bg-white/8 hover:bg-white/15 px-2 py-0.5 text-xs text-slate-200 transition-colors">Navigate</button>}
+        {o.action!=='drive'&&!o.roadside&&<button onClick={director.navigate} className="rounded-md bg-white/8 hover:bg-white/15 px-2 py-0.5 text-xs text-slate-200 transition-colors">Navigate</button>}
         {(o.action==='collect'||o.action==='deliver')&&<button onClick={()=>director.advance(true)} disabled={!director.ready||player.lockupUntil>Date.now()} className={(director.ready?'rounded-md bg-emerald-500 text-slate-950 font-semibold':'rounded-md bg-cyan-500/20 text-cyan-200 font-medium disabled:opacity-40')+' py-0.5 px-2.5 text-xs transition-colors'}>{o.action==='collect'?'Collect':'Deliver'}</button>}
       </div>
     </div>}
@@ -232,8 +232,8 @@ export function DirectorConsole({director,tab,onTab,onClose,player}:{director:Di
                 </div>}
                 <p className="text-sm">Progress: {run.step}/{run.objectives.length}{director.distanceMeters!==null?` · ${director.distanceMeters}m to target`:''}</p>
                 <div className="h-2 rounded bg-slate-700 overflow-hidden"><div className="h-full bg-violet-500" style={{width:`${run.step/run.objectives.length*100}%`}}/></div>
-                <div className="flex flex-wrap gap-2"><button className={accent} disabled={director.objective?.action==='drive'} onClick={()=>{director.navigate();onClose()}}>Navigate objective</button>{director.objective&&['collect','deliver'].includes(director.objective.action)&&<button disabled={!director.ready||player.lockupUntil>Date.now()} className={accent} onClick={()=>director.advance(true)}>Complete objective</button>}<button className={btn} onClick={director.abandon}>Abandon</button></div>
-                {director.objective?.action==='drive'&&<p className="text-xs text-amber-200">Enter a car and drive to the marked violet checkpoint.</p>}
+                <div className="flex flex-wrap gap-2"><button className={accent} disabled={(director.objective?.action==='drive'||director.objective?.roadside)} onClick={()=>{director.navigate();onClose()}}>Navigate objective</button>{director.objective&&['collect','deliver'].includes(director.objective.action)&&<button disabled={!director.ready||player.lockupUntil>Date.now()} className={accent} onClick={()=>director.advance(true)}>Complete objective</button>}<button className={btn} onClick={director.abandon}>Abandon</button></div>
+                {(director.objective?.action==='drive'||director.objective?.roadside)&&<p className="text-xs text-amber-200">Take a car or bike to the marked violet checkpoint.</p>}
               </>}
             </div><CityMap director={director} run={run.status==='offered'?{...run,choice}:run}/>
           </div>}

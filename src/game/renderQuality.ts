@@ -1,7 +1,7 @@
 /** Visual quality budgets only. Gameplay, collision and missions are independent. */
 export const RENDER_TIERS = [
-  {label:'High', dpr:1.3, pixels:4_200_000, far:385, shadowMs:170, rain:420, palmDistance:180},
-  {label:'Balanced', dpr:1.1, pixels:2_600_000, far:310, shadowMs:350, rain:300, palmDistance:100},
+  {label:'High', dpr:1.3, pixels:4_200_000, far:385, shadowMs:72, rain:420, palmDistance:180},
+  {label:'Balanced', dpr:1.1, pixels:2_600_000, far:310, shadowMs:155, rain:300, palmDistance:100},
   {label:'Smooth HD', dpr:1.05, pixels:2_350_000, far:260, shadowMs:Infinity, rain:200, palmDistance:65},
   {label:'Adaptive HD', dpr:1, pixels:2_100_000, far:215, shadowMs:Infinity, rain:120, palmDistance:35},
   // Reserved for software WebGL: never silently fall into this tier on a hardware GPU.
@@ -27,7 +27,7 @@ export function renderFogRange(tier:number,weatherDensity:number) {
 /** Brief frame spikes must not visibly degrade the image; lower render costs only after sustained lag. */
 export function createRenderQuality(mobile:boolean,software:boolean,initial:GraphicsMode='auto') {
   let mode=initial,good=0,bad=0,lastChange=-Infinity,lastDowngrade=-Infinity;
-  const startTier=()=>software?4:mode==='high'?0:2;
+  const startTier=()=>software?4:mode==='high'?0:mobile||mode==='smooth'?2:1;
   let tier=startTier();
   return {
     get tier(){return tier;},
@@ -44,7 +44,7 @@ export function createRenderQuality(mobile:boolean,software:boolean,initial:Grap
       }
       // Leave sufficient headroom to avoid oscillation, while restoring detail after recovery.
       good=fps>=57?good+1:0;
-      const ceiling=2;
+      const ceiling=mode==='smooth'||mobile?2:1;
       if(good>=15&&tier>ceiling&&now-lastChange>=15000&&now-lastDowngrade>=30000) {
         tier--;good=0;bad=0;lastChange=now;return true;
       }

@@ -70,7 +70,7 @@ export interface MissionRequest extends DirectorContext {
   preference:string;
   arcContext?:ArcContext;
 }
-export interface Objective {landmark:QuestLandmarkId; action:'reach'|'drive'|'collect'|'deliver'; description:string}
+export interface Objective {roadside?:boolean;landmark:QuestLandmarkId; action:'reach'|'drive'|'collect'|'deliver'; description:string}
 export interface MissionChoice {
   label:string;
   consequence:string;
@@ -292,7 +292,7 @@ const missionCollisionWorld=createCollisionWorld();
 const walkingTargets=new Map<QuestLandmarkId,{x:number;y:number}>();
 export function objectivePosition(o:Objective):{x:number;y:number} {
   const p=QUEST_LANDMARKS[o.landmark];
-  if(o.action!=='drive'){
+  if(o.action!=='drive'&&!o.roadside){
     const cached=walkingTargets.get(o.landmark);if(cached)return cached;
     const target=nearestClear(p,q=>missionCollisionWorld.blocked(circle(q.x,q.y,PLAYER_RADIUS),{allowPier:true}),150)??{x:p.x,y:p.y};
     walkingTargets.set(o.landmark,target);return target;
@@ -535,8 +535,9 @@ export function fallbackMission(input:MissionRequest,random=Math.random):Mission
   if(!result)throw Error('Invalid local mission');return result;
 }
 export function activeObjective(run:MissionRun):Objective|undefined {
-  const o=run.objectives[run.step];
-  if(!o)return undefined;
+  const step=run.objectives[run.step];
+  if(!step)return undefined;
+  const o=run.category==='Delivery'?{...step,roadside:true}:step;
   if(run.step===run.objectives.length-1){
     if(run.twistState==='rerouted'&&run.twist){
       const dest=run.twist.rerouteDestination;
@@ -559,7 +560,7 @@ export function objectiveReady(run:MissionRun,pos:Position,companionId?:NpcId|nu
   const target=objectivePosition(o);
   const syn=getCompanionSynergy(run.category,companionId??run.companionIdAtStart);
   const radius=(o.action==='drive'?135:115)+(syn?.bonusRadius??0);
-  return Math.hypot(target.x-pos.x,target.y-pos.y)<=radius && (o.action!=='drive'||pos.driving);
+  return Math.hypot(target.x-pos.x,target.y-pos.y)<=radius && ((o.action!=='drive'&&!o.roadside)||pos.driving);
 }
 export function progressMission(run:MissionRun,pos:Position,interact:boolean,now:number,companionId?:NpcId|null):MissionRun {
   if(run.status!=='active')return run;

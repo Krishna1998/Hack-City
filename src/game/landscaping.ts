@@ -3,7 +3,32 @@ import { BUILDINGS, INITIAL_VEHICLES, NPC_PLACEMENTS, PALM_TREES, ROAD_RECTS, SI
 
 const seeded=(seed:number)=>()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
 const UP=new THREE.Vector3(0,1,0);
-const leafMat=()=>new THREE.MeshStandardMaterial({vertexColors:true,roughness:.89,side:THREE.DoubleSide,metalness:0});
+// Thin-sheet back lighting for both the palm canopy and instanced ground cover.
+function leafMat(cut=false){
+  const mat=new THREE.MeshStandardMaterial({vertexColors:!cut,roughness:.79,side:THREE.DoubleSide,metalness:0});
+  if(cut){
+    const pixels=new Uint8Array(64*64*4);
+    for(let y=0;y<64;y++)for(let x=0;x<64;x++){
+      const u=Math.abs(x-31.5)/32,v=y/63;
+      const width=Math.pow(Math.sin(v*Math.PI),.74)*(.965+.03*Math.cos(y*1.7));
+      const vein=u<.035||Math.sin(v*64-u*14)>.91;
+      pixels.set([vein?240:196,255,vein?201:165,u<width?255:0],(y*64+x)*4);
+    }
+    const map=new THREE.DataTexture(pixels,64,64);
+    map.generateMipmaps=true;map.minFilter=THREE.LinearMipmapLinearFilter;
+    map.magFilter=THREE.LinearFilter;map.needsUpdate=true;
+    mat.map=map;mat.alphaTest=.42;mat.alphaToCoverage=true;
+  }
+  mat.onBeforeCompile=s=>{
+    s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
+      #if NUM_DIR_LIGHTS > 0
+       float transmitted=max(0.,dot(-normal,directionalLights[0].direction));
+       outgoingLight+=diffuseColor.rgb*directionalLights[0].color*vec3(.42,.37,.13)*transmitted;
+      #endif
+      #include <opaque_fragment>`);
+  };
+  return mat;
+}
 const palmCache=new Map<number,{trunk:THREE.BufferGeometry; crown:THREE.BufferGeometry}>();
 
 /** Curved ring-scarred trunk with tapered individual pinnate palm leaflets,
@@ -252,7 +277,11 @@ function buildDecorationChunk(decorations:StreetDecoration[],seed:number) {
     0,0,-1,-1,-.2,0,0,.45,0, 0,0,-1,0,.45,0,1,-.2,0,
     0,.45,0,-1,-.2,0,0,0,1, 0,.45,0,0,0,1,1,-.2,0,
   ],3));leaf.computeVertexNormals();
-  instanced(group,leaf,new THREE.MeshStandardMaterial({color:0xffffff,roughness:.88,side:THREE.DoubleSide}),leaves);
+  leaf.setAttribute('uv',new THREE.Float32BufferAttribute([
+    .5,0, 0,.5, .5,.5, .5,0, .5,.5, 1,.5,
+    .5,.5, 0,.5, .5,1, .5,.5, .5,1, 1,.5
+  ],2));
+  instanced(group,leaf,leafMat(true),leaves);
   instanced(group,new THREE.IcosahedronGeometry(1,0),std(0xffffff,.75),petals);
   instanced(group,new THREE.IcosahedronGeometry(1,0),std(0xffffff,.83),centers);
   return group;

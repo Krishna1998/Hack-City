@@ -55,6 +55,16 @@ function faceMaterial(sceneKey:THREE.Texture) {
       :new THREE.Texture();
     texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=2;
     mat=new THREE.MeshStandardMaterial({map:texture,vertexColors:true,roughness:.86,metalness:0});
+    // Approximate skin scattering with a warm, wrapped diffuse lobe near the terminator.
+    mat.onBeforeCompile=s=>{
+      s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
+        #if NUM_DIR_LIGHTS > 0
+         float ndl=dot(normal,directionalLights[0].direction);
+         float wrap=smoothstep(-.58,.25,ndl)*(1.-smoothstep(.1,.76,ndl));
+         outgoingLight+=directionalLights[0].color*diffuseColor.rgb*vec3(.115,.048,.028)*wrap;
+        #endif
+        #include <opaque_fragment>`);
+    };
     mat.userData.humanFaceAtlas=true;
     faceMaterials.set(sceneKey,mat);
   }

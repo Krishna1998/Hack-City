@@ -200,8 +200,7 @@ export interface VehicleRig {
   frontSteering: THREE.Group[];
   sirenRed?: THREE.Mesh;
   sirenBlue?: THREE.Mesh;
-  headlightGlow?: THREE.Mesh;
-  underglowMat?: THREE.MeshStandardMaterial;
+
   leanGroup?: THREE.Group;
   riderGroup?: THREE.Group;
   tailLightMat?: THREE.MeshStandardMaterial;

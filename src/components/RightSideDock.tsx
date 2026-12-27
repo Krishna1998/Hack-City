@@ -108,7 +108,7 @@ interface RightSideDockProps {
   onPresentClue: (clue: SharedClue) => void;
   onTriggerBanter: () => void;
   onSummonMeeting: () => void;
-  onGenerateAutoQuest?: () => void;
+  onGenerateAutoQuest?: (kind?:NonNullable<SideQuest['job']>['kind']) => void;
   onStartTimedRace?: () => void;
   onChangeTab: (tab: RightDockTab) => void;
   onClose: () => void;
@@ -253,7 +253,7 @@ export function RightSideDock({
           </button>
           <button
             type="button"
-            onClick={() => onChangeTab('clues')}
+            title="Jobs and clues" onClick={() => onChangeTab('clues')}
             className={`flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap ${
               activeTab === 'clues'
                 ? 'bg-[#493630] text-amber-200'
@@ -261,7 +261,7 @@ export function RightSideDock({
             }`}
           >
             <FileSearch className="w-3.5 h-3.5 shrink-0" />
-            <span>{clues.length}</span>
+            <span>Jobs · {clues.length}</span>
           </button>
         </div>
 
@@ -673,99 +673,6 @@ export function RightSideDock({
             )}
           </section>
 
-          {/* Dynamic Side-Quests & Timed Street Runs */}
-          <section className="pt-4 border-t border-slate-400/15">
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <h3 className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
-                <Compass className="w-3.5 h-3.5 text-cyan-400" />
-                <span>Side-Quests &amp; Runs</span>
-              </h3>
-              <div className="flex items-center gap-1.5">
-                {onStartTimedRace && (
-                  <button
-                    type="button"
-                    onClick={onStartTimedRace}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-[10px] font-semibold text-amber-200 transition-colors whitespace-nowrap"
-                  >
-                    <Timer className="w-3 h-3" />
-                    <span>Timed Run</span>
-                  </button>
-                )}
-                {onGenerateAutoQuest && (
-                  <button
-                    type="button"
-                    onClick={onGenerateAutoQuest}
-                    className="px-2 py-0.5 rounded-md bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/45 text-[10px] font-semibold text-cyan-200 transition-colors whitespace-nowrap"
-                  >
-                    New Quest
-                  </button>
-                )}
-              </div>
-            </div>
-            {sideQuests.length === 0 ? (
-              <p className="text-xs text-slate-400 leading-relaxed">
-                Auto-dispatching a fresh Big City run shortly — or tap Timed Run
-                for a high-payout Street Race / Police Getaway.
-              </p>
-            ) : (
-              <ul className="space-y-2">
-                {[...sideQuests].reverse().map((q) => (
-                  <li
-                    key={q.id}
-                    className={`rounded-xl p-3 border text-xs space-y-1 ${
-                      q.status === 'active'
-                        ? q.questType === 'getaway' ||
-                          q.questType === 'street_race'
-                          ? 'bg-amber-500/10 border-amber-400/45 text-slate-100'
-                          : 'bg-cyan-500/10 border-cyan-400/35 text-slate-100'
-                        : q.status === 'failed'
-                          ? 'bg-rose-950/35 border-rose-500/30 text-slate-400'
-                          : 'bg-[#392B26]/70 border-emerald-400/25 text-slate-300'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-slate-100 flex items-center gap-1.5 min-w-0">
-                        {(q.questType === 'street_race' ||
-                          q.questType === 'getaway') && (
-                          <span className="px-1 py-0.5 rounded bg-amber-500/20 text-[9px] font-mono uppercase text-amber-300 shrink-0">
-                            {q.questType === 'street_race' ? 'Race' : 'Getaway'}
-                          </span>
-                        )}
-                        <span className="truncate">{q.title}</span>
-                      </span>
-                      <span
-                        className={`text-[10px] font-mono inline-flex items-center gap-1 shrink-0 ${
-                          q.status === 'completed'
-                            ? 'text-emerald-300'
-                            : q.status === 'failed'
-                              ? 'text-rose-400'
-                              : 'text-cyan-300'
-                        }`}
-                      >
-                        {q.status === 'completed' && (
-                          <CheckCircle2 className="w-3 h-3" />
-                        )}
-                        {q.status === 'completed'
-                          ? 'Done'
-                          : q.status === 'failed'
-                            ? 'Expired'
-                            : q.timeLimitSeconds
-                              ? `${q.timeLimitSeconds}s`
-                              : 'Active'}
-                      </span>
-                    </div>
-                    <p className="text-slate-300 leading-relaxed">
-                      {q.objectiveText}
-                    </p>
-                    <div className="text-[10px] font-mono text-slate-400 pt-0.5">
-                      {q.giverNpcName} → {q.targetLabel} · {q.rewardSummary}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
           {/* Live 3D Face-to-Face Encounters & NPC-to-NPC Comms */}
           <section className="pt-4 border-t border-slate-400/15">
             <div className="flex items-center justify-between gap-2 mb-2.5">
@@ -1041,6 +948,107 @@ export function RightSideDock({
         </div>
       ) : (
         <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3.5">
+          {/* Dynamic Side-Quests & Timed Street Runs */}
+          <section className="pb-4 border-b border-slate-400/15">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <h3 className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+                <Compass className="w-3.5 h-3.5 text-cyan-400" />
+                <span>Side-Quests &amp; Runs</span>
+              </h3>
+              <div className="flex items-center gap-1.5">
+                {onStartTimedRace && (
+                  <button
+                    type="button"
+                    onClick={onStartTimedRace}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-[10px] font-semibold text-amber-200 transition-colors whitespace-nowrap"
+                  >
+                    <Timer className="w-3 h-3" />
+                    <span>Timed Run</span>
+                  </button>
+                )}
+                {onGenerateAutoQuest && (
+                  <button
+                    type="button"
+                    onClick={()=>onGenerateAutoQuest()}
+                    className="px-2 py-0.5 rounded-md bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/45 text-[10px] font-semibold text-cyan-200 transition-colors whitespace-nowrap"
+                  >
+                    New Quest
+                  </button>
+                )}
+              </div>
+            </div>
+            {onGenerateAutoQuest && <div className="space-y-1.5">
+              <p className="text-[11px] text-slate-300">Start a job · replaces the current side quest</p>
+              <div className="grid grid-cols-2 gap-1.5">
+                {([['cargo','Parcel run'],['runner','Foot pursuit'],['sedan','Car chase'],['relay','Radio relay']] as const).map(([kind,label])=>
+                  <button key={kind} type="button" onClick={()=>onGenerateAutoQuest(kind)}
+                    className="text-xs rounded-lg border border-cyan-300/25 bg-cyan-400/10 hover:bg-cyan-400/20 text-cyan-100 py-2">{label}</button>)}
+              </div>
+            </div>}
+            {sideQuests.length === 0 ? (
+              <p className="text-xs text-slate-400 leading-relaxed">
+                Auto-dispatching a fresh Big City run shortly — or tap Timed Run
+                for a high-payout Street Race / Police Getaway.
+              </p>
+            ) : (
+              <ul className="space-y-2 max-h-64 overflow-y-auto">
+                {[...sideQuests].reverse().map((q) => (
+                  <li
+                    key={q.id}
+                    className={`rounded-xl p-3 border text-xs space-y-1 ${
+                      q.status === 'active'
+                        ? q.questType === 'getaway' ||
+                          q.questType === 'street_race'
+                          ? 'bg-amber-500/10 border-amber-400/45 text-slate-100'
+                          : 'bg-cyan-500/10 border-cyan-400/35 text-slate-100'
+                        : q.status === 'failed'
+                          ? 'bg-rose-950/35 border-rose-500/30 text-slate-400'
+                          : 'bg-[#392B26]/70 border-emerald-400/25 text-slate-300'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-slate-100 flex items-center gap-1.5 min-w-0">
+                        {(q.questType === 'street_race' ||
+                          q.questType === 'getaway') && (
+                          <span className="px-1 py-0.5 rounded bg-amber-500/20 text-[9px] font-mono uppercase text-amber-300 shrink-0">
+                            {q.job?.kind ?? (q.questType === 'street_race' ? 'Race' : 'Getaway')}
+                          </span>
+                        )}
+                        <span className="truncate">{q.title}</span>
+                      </span>
+                      <span
+                        className={`text-[10px] font-mono inline-flex items-center gap-1 shrink-0 ${
+                          q.status === 'completed'
+                            ? 'text-emerald-300'
+                            : q.status === 'failed'
+                              ? 'text-rose-400'
+                              : 'text-cyan-300'
+                        }`}
+                      >
+                        {q.status === 'completed' && (
+                          <CheckCircle2 className="w-3 h-3" />
+                        )}
+                        {q.status === 'completed'
+                          ? 'Done'
+                          : q.status === 'failed'
+                            ? 'Expired'
+                            : q.timeLimitSeconds
+                              ? `${q.timeLimitSeconds}s`
+                              : 'Active'}
+                      </span>
+                    </div>
+                    <p className="text-slate-300 leading-relaxed">
+                      {q.objectiveText}
+                    </p>
+                    <div className="text-[10px] font-mono text-slate-400 pt-0.5">
+                      {q.giverNpcName} → {q.targetLabel} · {q.rewardSummary}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <h3 className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">

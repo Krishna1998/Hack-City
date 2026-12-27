@@ -1,3 +1,5 @@
+import {enamel} from './finish';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -54,17 +56,7 @@ export interface BikeVisualOptions {
 }
 
 const paint = (hex: string | number) => new THREE.Color(hex);
-const bikeMat = new THREE.MeshPhysicalMaterial({
-  vertexColors: true,
-  roughness: 0.16,
-  metalness: 0.54,
-  clearcoat: 1.0,
-  clearcoatRoughness: 0.09,
-  iridescence: 0.25,
-  iridescenceIOR: 1.38,
-  envMapIntensity: 1.6,
-});
-
+const bikeMat = enamel();
 const rubber = paint(0x14171c);
 const tireSide = paint(0x1b1f26);
 const chrome = paint(0xd0d8e0);
@@ -109,7 +101,7 @@ function box(
   w: number, h: number, d: number,
   rx = 0, ry = 0, rz = 0
 ) {
-  return mesh(group, new THREE.BoxGeometry(w, h, d), c, x, y, z, rx, ry, rz);
+  return mesh(group, h>=.09 && d>.25 ? new RoundedBoxGeometry(w,h,d,2,Math.min(.065,w*.4,h*.42)) : new THREE.BoxGeometry(w, h, d), c, x, y, z, rx, ry, rz);
 }
 
 function cyl(
@@ -168,11 +160,11 @@ function getBikeWheelGeo(
     new THREE.Vector2(radius * 0.84, hw),
     new THREE.Vector2(innerR, hw * 0.85),
   ];
-  add(new THREE.LatheGeometry(profile, 22).rotateZ(Math.PI / 2), rubber);
+  add(new THREE.LatheGeometry(profile, 40).rotateZ(Math.PI / 2), rubber);
 
   // Subtle sidewall band
-  add(new THREE.TorusGeometry(radius * 0.82, width * 0.08, 6, 20).rotateY(Math.PI / 2).translate(hw * 0.88, 0, 0), tireSide);
-  add(new THREE.TorusGeometry(radius * 0.82, width * 0.08, 6, 20).rotateY(Math.PI / 2).translate(-hw * 0.88, 0, 0), tireSide);
+  add(new THREE.TorusGeometry(radius * 0.82, width * 0.08, 8, 36).rotateY(Math.PI / 2).translate(hw * 0.88, 0, 0), tireSide);
+  add(new THREE.TorusGeometry(radius * 0.82, width * 0.08, 8, 36).rotateY(Math.PI / 2).translate(-hw * 0.88, 0, 0), tireSide);
 
   // Knobby off-road treads for dirtbike
   if (knobby) {
@@ -183,8 +175,8 @@ function getBikeWheelGeo(
   }
 
   // Painted/accented rim lip
-  add(new THREE.TorusGeometry(innerR, 0.022, 6, 20).rotateY(Math.PI / 2).translate(hw * 0.76, 0, 0), rimColor);
-  add(new THREE.TorusGeometry(innerR, 0.022, 6, 20).rotateY(Math.PI / 2).translate(-hw * 0.76, 0, 0), rimColor);
+  add(new THREE.TorusGeometry(innerR, 0.022, 8, 36).rotateY(Math.PI / 2).translate(hw * 0.76, 0, 0), rimColor);
+  add(new THREE.TorusGeometry(innerR, 0.022, 8, 36).rotateY(Math.PI / 2).translate(-hw * 0.76, 0, 0), rimColor);
 
   // Alloy or wire spokes
   const spokeCount = spoked ? 10 : 5;
@@ -207,8 +199,16 @@ function getBikeWheelGeo(
   for (const s of [-1, 1]) {
     add(new THREE.CylinderGeometry(discR, discR, 0.012, 16).rotateZ(Math.PI / 2).translate(s * (hw + 0.025), 0, 0), discSteel);
   }
-  // Brake caliper on right side
-  add(new THREE.BoxGeometry(0.055, 0.09, 0.08).translate(hw + 0.03, -discR * 0.35, -discR * 0.65), caliperRed);
+  // Perforated rotor detail and six mounting bolts on each side
+  for(const side of [-1,1]){
+    for(let i=0;i<18;i++){
+      const a=i*Math.PI/9;
+      add(new THREE.CircleGeometry(.009,6).rotateY(side*Math.PI/2).translate(side*(hw+.032),discR*.83,0).rotateX(a),darkMetal);
+      if(i%3===0)add(new THREE.CircleGeometry(.011,6).rotateY(side*Math.PI/2).translate(side*(hw+.032),discR*.55,0).rotateX(a),chrome);
+    }
+  }
+  // Brake calipers are attached to the fork and swing arm below.
+
 
   const merged = mergeGeometries(parts, false);
   parts.forEach((p) => p.dispose());
@@ -322,6 +322,19 @@ export function buildBikeVisual(options: BikeVisualOptions, falloff?: THREE.Text
   rearWheel.castShadow = true;
   leanGroup.add(rearWheel);
   wheels.push(rearWheel);
+  if(!far){
+    box(frontPivot,caliperRed,tireWidth*.5+.035,wheelRadius+.022,frontWheelZ-wheelRadius*.39,.052,.11,.07);
+    box(leanGroup,caliperRed,tireWidth*.6+.035,wheelRadius+.022,rearZ+wheelRadius*.39,.052,.11,.07);
+    // Rear coil-over and recessed hub, clear of the rotating tyre
+    for(const sign of [-1,1]){
+      const x=sign*(tireWidth*.65+.04);
+      tube(leanGroup,chrome,[x,wheelRadius,rearZ],[x,.69,rearZ+.17],.016,10);
+      for(let i=1;i<9;i++){
+        const t=i/10;
+        mesh(leanGroup,new THREE.TorusGeometry(.033,.007,5,12),accent,x,wheelRadius+(.69-wheelRadius)*t,rearZ+.17*t,1.99);
+      }
+    }
+  }
 
   // Inverted USD front forks + triple clamp
   const forkTopY = isCruiser ? 1.04 : isDirt ? 1.12 : isScooter ? 0.86 : 0.96;
@@ -375,7 +388,7 @@ export function buildBikeVisual(options: BikeVisualOptions, falloff?: THREE.Text
   const hlZ = isCruiser ? 0.06 : isScooter ? 0.14 : 0.12;
   if (isSport) {
     // Aggressive sculpted nose fairing
-    mesh(frontPivot, new THREE.SphereGeometry(0.24, 14, 10).scale(0.95, 0.72, 1.35), body, 0, hlY + 0.02, hlZ - 0.08);
+    mesh(frontPivot, new THREE.SphereGeometry(0.24, 26, 18).scale(0.95, 0.72, 1.35), body, 0, hlY + 0.02, hlZ - 0.08);
     // Dual LED projector DRLs
     for (const s of [-1, 1]) {
       box(frontPivot, paint(0xf0faff).multiplyScalar(2.6), s * 0.11, hlY - 0.01, hlZ + 0.16, 0.13, 0.048, 0.04, 0, s * -0.18, s * 0.15);
@@ -433,7 +446,11 @@ export function buildBikeVisual(options: BikeVisualOptions, falloff?: THREE.Text
     // Sculpted rounded fuel tank
     const tankY = isCruiser ? 0.82 : isDirt ? 0.95 : 0.87;
     const tankZ = isCruiser ? 0.14 : 0.18;
-    mesh(leanGroup, new THREE.SphereGeometry(0.24, 14, 10).scale(isDirt ? 0.70 : 0.86, 0.64, 1.48), body, 0, tankY, tankZ);
+    mesh(leanGroup, new THREE.SphereGeometry(0.24, 26, 18).scale(isDirt ? 0.70 : 0.86, 0.64, 1.48), body, 0, tankY, tankZ);
+    if(!far){
+      cyl(leanGroup,chrome,0,tankY+.159,tankZ,.069,.069,.012,24);
+      cyl(leanGroup,darkMetal,0,tankY+.167,tankZ,.048,.048,.006,20);
+    }
     // Center racing stripe / tank emblem
     box(leanGroup, accent, 0, tankY + 0.135, tankZ, 0.085, 0.025, 0.50);
 
@@ -450,6 +467,9 @@ export function buildBikeVisual(options: BikeVisualOptions, falloff?: THREE.Text
     // Seat
     const seatY = isCruiser ? 0.67 : isDirt ? 0.93 : 0.79;
     const seatCol = isCafe || isCruiser ? brownLeather : seatLeather;
+    if(!far&&(isCruiser||isCafe)){
+      for(let i=0;i<8;i++)box(leanGroup,seatCol,0,seatY+.047,-.48+.062*i,.244,.02,.035);
+    }
     box(leanGroup, seatCol, 0, seatY, -0.26, 0.28, 0.10, isDirt ? 0.68 : 0.58);
 
     // Tail section
@@ -511,7 +531,7 @@ export function buildBikeVisual(options: BikeVisualOptions, falloff?: THREE.Text
   const riderGroup = far ? undefined : buildNpcRider(leanGroup, style, accent);
 
   // If a real PBR .glb model exists at public/models/bikes/<style>.glb, swap it in seamlessly!
-  if (!far && typeof window !== 'undefined') {
+  if (!far && typeof window !== 'undefined' && import.meta.env?.VITE_BIKE_GLBS === 'true') {
     void loadBikeGlb(style).then((template) => {
       if (!template) return;
       const model = template.clone(true);

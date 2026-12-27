@@ -1,3 +1,4 @@
+import {enamel} from './finish';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -7,7 +8,7 @@ export interface VehicleVisualOptions{
   bikeStyle?:'sportbike'|'cruiser'|'dirtbike'|'scooter'|'caferacer';
 }
 const paint=(hex:string|number)=>new THREE.Color(hex);
-const carMat=new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:.18,metalness:.48,clearcoat:1.0,clearcoatRoughness:.10,iridescence:.22,iridescenceIOR:1.35,envMapIntensity:1.55});
+const carMat=enamel();
 const rubber=paint(0x15191e),chrome=paint(0xa8b2bd),glass=paint(0x163249),black=paint(0x182029);
 type V3=[number,number,number];
 function tint(geo:THREE.BufferGeometry,color:THREE.Color) {
@@ -184,13 +185,8 @@ export function buildVehicleVisual(options:VehicleVisualOptions,falloff?:THREE.T
   }
   if(!far){
     const rear=style==='turbo-banshee'?-.27:style==='cyber-drift'?-.26:-.30;
-    // Tapered rear glass with heated-glass lines and painted C-pillars.
+    // Painted C-pillars frame a continuous tinted rear screen.
     const glassBase=rear*len;
-    for(let j=1;j<6;j++){
-      const t=j/6;
-      box(group,paint(0x557084),0,.907+t*(roof-1.03),glassBase+( -.21*len-glassBase)*t-.007,
-        wid*(.53-.16*t),.009,.012);
-    }
     const rail=(a:V3,b:V3,r:number,c:THREE.Color)=>{
       const start=new THREE.Vector3(...a),end=new THREE.Vector3(...b);
       const mid=start.clone().lerp(end,.5),dir=end.sub(start);

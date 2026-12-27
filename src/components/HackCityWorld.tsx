@@ -1,3 +1,4 @@
+import {beginJob, jobFrame, interactJob} from '../game/fieldJobs';
 import { nearestVehicle, isStreetCar } from '../game/vehicleAccess';
 import { createCloudSky } from '../game/sky';
 import { coastDemo, addPromenade } from '../game/coast';
@@ -6,7 +7,8 @@ import { steerWalkInput } from '../game/drivingRules';
 import { policeUnits, type Position, type Strategy, type WorldCommand } from '../game/hackathon';
 import { useEffect, useRef, useState, type CSSProperties, type MutableRefObject } from 'react';
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import {bayEnvironment, oceanLight, filmPass, warmMist, headland} from '../game/bayLight';
+import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -444,6 +446,7 @@ interface HackCityWorldProps {
   world: WorldState;
   graphicsMode?: GraphicsMode;
   onRenderStats?: (stats:RenderStats)=>void;
+  deliveryStep?:number;
   directorTarget?: {x:number;y:number};
   directorStrategy?: Strategy;
   directorCommand?: WorldCommand|null;
@@ -1155,7 +1158,7 @@ function detectSoftwareWebGL(): boolean {
 export function HackCityWorld({
   world,
   graphicsMode = 'auto', onRenderStats,
-  directorTarget, directorStrategy, directorCommand, directorOpen, onDirectorPosition, onDirectorInteract,
+  deliveryStep, directorTarget, directorStrategy, directorCommand, directorOpen, onDirectorPosition, onDirectorInteract,
   activeNpcId,
   npcs,
   worldEffects,
@@ -1213,8 +1216,8 @@ export function HackCityWorld({
   const mountRef = useRef<HTMLDivElement | null>(null);
   const radarRef = useRef<HTMLCanvasElement | null>(null);
 
-  const directorRef=useRef({directorTarget,directorStrategy,directorOpen,onDirectorPosition,onDirectorInteract});
-  directorRef.current={directorTarget,directorStrategy,directorOpen,onDirectorPosition,onDirectorInteract};
+  const directorRef=useRef({deliveryStep,directorTarget,directorStrategy,directorOpen,onDirectorPosition,onDirectorInteract});
+  directorRef.current={deliveryStep,directorTarget,directorStrategy,directorOpen,onDirectorPosition,onDirectorInteract};
   const lastDirectorCommand=useRef(0);
   const worldRef = useRef(world);
   worldRef.current = world;
@@ -1891,8 +1894,10 @@ export function HackCityWorld({
   const driveRigsRef = useRef(new Map<string,VehicleRig>());
   const pursuitRef = useRef<PolicePursuitUnit[]>([]);
   // Every moving actor queries the most recent positions of every other actor.
+  const chaseBody=useRef<Body|null>(null);
   const dynamicBodies = (ignore:string):Body[] => {
     const bodies:Body[]=[];
+    if(chaseBody.current&&ignore!==chaseBody.current.id)bodies.push(chaseBody.current);
     for (const v of vehiclesRef.current) {
       const id='vehicle:'+v.id;
       if(id!==ignore)bodies.push({id,shape:vehicleShape(v,isStreetCar(v.id),v.kind)});
@@ -2147,6 +2152,24 @@ export function HackCityWorld({
     }
   };
 
+  const progress=useRef(beginJob(''));
+  const field=useRef<ReturnType<typeof jobFrame>|null>(null);
+  const questPoint=(q:SideQuest)=>q.job && progress.current.id===q.id && field.current
+    ? {x:field.current.x,y:field.current.y} : {x:q.targetX,y:q.targetY};
+  const resolveQuest=()=>{
+    const q=activeQuestRef.current,p=playerRef.current;
+    if(!q||q.status!=='active'||playerStateRef.current.lockupUntil>Date.now())return false;
+    if(q.job){
+      const ride=vehiclesRef.current.find(v=>v.id===p.inVehicleId);
+      if(progress.current.id!==q.id||!jobFrame(q,progress.current,p,ride,0).ready)return false;
+      if(interactJob(q,progress.current,p,ride))onCompleteQuestRef.current?.(q.id);
+      waypointRef.current=null;
+      return true;
+    }
+    if(Math.hypot(q.targetX-p.x,q.targetY-p.y)>=125)return false;
+    onCompleteQuestRef.current?.(q.id);
+    return true;
+  };
   const triggerTalkAction = () => {
     if(directorRef.current.onDirectorInteract?.())return;
     const p = playerRef.current;
@@ -2166,14 +2189,7 @@ export function HackCityWorld({
     }
 
     // Check active dynamic side-quest beacon arrival
-    const q = activeQuestRef.current;
-    if (q && q.status === 'active') {
-      const qDist = Math.hypot(q.targetX - p.x, q.targetY - p.y);
-      if (qDist < 125) {
-        onCompleteQuestRef.current?.(q.id);
-        return;
-      }
-    }
+    if(resolveQuest())return;
 
     let nearest: NpcId | null = null;
     let bestDist = 125;
@@ -2408,7 +2424,7 @@ export function HackCityWorld({
     const pacer=createFramePacer(60);
     let viewportWidth=0, viewportHeight=0;
     renderer.shadowMap.enabled = RENDER_TIERS[quality.tier].shadowMs!==Infinity;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
 
@@ -2416,7 +2432,7 @@ export function HackCityWorld({
     canvas.style.width = '100%';
     canvas.style.height = '100%';
     canvas.style.display = 'block';
-    canvas.style.filter = 'contrast(1.06) saturate(1.12)';
+    canvas.style.filter = 'contrast(1.025) saturate(1.045)';
     canvas.style.touchAction = 'none';
     container.appendChild(canvas);
 
@@ -2441,28 +2457,29 @@ export function HackCityWorld({
     const initialFog=renderFogRange(quality.tier,initialTheme.fogDensityMult);
     scene.fog = new THREE.Fog(initialTheme.fogHex,initialFog.near,initialFog.far);
 
-    // Mandatory studio environment map for metallic cars & neon glass
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const environmentRoom = new RoomEnvironment();
-    const envTarget = pmrem.fromScene(environmentRoom, .04);
-    const envTex = envTarget.texture;
+    const envTarget = isSoftwareGl ? null : bayEnvironment(renderer);
+    const envTex = envTarget?.texture ?? null;
     scene.environment = envTex;
-    environmentRoom.dispose();
-    pmrem.dispose();
+    headland(scene);
 
     const camera = new THREE.PerspectiveCamera(56, 1, 0.12, RENDER_TIERS[quality.tier].far);
     // Desktop-only Emissive + Bloom post-processing (mobile keeps native zero-overhead rendering)
+    const grade=filmPass();
     let composer: EffectComposer | null = null;
     if (!mobile && !isSoftwareGl) {
-      composer = new EffectComposer(renderer);
+      const buffer=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType});
+      buffer.samples=quality.tier===0?Math.min(4,renderer.capabilities.maxSamples):0;
+      composer = new EffectComposer(renderer,buffer);
       composer.addPass(new RenderPass(scene, camera));
       const bloomPass = new UnrealBloomPass(
         new THREE.Vector2(Math.max(1, container.clientWidth), Math.max(1, container.clientHeight)),
-        0.26, // subtle cinematic glow
+        0.21, // subtle cinematic glow
         0.45, // radius
-        0.88  // threshold (only bright neon/headlights/tail-lights bloom)
+        1.08  // threshold (only bright neon/headlights/tail-lights bloom)
       );
       composer.addPass(bloomPass);
+      composer.addPass(grade);
+      composer.addPass(new OutputPass());
     }
     const initX = playerRef.current.x / SCALE;
     const initZ = playerRef.current.y / SCALE;
@@ -2479,8 +2496,8 @@ export function HackCityWorld({
     moonKey.target.position.set(initX, 0, initZ);
     moonKey.castShadow = renderer.shadowMap.enabled;
     if (!isSoftwareGl) {
-      moonKey.shadow.mapSize.set(1024,1024);
-      moonKey.shadow.radius = 2.6;
+      moonKey.shadow.mapSize.setScalar(mobile?1024:2048);
+      moonKey.shadow.radius = 2.1;
       moonKey.shadow.bias = -0.0004;
       moonKey.shadow.normalBias = 0.025;
       moonKey.shadow.camera.near = 20;
@@ -2515,7 +2532,7 @@ export function HackCityWorld({
     const pavingTex = createSurfaceTexture('paving',maxAniso);
     const woodTex = createSurfaceTexture('wood',maxAniso);
     const waterTex = createSurfaceTexture('water',maxAniso);
-    waterTex.repeat.set(140,140);
+    waterTex.repeat.set(69,61);
 
     // ==================== GROUND, ROADS & EXPANSIVE OCEAN ====================
     // Infinite-feeling coastal ocean extending far into horizon fog (no floating box!)
@@ -2528,12 +2545,13 @@ export function HackCityWorld({
       metalness: 0.44,
     });
     const oceanMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(2800, 2800),
+      new THREE.PlaneGeometry(1180, 1050, isSoftwareGl?1:384, isSoftwareGl?1:352),
       oceanMat
     );
     oceanMesh.rotation.x = -Math.PI / 2;
     oceanMesh.position.set(WORLD_WIDTH / (2 * SCALE), -0.45, WORLD_HEIGHT / (2 * SCALE));
     scene.add(oceanMesh);
+    const tide=isSoftwareGl?null:oceanLight(oceanMesh,scene,renderer);
 
     // Lightweight GPU-friendly exhaust smoke & tire dust particle system for cars & bikes
     const EXHAUST_COUNT = 96;
@@ -2546,13 +2564,21 @@ export function HackCityWorld({
     }
     const exhaustGeo = new THREE.BufferGeometry();
     exhaustGeo.setAttribute('position', new THREE.BufferAttribute(exhaustPos, 3));
+    exhaustGeo.setAttribute('life',new THREE.BufferAttribute(exhaustLife,1));
     const exhaustMat = new THREE.PointsMaterial({
       color: 0xdbe4ee,
-      size: 0.42,
+      size: 0.68,
+      map:shadowTex,
       transparent: true,
-      opacity: 0.34,
+      opacity: 0.49,
       depthWrite: false,
     });
+    exhaustMat.onBeforeCompile=s=>{
+      s.vertexShader='attribute float life; varying float fade;\n'+s.vertexShader.replace('gl_PointSize = size;',`
+        fade=smoothstep(0.,.42,life);
+        gl_PointSize=size*(1.35-clamp(life,0.,1.));`);
+      s.fragmentShader='varying float fade;\n'+s.fragmentShader.replace('#include <opaque_fragment>','diffuseColor.a*=fade;\n#include <opaque_fragment>');
+    };
     const exhaustPoints = new THREE.Points(exhaustGeo, exhaustMat);
     exhaustPoints.frustumCulled = false;
     scene.add(exhaustPoints);
@@ -3051,6 +3077,37 @@ export function HackCityWorld({
     const questBeacon = createQuestBeacon3D();
     questBeacon.group.visible = false;
     scene.add(questBeacon.group);
+    const fugitive=createCharacterModel('citizen',shadowTex);
+    const getaway=createVehicleModel({bodyHex:'#202339',accentHex:'#ff7540',isSports:false,shadowTex});
+    batchRig(fugitive);
+    batchRig(getaway);
+    const cargo=new THREE.Group();
+    const casing=new THREE.MeshStandardMaterial({color:0xc98546,roughness:.64});
+    const parcel=new THREE.Mesh(new THREE.BoxGeometry(.56,.39,.46),casing);
+    parcel.castShadow=true;
+    cargo.add(parcel);
+    for(const x of [-.17,.17]){
+      const strap=new THREE.Mesh(new THREE.BoxGeometry(.055,.403,.472),new THREE.MeshStandardMaterial({color:0x1e2732}));
+      strap.position.x=x;cargo.add(strap);
+    }
+    const sticker=new THREE.Mesh(new THREE.BoxGeometry(.2,.14,.012),new THREE.MeshStandardMaterial({color:0xfff6df}));
+    sticker.position.z=-.235;cargo.add(sticker);
+    const deliveryCargo=cargo.clone();
+    (deliveryCargo.children[0] as THREE.Mesh).material=new THREE.MeshStandardMaterial({color:0x9273ec});
+    deliveryCargo.visible=false;
+    scene.add(deliveryCargo,cargo,fugitive.group,getaway.group);
+    function mountParcel(box:THREE.Group,carrier:VehicleRig){
+      const tilt=carrier.leanGroup?.quaternion;
+      box.scale.setScalar(carrier.isBike ? .82 : 1);
+      box.position.set(0,carrier.isBike?1.03:1.18,carrier.isBike?-.78:-1.6)
+        .applyQuaternion(carrier.group.quaternion).add(carrier.group.position);
+      box.quaternion.copy(carrier.group.quaternion);
+      if(tilt){
+        box.quaternion.multiply(tilt);
+        box.position.set(0,1.03,-.78).applyQuaternion(box.quaternion).add(carrier.group.position);
+      }
+    }
+    cargo.visible=getaway.group.visible=fugitive.group.visible=false;
 
     // 3D Directional Waypoint Indicator orbiting cleanly around the player
     const waypointArrow = createWaypointArrow3D();
@@ -3215,6 +3272,8 @@ export function HackCityWorld({
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h, false);
+      composer?.setPixelRatio(ratio);
+      composer?.setSize(w,h);
     };
     handleResize();
     const ro = new ResizeObserver(handleResize);
@@ -3268,6 +3327,7 @@ export function HackCityWorld({
     }
     const fastPipeline=createFastMaterialPipeline(scene,directEffects);
     const updateCoast=addPromenade(scene);
+    const mist=isSoftwareGl?null:warmMist(scene);
     const updateSky=createCloudSky(scene);
     let sampleSim=0,sampleRender=0,sampleCount=0;
     const surfaceBumps=new Map<THREE.MeshStandardMaterial,THREE.Texture>();
@@ -3286,6 +3346,13 @@ export function HackCityWorld({
       neonRimLight.visible=!fast;bankStrobeLight.visible=!fast;localGlowLight.visible=!fast;
       const ratio=renderPixelRatio(quality.tier,viewportWidth,viewportHeight,window.devicePixelRatio);
       if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio);
+      if(composer){
+        const samples=quality.tier===0?Math.min(4,renderer.capabilities.maxSamples):0;
+        for(const buffer of [composer.renderTarget1,composer.renderTarget2]){
+          if(buffer.samples!==samples){buffer.dispose();buffer.samples=samples;}
+        }
+        composer.setPixelRatio(ratio);
+      }
       camera.far=tier.far;
       camera.updateProjectionMatrix();
       if(scene.fog instanceof THREE.Fog){
@@ -5747,8 +5814,71 @@ export function HackCityWorld({
       }
 
       // Animate 3D Active Side-Quest Beacon & Glowing Directional Waypoint Arrow around Player
-      const liveQuest = activeQuestRef.current;
+      const originalQuest=activeQuestRef.current;
+      let liveQuest=originalQuest;
+      cargo.visible=getaway.group.visible=fugitive.group.visible=false;
+      field.current=null;
+      chaseBody.current=null;
+      if(originalQuest?.job&&originalQuest.status==='active'){
+        if(progress.current.id!==originalQuest.id)progress.current=beginJob(originalQuest.id);
+        const state=progress.current;
+        const priorLeg=state.leg,priorDistance=state.distance;
+        let f=jobFrame(originalQuest,state,p,activeCar??undefined,dt);
+        const mode=originalQuest.job.kind;
+        let moving=true;
+        if(mode==='runner'||mode==='sedan'){
+          const actor='field-pursuit';
+          const shape=()=>mode==='runner'?circle(f.x,f.y,NPC_RADIUS):
+            vehicleShape({x:f.x,y:f.y,angle:Math.PI/2-f.yaw},true);
+          if(cityPhysics.blocked(shape(),{dynamicIndex:frameDyn,ignoreId:actor})){
+            state.leg=priorLeg;state.distance=priorDistance;
+            f=jobFrame(originalQuest,state,p,activeCar??undefined,0);
+            moving=false;
+          }
+          state.waiting=moving?0:(state.waiting??0)+dt;
+          if(state.waiting>1.4){state.reverse=!state.reverse;state.waiting=0;}
+          chaseBody.current={id:actor,shape:shape()};
+        }
+        if(state.loaded&&state.loaded!==p.inVehicleId){
+          const parked=vehiclesRef.current.find(v=>v.id===state.loaded);
+          if(parked){f.x=parked.x;f.y=parked.y;}
+        }
+        field.current=f;
+        liveQuest={...originalQuest,targetX:f.x,targetY:f.y};
+        const kind=originalQuest.job.kind;
+        if(kind==='cargo'){
+          cargo.visible=true;
+          casing.color.setHex(/Serum|vaccine/.test(originalQuest.title)?0x38c7cd:/SSD|ECU/.test(originalQuest.title)?0x626d86:0xe49a43);
+          const carrier=state.loaded?drivableRigs.get(state.loaded):null;
+          cargo.rotation.set(0,0,0);
+          cargo.scale.setScalar(1);
+          if(carrier)mountParcel(cargo,carrier);
+          else cargo.position.set(f.x/SCALE,.24,f.y/SCALE);
+        }else if(kind!=='relay'){
+          const rig=kind==='runner'?fugitive:getaway;
+          rig.group.visible=true;
+          rig.group.position.set(f.x/SCALE,0,f.y/SCALE);
+          rig.group.rotation.y=f.yaw;
+          if(kind==='runner')animateHumanLocomotion(fugitive,elapsed*13,moving?1:0,moving,dt,elapsed);
+          else if(moving)for(const wheel of getaway.wheels)wheel.rotation.x+=dt*38;
+        }
+      }
       const directorTarget=directorRef.current.directorTarget;
+      const step=directorRef.current.deliveryStep;
+      deliveryCargo.visible=false;
+      if(step!==undefined&&directorTarget){
+        const carrier=activeCar&&drivableRigs.get(activeCar.id);
+        if(step===0){
+          deliveryCargo.visible=true;
+          deliveryCargo.rotation.set(0,0,0);
+          deliveryCargo.scale.setScalar(1);
+          deliveryCargo.position.set(directorTarget.x/SCALE,.24,directorTarget.y/SCALE);
+        }else if(carrier){
+          deliveryCargo.visible=true;
+          mountParcel(deliveryCargo,carrier);
+          if(progress.current.loaded===activeCar.id&&cargo.visible)deliveryCargo.position.y+=.41;
+        }
+      }
       const marker=directorTarget?{targetX:directorTarget.x,targetY:directorTarget.y,questType:undefined}:liveQuest?.status==='active'?liveQuest:null;
       if (marker) {
         questBeacon.group.visible = true;
@@ -5835,13 +5965,21 @@ export function HackCityWorld({
         }
         exhaustDirty = true;
       }
-      if (exhaustDirty) exhaustGeo.attributes.position.needsUpdate = true;
+      if (exhaustDirty) {
+        exhaustGeo.attributes.position.needsUpdate = true;
+        exhaustGeo.attributes.life.needsUpdate = true;
+      }
       fastPipeline.sync();
       const submitStart=performance.now();
       sampleSim+=submitStart-frameNow;
       updateSky(camera,dayNight.cloudOpacity,dayNight.sunsetFactor,dayNight.nightFactor,isRain);
       updateCoast(camera,dayNight.nightFactor,dayNight.sunsetFactor);
+      if(mist)mist.value=dayNight.sunsetFactor;
+      scene.environmentIntensity=.8-.49*dayNight.nightFactor;
+      tide?.update(camera,elapsed,quality.tier===0&&!mobile);
       if (composer && quality.tier <= 1) {
+        grade.uniforms.rush.value=THREE.MathUtils.smoothstep(speedRatio,.46,1);
+        grade.uniforms.warmth.value=dayNight.sunsetFactor;
         composer.render();
       } else {
         renderer.render(scene, camera);
@@ -5865,7 +6003,7 @@ export function HackCityWorld({
                       : liveQuest.questType === 'getaway' || liveQuest.questType === 'street_race'
                         ? '#F59E0B'
                         : '#22D3EE',
-                  label:
+                  label: liveQuest.job ? liveQuest.job.kind.toUpperCase() :
                     liveQuest.questType === 'finale'
                       ? 'FINALE'
                       : liveQuest.questType === 'street_race'
@@ -6021,7 +6159,7 @@ export function HackCityWorld({
         const nearActiveQuest = Boolean(
           liveQuest &&
             liveQuest.status === 'active' &&
-            Math.hypot(liveQuest.targetX - p.x, liveQuest.targetY - p.y) < 125
+            (liveQuest.job ? field.current?.ready : Math.hypot(liveQuest.targetX - p.x, liveQuest.targetY - p.y) < 125)
         );
 
         const nearVikramGarage =
@@ -6132,7 +6270,7 @@ export function HackCityWorld({
                   0,
                   Math.round(
                     Math.hypot(liveQuest.targetX - p.x, liveQuest.targetY - p.y) /
-                      8
+                      SCALE
                   )
                 )
               : 0,
@@ -6184,7 +6322,12 @@ export function HackCityWorld({
       geometries.forEach(g=>g.dispose());
       materials.forEach(m=>m.dispose());
       textures.forEach(t=>t.dispose());
-      envTarget.dispose();
+      tide?.dispose();
+      envTarget?.dispose();
+      if(composer){
+        composer.passes.forEach(pass=>pass.dispose());
+        composer.dispose();
+      }else grade.dispose();
       moonKey.shadow.dispose();
       renderer.dispose();
       if (canvas.parentElement === container) {
@@ -6481,7 +6624,7 @@ export function HackCityWorld({
           (worldEffects.pier9StingActive && !worldEffects.pier9Arrested)) && (
           <div
             className={`flex-col items-start gap-1 max-w-full ${
-              player.wantedLevel > 0 ? 'hidden sm:flex' : 'flex'
+              player.wantedLevel > 0 && !activeQuest?.job ? 'hidden sm:flex' : 'flex'
             }`}
           >
             {activeQuest && activeQuest.status === 'active' && (
@@ -6499,6 +6642,7 @@ export function HackCityWorld({
                 )}
                 <span className="truncate font-medium">
                   {activeQuest.title}
+                  {activeQuest.job&&<span className="block text-amber-200 text-[11px] whitespace-normal">{field.current?.hint}</span>}
                 </span>
                 {hud.activeQuestDistanceM > 0 && (
                   <span className="font-mono text-[10px] text-cyan-300 tabular-nums shrink-0">
@@ -6558,7 +6702,7 @@ export function HackCityWorld({
       {/* Top-Right Minimal Controls: Go Menu Popover, Camera, Audio, Keybinds */}
       <div
         ref={topRightControlsRef}
-        className={`absolute top-[104px] right-3 sm:top-4 sm:right-4 z-20 items-center gap-1.5 ${
+        className={`absolute top-3 right-3 sm:top-4 sm:right-4 z-20 flex-col sm:flex-row items-end sm:items-center gap-1.5 ${
           dockOpen ? 'hidden sm:flex' : 'flex'
         }`}
       >
@@ -6609,7 +6753,7 @@ export function HackCityWorld({
                     <button
                       type="button"
                       onClick={() => {
-                        startWalkTo({ x: activeQuest.targetX, y: activeQuest.targetY });
+                        startWalkTo(questPoint(activeQuest));
                         setGoMenuOpen(false);
                       }}
                       className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-xs font-medium text-cyan-200 transition-colors"
@@ -6775,7 +6919,7 @@ export function HackCityWorld({
         const isMaxHeat = player.wantedLevel >= 5;
         return (
         <div
-          className={`pointer-events-none absolute top-[104px] md:top-4 left-1/2 -translate-x-1/2 z-20 flex-col items-center gap-1.5 w-[calc(100%-20px)] max-w-[290px] sm:w-auto sm:max-w-none ${
+          className={`pointer-events-none absolute top-[140px] md:top-4 left-1/2 -translate-x-1/2 z-20 flex-col items-center gap-1.5 w-[calc(100%-20px)] max-w-[290px] sm:w-auto sm:max-w-none ${
             dockOpen ? 'hidden sm:flex' : 'flex'
           }`}
         >
@@ -6931,7 +7075,7 @@ export function HackCityWorld({
 
       {/* Bottom-Left Interactive GTA 5 Style Radar Minimap */}
       <div
-        className={`pointer-events-auto absolute bottom-3 left-3 sm:bottom-4 sm:left-4 z-20 rounded-sm overflow-hidden border-[3px] border-[#090c10] bg-[#12161c]/95 shadow-[0_12px_32px_rgba(0,0,0,0.75)] transition-all duration-200 ${
+        className={`pointer-events-auto absolute bottom-[134px] left-3 sm:bottom-4 sm:left-4 z-20 rounded-sm overflow-hidden border-[3px] border-[#090c10] bg-[#12161c]/95 shadow-[0_12px_32px_rgba(0,0,0,0.75)] transition-all duration-200 ${
           dockOpen ? 'hidden lg:block' : 'block'
         }`}
       >
@@ -6969,7 +7113,7 @@ export function HackCityWorld({
               const qTarget =
                 directorTarget ??
                 (activeQuest && activeQuest.status === 'active'
-                  ? { x: activeQuest.targetX, y: activeQuest.targetY }
+                  ? questPoint(activeQuest)
                   : null);
               if (qTarget && Math.hypot(qTarget.x - wx, qTarget.y - wy) < 170) {
                 const distM = Math.max(
@@ -7054,7 +7198,7 @@ export function HackCityWorld({
               const qTarget =
                 directorTarget ??
                 (activeQuest && activeQuest.status === 'active'
-                  ? { x: activeQuest.targetX, y: activeQuest.targetY }
+                  ? questPoint(activeQuest)
                   : null);
               if (qTarget && Math.hypot(qTarget.x - wx, qTarget.y - wy) < 165) {
                 startWalkTo({ x: qTarget.x, y: qTarget.y });
@@ -7122,8 +7266,8 @@ export function HackCityWorld({
 
       {/* Bottom-Center Interaction Prompts (lifted cleanly above mobile Radar & D-Pad on < sm) */}
       <div
-        className={`absolute bottom-[112px] sm:bottom-5 left-2.5 right-2.5 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 flex-col items-center gap-1.5 sm:gap-2 z-20 sm:max-w-[90%] ${
-          dockOpen ? 'hidden lg:flex' : 'flex'
+        className={`absolute bottom-[134px] sm:bottom-5 left-[178px] right-2.5 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 flex-col items-center gap-1.5 sm:gap-2 z-20 sm:max-w-[90%] max-sm:[&>button]:max-w-full max-sm:[&>button]:overflow-hidden max-sm:[&>button]:whitespace-normal max-sm:[&>button]:text-[11px] ${
+          dockOpen ? 'hidden lg:flex' : radarExpanded?'hidden sm:flex':'flex'
         }`}
       >
         {hud.lockupSecondsLeft > 0 && (
@@ -7204,7 +7348,7 @@ export function HackCityWorld({
         {hud.nearActiveQuest && activeQuest && !hud.nearPier9Sting && (
           <button
             type="button"
-            onClick={() => onCompleteQuestRef.current?.(activeQuest.id)}
+            onClick={resolveQuest}
             className={`flex items-center gap-2.5 sm:gap-3 px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl font-semibold text-left transition-colors shadow-xl max-w-full ${
               activeQuest.questType === 'finale'
                 ? 'bg-amber-400 hover:bg-amber-300 text-slate-950'
@@ -7224,8 +7368,8 @@ export function HackCityWorld({
               <div className="text-xs sm:text-sm font-display font-bold truncate">
                 {activeQuest.questType === 'finale'
                   ? 'Execute: Downtown Vault Finale'
-                  : `Complete: ${activeQuest.title}`}
-                {activeQuest.bonusCredits ? ` (+${activeQuest.bonusCredits}₡)` : ''}
+                  : activeQuest.job ? field.current?.action : `Complete: ${activeQuest.title}`}
+                {!activeQuest.job && activeQuest.bonusCredits ? ` (+${activeQuest.bonusCredits}₡)` : ''}
               </div>
               <div className="text-[11px] sm:text-xs text-slate-900/80 truncate max-w-[240px] sm:max-w-[260px]">
                 {activeQuest.objectiveText}
@@ -7961,12 +8105,12 @@ function drawRadarOverlay(
     ctx.stroke();
 
     // GTA 5 Distance Readout (bottom-left)
-    const distKm = (Math.hypot(activeQuestWaypoint.x - px, activeQuestWaypoint.y - py) / 1000).toFixed(2);
+    const meters = Math.round(Math.hypot(activeQuestWaypoint.x - px, activeQuestWaypoint.y - py) / SCALE);
     ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
     ctx.fillRect(6 * uiScale, h - 22 * uiScale, 58 * uiScale, 16 * uiScale);
     ctx.fillStyle = '#f8fafc';
     ctx.font = `bold ${Math.round(9.5 * uiScale)}px sans-serif`;
-    ctx.fillText(`↑ ${distKm}km`, 10 * uiScale, h - 10 * uiScale);
+    ctx.fillText(`↑ ${meters}m`, 10 * uiScale, h - 10 * uiScale);
     ctx.restore();
   }
 

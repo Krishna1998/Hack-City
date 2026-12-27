@@ -62,9 +62,9 @@ for(const category of CATEGORIES)for(const difficulty of DIFFICULTIES){
     let sawTwist=false;
     while(run.status==='active'){
       const objective=activeObjective(run),target=objectivePosition(objective);
-      if(objective.action==='drive')assert.equal(objectiveReady(run,{...target,driving:false}),false);
+      if(objective.action==='drive'||run.category==='Delivery')assert.equal(objectiveReady(run,{...target,driving:false}),false);
       if(['collect','deliver'].includes(objective.action))assert.equal(progressMission(run,{...target,driving:false},false,2000),run);
-      run=progressMission(run,{...target,driving:objective.action==='drive'},true,2000);
+      run=progressMission(run,{...target,driving:objective.action==='drive'||run.category==='Delivery'},true,2000);
       if(run.twistState==='pending'){sawTwist=true;run={...run,twistState:'rerouted'};}
     }
     assert.equal(run.status,'completed');

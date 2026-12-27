@@ -267,6 +267,7 @@ export interface SideQuestOffer {
 }
 
 export interface SideQuest extends SideQuestOffer {
+  job?: {kind:'cargo'|'relay'|'runner'|'sedan'; stops:{x:number;y:number;label:string}[]};
   id: string;
   giverNpcId: NpcId;
   giverNpcName: string;

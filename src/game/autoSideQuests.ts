@@ -1,3 +1,4 @@
+import {planJob} from './fieldJobs';
 import { NPC_PROFILES, QUEST_LANDMARKS } from '../data/npcs';
 import type {
   CityEventOption,
@@ -22,6 +23,21 @@ interface AutoQuestTemplate {
 }
 
 const AUTO_QUEST_POOL: AutoQuestTemplate[] = [
+  ...([
+    ['delivery-ice','meera','Parcel: Cold-chain vaccine','mercy_clinic'],
+    ['delivery-optics','maya','Parcel: Anamorphic lens','sunset_cinema'],
+    ['delivery-ecu','marco','Parcel: Racing ECU','neon_garage'],
+    ['delivery-spice','kabir','Parcel: Saffron order','night_market'],
+    ['chase-coupe','marcus','Pursuit: Casino wheelman','starlight_casino'],
+    ['chase-pickpocket','zoya','Manhunt: Arcade pickpocket','palm_arcade'],
+    ['chase-forger','devika','Manhunt: Bond forger','downtown_bank'],
+    ['relay-signal','aarav','Triangulate the pirate signal','cybertech_hq'],
+    ['relay-docks','tariq','Coast radio calibration','marina_lounge'],
+    ['relay-patrol','marcus','Night patrol check-in','hcpd_hq'],
+  ] as const).map(([key,giverNpcId,title,targetLandmark]):AutoQuestTemplate=>({
+    key,giverNpcId,title,targetLandmark,objectiveText:title,speechLine:title,
+    rewardSummary:'+260₡ Dispatch',bonusCredits:260,timeLimitSeconds:110,questType:'street_race'
+  })),
   // ENHANCED PARCEL DELIVERIES (Bike/Car recommended — clearly states parcel & destination)
   {
     key: 'delivery-medical-serum',
@@ -539,6 +555,7 @@ export function generateAutomaticSideQuest(params: {
   cityEvent: CityEventOption;
   preferredGiverId?: NpcId;
   forceTimedAction?: boolean;
+  jobKind?: NonNullable<SideQuest['job']>['kind'];
 }): { quest: SideQuest; speechLine: string } {
   const recentTitles = new Set(
     params.existingQuests.slice(-6).map((q) => q.title)
@@ -607,11 +624,26 @@ export function generateAutomaticSideQuest(params: {
     if (heistMatches.length > 0) candidates = heistMatches;
   }
 
+  if(!params.preferredGiverId && Math.random()<.58){
+    const field=candidates.filter(t=>/^(delivery|relay|chase)-/.test(t.key));
+    if(field.length)candidates=field;
+  }
+  if(params.jobKind){
+    const pool=AUTO_QUEST_POOL.filter(t=>planJob(t.key,QUEST_LANDMARKS[t.targetLandmark])?.kind===params.jobKind);
+    const fresh=pool.filter(t=>!recentTitles.has(t.title));
+    candidates=fresh.length?fresh:pool;
+  }
   const picked = candidates[Math.floor(Math.random() * candidates.length)];
   const landmark = QUEST_LANDMARKS[picked.targetLandmark];
   const giverProfile = NPC_PROFILES[picked.giverNpcId];
   const now = Date.now();
-  const timeLimitSeconds = picked.timeLimitSeconds;
+  const job=planJob(picked.key,landmark);
+  const timeLimitSeconds = job && (job.kind==='cargo'||job.kind==='relay') ? 110 : picked.timeLimitSeconds;
+  const objective = job?.kind==='cargo' ? `${picked.title.slice(8)} · Load at ${job.stops[0].label} by car or bike. Stop at ${landmark.label} in the same vehicle to deliver.`
+    : job?.kind==='relay' ? `Drive to ${job.stops[0].label}, then ${job.stops[1].label}. Stop and scan each beacon. Finish at ${landmark.label}.`
+    : job?.kind==='runner' ? 'Follow the moving beacon. Get within 4 m on foot and detain the runner.'
+    : job?.kind==='sedan' ? 'Chase the dark sedan by car or bike. Intercept within 8 m of the moving beacon.'
+    : picked.objectiveText;
 
   const weatherFlavor =
     params.weather === 'Heavy Neon Rain'
@@ -625,7 +657,8 @@ export function generateAutomaticSideQuest(params: {
     giverNpcId: picked.giverNpcId,
     giverNpcName: giverProfile.shortName,
     title: picked.title,
-    objectiveText: `${picked.objectiveText}${weatherFlavor}`,
+    job,
+    objectiveText: `${objective}${weatherFlavor}`,
     targetLandmark: picked.targetLandmark,
     targetX: landmark.x,
     targetY: landmark.y,
@@ -643,6 +676,6 @@ export function generateAutomaticSideQuest(params: {
 
   return {
     quest,
-    speechLine: picked.speechLine,
+    speechLine: job ? objective : picked.speechLine,
   };
 }

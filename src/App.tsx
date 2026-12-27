@@ -1,3 +1,4 @@
+import {planJob, type Job} from './game/fieldJobs';
 import { coastDemo } from './game/coast';
 import { normalizePoliceBranding, normalizePoliceBrandingText } from './utils/policeBranding';
 import { collisionWantedLevel } from './game/drivingRules';
@@ -1832,13 +1833,19 @@ export default function App() {
             );
             if (!hasActiveFromGiver && !hasDuplicateTitle) {
               const landmark = QUEST_LANDMARKS[offer.targetLandmark];
+              const brief=offer.title+' '+offer.objectiveText;
+              const key=/\b(chase|intercept|detain|apprehend|catch)\b/i.test(brief)
+                ? (/\b(sedan|car|vehicle|van)\b/i.test(brief)?'chase-sedan':/\b(thief|runner|smuggler|suspect|criminal)\b/i.test(brief)?'chase-runner':'')
+                : /\b(parcel|package|courier)\b/i.test(brief)&&/\b(deliver|delivery|transport|drop)\b/i.test(brief)?'delivery-package':'';
+              const job=planJob(key,landmark);
               questOfferedTitle = offer.title;
               nextSideQuests.push({
                 id: `quest-${now}-${Math.random().toString(36).slice(2, 6)}`,
                 giverNpcId: npcId,
                 giverNpcName: profile.shortName,
                 title: offer.title,
-                objectiveText: offer.objectiveText,
+                job,
+                objectiveText: job?.kind==='cargo' ? `Load at ${job.stops[0].label} by car or bike. ${offer.objectiveText}` : offer.objectiveText,
                 targetLandmark: offer.targetLandmark,
                 rewardSummary: offer.rewardSummary,
                 targetX: landmark.x,
@@ -3280,6 +3287,7 @@ export default function App() {
         ) + 1;
 
       setSim((prev) => {
+        if(!prev.sideQuests?.some(q=>q.id===questId&&q.status==='active'))return prev;
         const cityTime = formatCityTime(prev.world.clockMinutes);
         const target = prev.npcs[quest.giverNpcId];
         const prevPlayer = prev.player ?? { ...INITIAL_PLAYER_STATE };
@@ -3740,7 +3748,7 @@ export default function App() {
   );
 
   const handleGenerateAutoSideQuest = useCallback(
-    (forceReplaceActive = false, forceTimedAction = false) => {
+    (forceReplaceActive = false, forceTimedAction = false, jobKind?:Job['kind']) => {
       const current = simRef.current;
       const now = Date.now();
       const prevPlayer = current.player ?? INITIAL_PLAYER_STATE;
@@ -3757,7 +3765,7 @@ export default function App() {
         cityTime,
         weather: current.world.weather,
         cityEvent: current.world.cityEvent,
-        forceTimedAction,
+        forceTimedAction,jobKind,
       });
 
       setSim((prev) => {
@@ -3778,7 +3786,7 @@ export default function App() {
 
       triggerNpcBubble(quest.giverNpcId, speechLine);
       showToast(
-        quest.timeLimitSeconds
+        quest.job ? `${quest.title} · ${quest.timeLimitSeconds}s · ${quest.job.kind==='cargo'?'Load at '+quest.job.stops[0].label+' → '+quest.targetLabel:quest.objectiveText}` : quest.timeLimitSeconds
           ? `TIMED ${quest.questType === 'getaway' ? 'GETAWAY' : 'STREET RACE'}: "${quest.title}" (${quest.timeLimitSeconds}s) → ${quest.targetLabel} (+${quest.bonusCredits ?? 200}₡)!`
           : `New Side Quest from ${quest.giverNpcName}: "${quest.title}" → ${quest.targetLabel}!`
       );
@@ -5345,7 +5353,7 @@ export default function App() {
       <div className="flex-1 min-h-0 flex overflow-hidden relative">
         {worldToast && (
           <div
-            className={`pointer-events-none absolute left-1/2 -translate-x-1/2 z-40 px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl bg-[#2B221F]/96 border border-amber-400/60 text-[11px] sm:text-xs font-semibold text-amber-100 shadow-2xl max-w-[calc(100vw-20px)] sm:max-w-[90%] text-center transition-all ${
+            className={`pointer-events-none absolute left-1/2 -translate-x-1/2 z-40 px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl bg-[#2B221F]/96 border border-amber-400/60 text-[11px] sm:text-xs font-semibold text-amber-100 shadow-2xl w-[calc(100vw-24px)] sm:w-auto sm:max-w-[90%] text-center transition-all ${
               dockOpen
                 ? 'top-2 sm:top-4'
                 : playerState.wantedLevel > 0
@@ -5370,6 +5378,7 @@ export default function App() {
           world={sim.world}
           graphicsMode={graphicsMode} onRenderStats={setRenderStats}
           directorTarget={director.target}
+          deliveryStep={director.active?.category==='Delivery'?director.active.step:undefined}
           directorStrategy={playerState.wantedLevel>0?director.activeStrategy:undefined}
           directorCommand={director.command}
           directorOpen={directorTab!==null}
@@ -5489,7 +5498,7 @@ export default function App() {
           onPresentClue={handlePresentClue}
           onTriggerBanter={() => void handleTriggerAutonomousBanter()}
           onSummonMeeting={handleSummonLiveMeeting}
-          onGenerateAutoQuest={() => handleGenerateAutoSideQuest(true, false)}
+          onGenerateAutoQuest={kind => handleGenerateAutoSideQuest(true, false,kind)}
           onStartTimedRace={() => handleGenerateAutoSideQuest(true, true)}
           onChangeTab={setDockTab}
           onClose={() => {

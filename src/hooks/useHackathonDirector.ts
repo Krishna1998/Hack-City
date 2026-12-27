@@ -310,7 +310,7 @@ export function useHackathonDirector(options:{
   const navigate=useCallback(()=>{
     const run=boardRef.current.missions.find(m=>m.status==='active');const objective=run&&activeObjective(run);
     if(!objective)return;
-    if(objective.action==='drive'){opt.current.notify('Follow the violet 3D beacon by car to pass the checkpoint.');return}
+    if(objective.action==='drive'||objective.roadside){opt.current.notify('Follow the violet 3D beacon by car or bike to pass the checkpoint.');return}
     issue('navigate',objectivePosition(objective));
   },[issue]);
   const reset=useCallback(()=>{
