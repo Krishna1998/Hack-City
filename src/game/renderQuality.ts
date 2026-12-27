@@ -27,7 +27,7 @@ export function renderFogRange(tier:number,weatherDensity:number) {
 /** Brief frame spikes must not visibly degrade the image; lower render costs only after sustained lag. */
 export function createRenderQuality(mobile:boolean,software:boolean,initial:GraphicsMode='auto') {
   let mode=initial,good=0,bad=0,lastChange=-Infinity,lastDowngrade=-Infinity;
-  const startTier=()=>software?4:mode==='high'?0:mobile||mode==='smooth'?2:1;
+  const startTier=()=>software?4:mode==='high'?0:2;
   let tier=startTier();
   return {
     get tier(){return tier;},
@@ -44,7 +44,7 @@ export function createRenderQuality(mobile:boolean,software:boolean,initial:Grap
       }
       // Leave sufficient headroom to avoid oscillation, while restoring detail after recovery.
       good=fps>=57?good+1:0;
-      const ceiling=mode==='smooth'||mobile?2:1;
+      const ceiling=2;
       if(good>=15&&tier>ceiling&&now-lastChange>=15000&&now-lastDowngrade>=30000) {
         tier--;good=0;bad=0;lastChange=now;return true;
       }
