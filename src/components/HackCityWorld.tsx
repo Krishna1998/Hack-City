@@ -4312,7 +4312,7 @@ export function HackCityWorld({
             staminaLocalRef.current = Math.min(100, staminaLocalRef.current + 9.5 * dt);
           }
 
-          const pace=canSprint ? 54 : 45;
+          const pace = canSprint ? 135 : 72;
           p.strideSpeed=mag>.01 ? THREE.MathUtils.damp(p.strideSpeed,pace,11,dt) : 0;
           if (mag > 0.01) {
             const boostMult = staminaSurgeActive
